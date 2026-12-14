@@ -89,7 +89,7 @@ package for each platform and delete its patched copy.
 | SyncTest logs | One file per frame, always | Off unless enabled | File-count check |
 | Close | Peer waits for the disconnect timeout | Peer gets `DISCONNECTED_FROM_PEER` within one poll interval | Two-peer contract timing the event |
 | App messages | None | Send/poll per player, off by default, wire-compatible with Frame Perfect's type 8 | Wire vectors, loopback contract, "nothing on the wire when off" |
-| Linux package | Needs glibc 2.38 | Needs at most glibc 2.35 | Symbol audit in the release job |
+| Linux package | Ceiling 2.39 (needs 2.38) | Ceiling 2.35 | Symbol audit in the release job |
 | Android package | Built with the runner's latest NDK | Pinned NDK, recorded in the package | Audit plus a consumer build with the LTS NDK |
 | Wire types 0–7 | — | Unchanged | Existing wire vectors |
 | Public surface | — | Additive only; exports baselines extended | ABI and export checks |
@@ -124,8 +124,10 @@ Open; each has a recommendation in the [technical plan](TECH_PLAN.md#decisions).
 - D3: how per-frame SyncTest logs are enabled.
 - D4: graceful close inside `ggpo_close_session`, or a separate call?
 - D5: application-message delivery: poll or event callback?
-- D6: the glibc floor of the Linux package.
-- D7: the pinned Android NDK and the minimum one consumers may use.
+- D6: lowering the Linux package's glibc ceiling from 2.39 (the Linux support
+  plan) to 2.35.
+- D7: the pinned Android NDK (the Android support plan's intent, never
+  applied) and the minimum one consumers may use; API 21 stays.
 
 ## Out of scope
 

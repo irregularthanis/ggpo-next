@@ -50,11 +50,15 @@ Facts from `e5a8b79` (`master`) and the `v1.0.0` release packages:
 - `UdpMsg` (`udp_msg.h`) defines types 0–7, packed with `#pragma pack(1)`.
   `IsValidPacketSize` rejects any other type and any size mismatch, so an
   unknown type is dropped. The dispatch table is `udp_proto.cpp:313`.
-- The Linux SDK is built in `docker/linux/Dockerfile` (`FROM ubuntu:24.04`);
-  `libGGPO.a` references `__isoc23_strtol`, and `libGGPO.so` requires
-  `GLIBC_2.38`.
-- The Android SDK is built with `$ANDROID_NDK_LATEST_HOME`
-  (`release-packages.yml:266`) at API 21; `v1.0.0` came out of NDK r30.
+- The Linux SDK is built in `docker/linux/Dockerfile` (`FROM ubuntu:24.04`).
+  The [Linux support plan](../2026-11-07-linux_support/PRD.md) set a glibc
+  ceiling of 2.39, enforced by `scripts/ci/audit_linux_sdk.py --max-glibc 2.39`.
+  `v1.0.0` is within it: `libGGPO.a` references `__isoc23_strtol` and
+  `libGGPO.so` requires `GLIBC_2.38`.
+- The Android SDK targets API 21. The [Android support plan](../2026-11-11-android_support/TECH_PLAN.md)
+  says the newest NDK LTS is pinned, but every workflow, the release included
+  (`release-packages.yml:266`), uses `$ANDROID_NDK_LATEST_HOME`; `v1.0.0` came
+  out of NDK r30.
 - The MinGW SDKs are built with MSYS2 gcc 16.2 (MSVCRT) and record it in
   `share/GGPO/TOOLCHAIN.txt`.
 - Frame Perfect's patch 7 sends type 8 as
@@ -243,8 +247,8 @@ the bytes that make it work.
 | D3 | Per-frame SyncTest logs | Opt-in through `ggpo_set_synctest_logging(session, 1)`. A behavior change for current users, justified by the disk cost; noted in the release notes. |
 | D4 | Graceful close inside `ggpo_close_session` or a separate call | Inside `ggpo_close_session` for P2P sessions: every game benefits and needs no new call; the bit is already understood by all peers. |
 | D5 | Poll or event callback for application messages | Poll: the event union is too small for a 640-byte payload, and polling fits the frame loop. |
-| D6 | glibc floor of the Linux package | 2.35 (Ubuntu 22.04 LTS base image): covers Ubuntu 22.04, Debian 12 and SteamOS. |
-| D7 | Pinned and minimum Android NDK | Pin the current LTS NDK (r27) at API 21; the minimum consumer NDK is the same LTS. |
+| D6 | glibc ceiling of the Linux package | Lower the Linux support plan's 2.39 to 2.35 (Ubuntu 22.04 LTS base image). A widening: everything that runs `v1.0.0` still runs, and Ubuntu 22.04, Mint 21 and Debian 12 are added. Cost: the older image's compiler, and the audit set to 2.35. |
+| D7 | Pinned and minimum Android NDK | Not a floor change (API 21 stays): carry out the Android support plan's pin of the newest NDK LTS (r27), which the workflows never applied; the minimum consumer NDK is the same LTS. |
 
 ## Rollout
 
