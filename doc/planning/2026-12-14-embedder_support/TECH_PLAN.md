@@ -240,7 +240,9 @@ the bytes that make it work.
 
 ## Decisions
 
-| # | Question | Recommendation |
+Decided on 2026-12-14: every recommendation below was accepted.
+
+| # | Question | Decision |
 | --- | --- | --- |
 | D1 | May the handler skip the default assertion UI? Does the process still exit? | Yes to skipping the UI (a game shows its own message or none on a server). The exit stays as today; changing it is a separate, wider change. |
 | D2 | SyncTest default on mismatch | Keep ending the process by default; add `ggpo_set_synctest_continue_on_mismatch(session, 1)`. Existing users see no change. |

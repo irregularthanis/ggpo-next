@@ -115,7 +115,8 @@ Frame Perfect clients in players' hands run the vendored GGPO with patches 5,
 
 ## Decisions
 
-Open; each has a recommendation in the [technical plan](TECH_PLAN.md#decisions).
+Decided on 2026-12-14, each as recommended in the
+[technical plan](TECH_PLAN.md#decisions).
 
 - D1: may the diagnostic handler suppress the default assertion UI, and does
   the process still exit after an assertion?

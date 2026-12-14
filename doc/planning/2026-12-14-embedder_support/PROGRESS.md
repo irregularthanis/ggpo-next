@@ -1,6 +1,6 @@
 # PROGRESS — Embedder support
 
-Status: Planned
+Status: In progress
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -20,7 +20,8 @@ Status: Planned
 
 ### M0: Decisions and reproduction
 
-- [ ] M0-T01: Record D1–D7 ([recommendations](TECH_PLAN.md#decisions)).
+- [x] M0-T01: Record D1–D7 ([decisions](TECH_PLAN.md#decisions)): all
+  recommendations accepted on 2026-12-14.
 - [ ] M0-T02: Two-peer contract raising the delay mid-match; fails on
   `master` with the `udp_proto.cpp` `ASSERT`.
 - [ ] M0-T03: SyncTest contract with a forced mismatch; documents that
