@@ -30,7 +30,10 @@ Facts from `e5a8b79` (`master`) and the `v1.0.0` release packages:
   When the delay rose, `InputQueue::AdvanceQueueHead` (`input_queue.cpp:270`)
   already padded the queue by repeating the last input, so the sent frame
   jumps from `N` to `N + 1 + increase`. The receiving `UdpProtocol` requires
-  consecutive frames and stops in an `ASSERT`.
+  consecutive frames. Measured by M0-T02 (10 runs, Linux): in 8 the sender
+  stops in the `udp_proto.cpp:130` `ASSERT` (`last.frame + 1 ==
+  start_frame`) and exits with status 0; in 2 the peers finish with
+  different checksums, a silent desync.
 - `ASSERT` (`types.h:51`) logs, calls `ggpo_platform::AssertFailed` and then
   `exit(0)`. On Windows, `AssertFailed` shows `MessageBoxA`
   (`platform_windows.cpp:50`); on POSIX it writes to `stderr`
@@ -41,8 +44,10 @@ Facts from `e5a8b79` (`master`) and the `v1.0.0` release packages:
   "port unreachable" comes back as `WSAECONNRESET` on `recvfrom` because
   `SIO_UDP_CONNRESET` is left on.
 - `SyncTestBackend::RaiseSyncError` (`synctest.cpp:161`) ends in
-  `AssertFailed`; `BeginLog` (`synctest.cpp:184`) writes one file per frame
-  under `synclogs/`, always.
+  `AssertFailed` and then returns: the session continues. On POSIX it only
+  writes to `stderr`; on Windows each mismatch blocks on a `MessageBoxA`.
+  `BeginLog` (`synctest.cpp:184`) writes under `synclogs/`, always: two files
+  per frame with a check distance of 1 (M0-T03: 120 files for 60 frames).
 - `ggpo_close_session` (`main.cpp:156`) only deletes the session. The
   `disconnect_requested` bit of `Input` (`udp_proto.cpp:154`) is honored on
   receipt (`udp_proto.cpp:535`) but only set after `Disconnect()`, and no
@@ -128,8 +133,8 @@ GGPO_API void GGPO_CALL ggpo_set_diagnostic_handler(GGPODiagnosticHandler h, voi
 ### W4: SyncTest results
 
 - `RaiseSyncError` counts the mismatch, records the first mismatching frame
-  and reports a `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH`. Whether it then ends the
-  process depends on D2.
+  and reports a `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH`, whose default UI is
+  today's `AssertFailed`. The session then continues, as on `master` (D2).
 - `ggpo_get_synctest_result(session, GGPOSyncTestResult *out)` fills
   `{ int mismatches; int first_mismatch_frame; }`; on a non-SyncTest session
   it returns `GGPO_ERRORCODE_UNSUPPORTED`.
@@ -209,7 +214,7 @@ Additive only, recorded in `tests/baseline/*/exports*.txt` and the ABI checks:
 | Addition | Workstream |
 | --- | --- |
 | `GGPODiagnosticKind`, `GGPODiagnostic`, `GGPODiagnosticHandler`, `ggpo_set_diagnostic_handler` | W3 |
-| `GGPOSyncTestResult`, `ggpo_get_synctest_result`, the SyncTest options of D2 and D3 | W4 |
+| `GGPOSyncTestResult`, `ggpo_get_synctest_result`, `ggpo_set_synctest_logging` (D3) | W4 |
 | `ggpo_enable_app_messages`, `ggpo_send_app_message`, `ggpo_poll_app_message` | W6 |
 | A graceful-close call, only if D4 chooses one | W5 |
 
@@ -226,7 +231,7 @@ are kept unchanged.
 | --- | --- |
 | W1 | Two-peer contract: one peer raises its delay from 0 to 3 at frame 200; both reach the same checksum. Plus an input-queue unit contract for the padded frames. |
 | W3 | Negative contract: a forced `ASSERT` with a handler installed records the text and kind before exit; with the handler returning non-zero, no default UI (Windows: no `MessageBoxA`, checked through the platform seam). Send failures reach the handler and are rate-limited. |
-| W4 | SyncTest with a forced checksum mismatch: the count and first frame are reported; the D2 default holds; no `synclogs/` files unless enabled. |
+| W4 | SyncTest with a forced checksum mismatch: the count and first frame are reported; the session continues (D2); no `synclogs/` files unless enabled. |
 | W5 | Two-peer contract: closing one session makes the other report `DISCONNECTED_FROM_PEER` well before the disconnect timeout; three `Input` messages with the bit on the wire. |
 | W6 | Wire vectors for type 8 (exact bytes); loopback send/poll, both directions, with `player` reported; nothing on the wire while disabled (packet capture); disabled peer's type 8 dropped; malformed type 8 (`len > 640`, size mismatch) dropped; messages leave inputs, rollbacks and checksums unchanged. |
 | W7 | Release-job audits: glibc ceiling on Linux; recorded NDK and a minimum-NDK consumer build on Android. |
@@ -245,7 +250,7 @@ Decided on 2026-12-14: every recommendation below was accepted.
 | # | Question | Decision |
 | --- | --- | --- |
 | D1 | May the handler skip the default assertion UI? Does the process still exit? | Yes to skipping the UI (a game shows its own message or none on a server). The exit stays as today; changing it is a separate, wider change. |
-| D2 | SyncTest default on mismatch | Keep ending the process by default; add `ggpo_set_synctest_continue_on_mismatch(session, 1)`. Existing users see no change. |
+| D2 | SyncTest default on mismatch | Revised on 2026-12-14. The first decision (keep ending the process, add an opt-in to continue) assumed `master` exits; M0-T03 showed it reports and continues. Decision: keep that default, reported through the diagnostic handler; no option. Existing users see no change. |
 | D3 | Per-frame SyncTest logs | Opt-in through `ggpo_set_synctest_logging(session, 1)`. A behavior change for current users, justified by the disk cost; noted in the release notes. |
 | D4 | Graceful close inside `ggpo_close_session` or a separate call | Inside `ggpo_close_session` for P2P sessions: every game benefits and needs no new call; the bit is already understood by all peers. |
 | D5 | Poll or event callback for application messages | Poll: the event union is too small for a 640-byte payload, and polling fits the frame loop. |
