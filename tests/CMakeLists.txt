@@ -109,6 +109,7 @@ if(WIN32)
 
     add_executable(ggpo_windows_packet_layout
         baseline/windows/packet_layout.cpp
+        ${PROJECT_SOURCE_DIR}/src/lib/ggpo/diagnostics.cpp
         platform/fake/platform_fake.cpp
         platform/fake/platform_fake.h
     )
@@ -140,6 +141,8 @@ else()
 
     add_executable(ggpo_${GGPO_SMOKE_PREFIX}_packet_layout
         baseline/windows/packet_layout.cpp
+        # UdpMsg's inline helpers ASSERT, which reports through diagnostics.
+        ${PROJECT_SOURCE_DIR}/src/lib/ggpo/diagnostics.cpp
         platform/fake/platform_fake.cpp
         platform/fake/platform_fake.h
     )
@@ -276,13 +279,20 @@ endfunction()
 ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} master-failure)
 # Fixed by M1 (W1): padded frames are sent when the delay goes up.
 ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} pass)
-if(NOT WIN32)
-    # On Windows the master failure stops in a modal assertion dialog, so
-    # this joins the Windows lanes with its fix in M2, when it switches to
-    # "pass".
-    ggpo_add_embedder_contract(synctest-mismatch
-        ${GGPO_SYNCTEST_MISMATCH_TARGET} master-failure)
-endif()
+# Fixed by M2 (W3, W4): results are queryable and logs are opt-in. The
+# fixture's handler skips the Windows dialog, so it runs everywhere.
+ggpo_add_embedder_contract(synctest-mismatch
+    ${GGPO_SYNCTEST_MISMATCH_TARGET} pass)
+# With the logs switched on, SyncTest still writes them.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in
+    COMMAND ${GGPO_SYNCTEST_MISMATCH_TARGET})
+set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in PROPERTIES
+    ENVIRONMENT "GGPO_SMOKE_SYNCTEST_LOGS=1"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs
+    PASS_REGULAR_EXPRESSION "synctest-mismatch: frames=60 synclog_files=[1-9]"
+    TIMEOUT 60
+    LABELS "native;embedder")
 
 # When both flavors are built, GGPO::GGPO is the shared library.  Run the
 # runtime smokes against the static library too so each lane covers both.
@@ -431,6 +441,31 @@ target_link_libraries(ggpo_public_api_contract PRIVATE ggpo_fake_core)
 add_test(NAME public_api_contract COMMAND ggpo_public_api_contract)
 set_tests_properties(public_api_contract PROPERTIES LABELS "portable;api")
 
+# Diagnostic handler and SyncTest results (embedder plan W3, W4). ASSERT
+# exits with status 0, so every case requires its explicit result line.
+add_executable(ggpo_diagnostics_contract contract/diagnostics_contract_test.cpp)
+ggpo_configure_static_test(ggpo_diagnostics_contract)
+target_include_directories(ggpo_diagnostics_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+target_link_libraries(ggpo_diagnostics_contract PRIVATE ggpo_fake_core)
+add_test(NAME diagnostics_contract
+    COMMAND ggpo_diagnostics_contract network)
+set_tests_properties(diagnostics_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "diagnostics contract network: pass"
+    LABELS "portable;api")
+add_test(NAME diagnostics_assert_suppressed_contract
+    COMMAND ggpo_diagnostics_contract assert-suppress)
+set_tests_properties(diagnostics_assert_suppressed_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "assertion: handler_calls=1 kind=0 default_ui=0 message_ok=1"
+    FAIL_REGULAR_EXPRESSION "unreachable"
+    LABELS "portable;api")
+add_test(NAME diagnostics_assert_default_contract
+    COMMAND ggpo_diagnostics_contract assert-default)
+set_tests_properties(diagnostics_assert_default_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "assertion: handler_calls=1 kind=0 default_ui=1 message_ok=1"
+    FAIL_REGULAR_EXPRESSION "unreachable"
+    LABELS "portable;api")
+
 # Compile one assertion source against both the fake and selected native
 # adapters so platform drift cannot hide behind OS-specific test logic.
 add_executable(ggpo_fake_platform_conformance
@@ -448,6 +483,16 @@ ggpo_configure_test(ggpo_native_platform_conformance)
 ggpo_configure_platform(ggpo_native_platform_conformance)
 add_test(NAME ${GGPO_SMOKE_PREFIX}_platform_conformance
     COMMAND ggpo_native_platform_conformance)
+
+# W8: a send to a closed port must not fail the next receive (real sockets).
+add_executable(ggpo_native_receive_contract platform/native_receive_test.cpp)
+ggpo_configure_test(ggpo_native_receive_contract)
+ggpo_configure_platform(ggpo_native_receive_contract)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_native_receive_contract
+    COMMAND ggpo_native_receive_contract)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_native_receive_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "native receive contract: pass"
+    LABELS "native;platform;network")
 set_tests_properties(${GGPO_SMOKE_PREFIX}_platform_conformance
     PROPERTIES LABELS "native;platform")
 
@@ -718,7 +763,10 @@ set(GGPO_PORTABLE_TEST_TARGETS
     ggpo_core_utilities_contract
     ggpo_protocol_contract
     ggpo_udp_send_contract
+    ggpo_udp_receive_contract
     ggpo_public_api_contract
+    ggpo_diagnostics_contract
+    ggpo_native_receive_contract
     ggpo_fake_platform_conformance
     ggpo_native_platform_conformance
 )

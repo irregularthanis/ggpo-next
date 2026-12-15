@@ -43,6 +43,11 @@ typedef int int32;
 #include "platform.h"
 #include "log.h"
 
+namespace ggpo_diagnostics {
+// Defined in diagnostics.cpp; declared here so ASSERT needs no extra include.
+void AssertionFailed(const char *message);
+}
+
 
 
 /*
@@ -57,7 +62,7 @@ typedef int int32;
          Log("\n");                                         \
          Log("\n");                                         \
          Log("\n");                                         \
-         ggpo_platform::AssertFailed(assert_buf);           \
+         ggpo_diagnostics::AssertionFailed(assert_buf);     \
          exit(0);                                           \
       }                                                     \
    } while (false)
