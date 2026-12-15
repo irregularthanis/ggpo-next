@@ -199,3 +199,24 @@ GGPOErrorCode ggpo_start_spectating(GGPOSession **session,
    return GGPO_OK;
 }
 
+
+GGPOErrorCode
+ggpo_get_synctest_result(GGPOSession *ggpo, GGPOSyncTestResult *result)
+{
+   if (!ggpo) {
+      return GGPO_ERRORCODE_INVALID_SESSION;
+   }
+   if (!result) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
+   return ggpo->GetSyncTestResult(result);
+}
+
+GGPOErrorCode
+ggpo_set_synctest_logging(GGPOSession *ggpo, int enabled)
+{
+   if (!ggpo) {
+      return GGPO_ERRORCODE_INVALID_SESSION;
+   }
+   return ggpo->SetSyncTestLogging(enabled != 0);
+}

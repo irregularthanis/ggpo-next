@@ -126,8 +126,10 @@ GGPO_API void GGPO_CALL ggpo_set_diagnostic_handler(GGPODiagnosticHandler h, voi
 
 - `ASSERT` builds its text as today, calls the handler, shows the default UI
   unless the handler returned non-zero, then exits as today.
-- Non-fatal kinds are rate-limited per kind (the first few, then one in N), so
-  a dead network cannot flood the game's log.
+- Network kinds (`SEND_FAILED`, `RECEIVE_FAILED`) are rate-limited per kind:
+  the first 10, then every 100th, so a dead network cannot flood the game's
+  log. Assertions and SyncTest mismatches always go through, so a handler can
+  count them exactly.
 - The handler must not call back into the session.
 
 ### W4: SyncTest results
@@ -237,7 +239,7 @@ are kept unchanged.
 | W5 | Two-peer contract: closing one session makes the other report `DISCONNECTED_FROM_PEER` well before the disconnect timeout; three `Input` messages with the bit on the wire. |
 | W6 | Wire vectors for type 8 (exact bytes); loopback send/poll, both directions, with `player` reported; nothing on the wire while disabled (packet capture); disabled peer's type 8 dropped; malformed type 8 (`len > 640`, size mismatch) dropped; messages leave inputs, rollbacks and checksums unchanged. |
 | W7 | Release-job audits: glibc ceiling on Linux; recorded NDK and a minimum-NDK consumer build on Android. |
-| W8 | Windows contract: a peer closes its socket; the other keeps receiving from a third endpoint and reports `RECEIVE_FAILED` at most once per rate window. |
+| W8 | Native contract on every platform: after a send to a closed port, the next receive returns a live peer's datagram, not an error. Portable contract: a failed receive does not stop the loop, and a socket that keeps failing stops after 16 per poll. |
 | All | The cross-platform E2E matrix runs unchanged; the exports and ABI checks list the additions. |
 
 Mixed-version behavior against Frame Perfect's vendored GGPO is proven on the
