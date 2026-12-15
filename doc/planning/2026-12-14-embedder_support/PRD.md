@@ -36,8 +36,10 @@ ggpo-next `v1.0.0` shows:
 - Patches for MinGW, GCC and Linux, the non-fatal UDP send and packet
   validation are already in ggpo-next.
 - The rest are gaps any embedder would hit: raising the input delay
-  mid-match crashes the peer, a library `ASSERT` shows a message box and exits
-  with nothing for the game to log, a SyncTest mismatch ends the process,
+  mid-match stops the sender in an `ASSERT` or silently desynchronizes the
+  peers, a library `ASSERT` shows a message box and exits with nothing for the
+  game to log, a SyncTest mismatch blocks on a message box on Windows and
+  leaves no count to query,
   closing a session leaves the peer waiting for the disconnect timeout, and
   there is no way to send small application messages (chat, rematch requests)
   over the session's socket.
@@ -69,10 +71,10 @@ package for each platform and delete its patched copy.
 
 | # | Workstream | General case | Frame Perfect patch it replaces |
 | --- | --- | --- | --- |
-| W1 | Send the frames skipped when the input delay goes up | `ggpo_set_frame_delay` mid-match stops the peer in an `ASSERT` for any game | 9 |
+| W1 | Send the frames skipped when the input delay goes up | `ggpo_set_frame_delay` mid-match stops the sender in an `ASSERT` or desynchronizes the peers, for any game | 9 |
 | W2 | Disconnect before any input | A crash any game can hit; planned separately in [no_input_disconnect](../2026-11-26-no_input_disconnect/PRD.md) (#43) | none (known crash) |
 | W3 | Diagnostic handler for assertions and non-fatal network events | A library must not end a game with no record; headless servers have no message box | 3, and the logging half of 6 |
-| W4 | SyncTest mismatches as results; per-frame logs opt-in | Determinism testing needs a count, not a crash; one file per frame fills disks | 4 |
+| W4 | SyncTest mismatches as results; per-frame logs opt-in | Determinism testing needs a count, not a dialog per mismatch; two files per frame fill disks | 4 |
 | W5 | Graceful close | The peer sees the player leave at once instead of after the timeout | 5 |
 | W6 | Application messages | Chat, rematch and ready requests, emotes and version handshakes without a server and without touching the simulation | 7 |
 | W7 | Release packaging for older systems | Linux games ship to Ubuntu 22.04, Debian 12 and SteamOS; Android games build with LTS NDKs | packaging |
@@ -82,11 +84,11 @@ package for each platform and delete its patched copy.
 
 | Contract | Baseline (`v1.0.0`) | Target | Validation |
 | --- | --- | --- | --- |
-| Delay increase mid-match | `ASSERT` in `udp_proto.cpp` on the peer | Session continues, same checksums | Two-peer contract raising the delay at a fixed frame |
+| Delay increase mid-match | `ASSERT` in `udp_proto.cpp` on the sender, or the peers desynchronize | Session continues, same checksums | Two-peer contract raising the delay at a fixed frame |
 | Assertion reporting | `MessageBoxA` (Windows) or `stderr`, then `exit(0)` | The handler gets the text first and may skip the default UI | Negative contract with an installed handler |
 | Non-fatal diagnostics | `Log` only | Dropped sends reach the handler, rate-limited | Contract with a failing socket |
-| SyncTest mismatch | Process ends | Opt-in: counted, queryable, session continues | SyncTest contract with a forced mismatch |
-| SyncTest logs | One file per frame, always | Off unless enabled | File-count check |
+| SyncTest mismatch | Reported through `AssertFailed` (a blocking `MessageBoxA` on Windows, `stderr` elsewhere); the session continues | Reported through the diagnostic handler, counted and queryable; the session continues | SyncTest contract with a forced mismatch |
+| SyncTest logs | Two files per frame, always | Off unless enabled | File-count check |
 | Close | Peer waits for the disconnect timeout | Peer gets `DISCONNECTED_FROM_PEER` within one poll interval | Two-peer contract timing the event |
 | App messages | None | Send/poll per player, off by default, wire-compatible with Frame Perfect's type 8 | Wire vectors, loopback contract, "nothing on the wire when off" |
 | Linux package | Ceiling 2.39 (needs 2.38) | Ceiling 2.35 | Symbol audit in the release job |
@@ -120,8 +122,9 @@ Decided on 2026-12-14, each as recommended in the
 
 - D1: may the diagnostic handler suppress the default assertion UI, and does
   the process still exit after an assertion?
-- D2: SyncTest default on mismatch: keep ending the process, with an opt-in to
-  continue, or continue by default?
+- D2: SyncTest default on mismatch. Revised on 2026-12-14: `master` does not
+  end the process (M0-T03), so the default stays "report and continue" and no
+  option is added.
 - D3: how per-frame SyncTest logs are enabled.
 - D4: graceful close inside `ggpo_close_session`, or a separate call?
 - D5: application-message delivery: poll or event callback?

@@ -22,12 +22,19 @@ Status: In progress
 
 - [x] M0-T01: Record D1–D7 ([decisions](TECH_PLAN.md#decisions)): all
   recommendations accepted on 2026-12-14.
-- [ ] M0-T02: Two-peer contract raising the delay mid-match; fails on
-  `master` with the `udp_proto.cpp` `ASSERT`.
-- [ ] M0-T03: SyncTest contract with a forced mismatch; documents that
-  `master` ends the process and writes a file per frame.
-- [ ] M0-T04: Two-peer close contract; documents that `master` waits for
-  the disconnect timeout.
+- [x] M0-T02: Two-peer contract raising the delay mid-match
+  (`embedder_delay-increase`); on `master` the sender stops in the
+  `udp_proto.cpp` `ASSERT` or the peers desynchronize.
+- [x] M0-T03: SyncTest contract with a forced mismatch
+  (`embedder_synctest-mismatch`); on `master` the mismatch is reported, the
+  session continues and `synclogs/` gets two files per frame. D2 revised.
+- [x] M0-T04: Two-peer close contract (`embedder_close-notice`); on
+  `master` the peer is reported disconnected only at the timeout.
+
+The contracts run with `--expect master-failure` until their fix lands:
+M1-T01, M2-T02 and M3-T01 switch them to `--expect pass`. Delay increase and
+SyncTest join the Windows lanes then, because on `master` they stop in a
+modal dialog there.
 
 ### M1: Delay increase and Windows receive (depends: M0)
 
@@ -41,7 +48,7 @@ Status: In progress
 - [ ] M2-T01: W3: `ggpo_set_diagnostic_handler`, assertion and network
   diagnostics, rate limit; negative contracts.
 - [ ] M2-T02: W4: mismatch count and first frame, `ggpo_get_synctest_result`,
-  the D2 option, opt-in per-frame logs; M0-T03 passes in its new form.
+  opt-in per-frame logs; M0-T03 passes.
 
 ### M3: Graceful close (depends: M0)
 
@@ -79,4 +86,8 @@ Status: In progress
 | Discovery | Frame Perfect `454a593`; ggpo-next `e5a8b79`, `v1.0.0` | Frame Perfect's ROM-free suite and its `LOCAL-PATCHES.md`, read against ggpo-next sources | Linux | Patches 1, 2, 6 (send), 8 and packet validation already in ggpo-next; 3, 4, 5, 7 and 9 missing; the disconnect-before-input crash is #43 |
 | Discovery | ggpo-next `v1.0.0` release assets, `SHA256SUMS` checked | `readelf`, `nm`, `objdump` on each package | Linux | Linux `libGGPO.a` references `__isoc23_strtol` and `libGGPO.so` needs `GLIBC_2.38`; Android built with NDK r30 at API 21; MinGW with MSYS2 gcc 16.2 (MSVCRT) |
 | Discovery | Frame Perfect vendored `udp_msg.h` against ggpo-next `udp_msg.h` | `diff` | — | Types 0–7 identical and packed; only type 8 (patch 7) differs |
+| M0-T02 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py delay-increase`, 10 runs | Linux, GCC 16, loopback | `master-failure` every run: 8 sender `ASSERT`, 2 desyncs; the same pair without the delay change passes |
+| M0-T03 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py synctest-mismatch` | Linux, GCC 16 | 30 mismatches reported (frames 30–59), all 60 frames run, 120 files in `synclogs/` |
+| M0-T04 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py close-notice`, disconnect timeout 5000 ms | Linux, GCC 16, loopback | Disconnect reported 4903–4905 ms after close |
+| M0 | `test/embedder-support-m0` on `7555dba` | `ctest` | Linux, GCC 16 | 37 of 37 pass; `--expect pass` exits 1 for each contract |
 | Discovery | Frame Perfect run 49171465112 | `e2e-tailscale.yml` | GitHub runners, Tailscale | 13 cross-machine pairs (Linux, Windows x64/x86, Android) and the NAT lab pass on the vendored GGPO: the baseline to keep |

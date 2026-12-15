@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Embedder-support contracts (doc/planning/2026-12-14-embedder_support).
+
+Each contract states the behavior the plan delivers. Until its milestone
+lands, CTest runs it with ``--expect master-failure``, which passes only when
+the specific failure measured on ``master`` is seen; the milestone that fixes
+it switches the registration to ``--expect pass``. Any other outcome fails in
+both modes, so a broken harness is never mistaken for the known bug.
+
+- delay-increase (M0-T02, fixed by M1): player 1 raises its frame delay from
+  0 to 3 at frame 200; both peers must finish with the same checksum.
+  master: the sender stops in the udp_proto.cpp ASSERT, or the peers desync.
+- close-notice (M0-T04, fixed by M3): player 1 closes its session; player 2
+  must report DISCONNECTED_FROM_PEER well before the disconnect timeout.
+  master: player 2 only sees it when the timeout expires.
+- synctest-mismatch (M0-T03, fixed by M2): a forced checksum mismatch is
+  reported and the session runs on (D2); no synclogs/ files by default (D3).
+  master: reported and runs on, but two files per frame in synclogs/.
+"""
+
+import argparse
+import contextlib
+import io
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from run_peer_smoke import run_pair
+
+DISCONNECT_TIMEOUT_MS = 5000
+
+
+# Run one peer pair, returning (states or None, combined output, error text).
+def run_captured(executable, frames, timeout_seconds, env_a, env_b):
+    buffer = io.StringIO()
+    states, error = None, ""
+    with contextlib.redirect_stdout(buffer):
+        try:
+            result = run_pair(executable, executable, frames, 1,
+                              timeout_seconds=timeout_seconds,
+                              env_a=env_a, env_b=env_b)
+            states = (result["peer_a"], result["peer_b"])
+        except (RuntimeError, OSError, ValueError, KeyError) as exception:
+            error = f"{type(exception).__name__}: {exception}"
+    return states, buffer.getvalue(), error
+
+
+def delay_increase(executable, timeout_seconds):
+    # A peer stopped by an ASSERT leaves the other waiting; keep that bounded.
+    common = {"GGPO_SMOKE_DEADLINE_MS": "5000"}
+    states, output, error = run_captured(
+        executable, 400, timeout_seconds,
+        dict(common, GGPO_SMOKE_DELAY_AT="200:3"), common)
+    if states:
+        return "pass", f"both peers at frame 400, checksum {states[0]['checksum']:08x}"
+    if "Assertion: last.frame == -1 || last.frame + 1 ==" in output:
+        return "master-failure", "sender stopped in the udp_proto.cpp ASSERT"
+    if "peer checksum mismatch" in error:
+        return "master-failure", "peers desynchronized"
+    return "unexpected", error or "no result"
+
+
+def close_notice(executable, timeout_seconds):
+    common = {"GGPO_SMOKE_DISCONNECT_TIMEOUT_MS": str(DISCONNECT_TIMEOUT_MS)}
+    states, _, error = run_captured(
+        executable, 180, timeout_seconds,
+        dict(common, GGPO_SMOKE_CLOSE_ROLE="close"),
+        dict(common, GGPO_SMOKE_CLOSE_ROLE="observe"))
+    if not states:
+        return "unexpected", error or "no result"
+    closer, observer = states
+    if not observer.get("disconnect_seen"):
+        return "unexpected", "the observer never reported the disconnect"
+    # Both loopback peers read the same monotonic clock (32-bit milliseconds).
+    latency = (observer["disconnect_at_ms"] - closer["closed_at_ms"]) % 2**32
+    detail = f"disconnect reported {latency} ms after close"
+    if latency < DISCONNECT_TIMEOUT_MS // 4:
+        return "pass", detail
+    if latency >= DISCONNECT_TIMEOUT_MS * 4 // 5:
+        return "master-failure", detail + " (the disconnect timeout)"
+    return "unexpected", detail
+
+
+def synctest_mismatch(executable, timeout_seconds):
+    command = [str(executable)]
+    launcher = os.environ.get("GGPO_TEST_LAUNCHER")
+    if launcher:
+        command = [sys.executable, launcher] + command
+    # SyncTest writes synclogs/ under the working directory.
+    with tempfile.TemporaryDirectory(prefix="ggpo-synctest-mismatch-") as cwd:
+        try:
+            process = subprocess.run(command, cwd=cwd, capture_output=True,
+                                     text=True, timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            return "unexpected", "timed out"
+    output = process.stdout + process.stderr
+    summary = re.search(r"synctest-mismatch: frames=(\d+) synclog_files=(\d+)",
+                        output)
+    if process.returncode != 0 or not summary:
+        return "unexpected", f"exit {process.returncode}: {output[-400:]}"
+    frames, files = int(summary.group(1)), int(summary.group(2))
+    if "Checksum for frame 30 does not match" not in output:
+        return "unexpected", "the mismatch at frame 30 was not reported"
+    if frames != 60:
+        return "unexpected", f"session stopped at frame {frames}"
+    detail = f"mismatch reported, 60 frames run, {files} synclog files"
+    return ("pass" if files == 0 else "master-failure"), detail
+
+
+CONTRACTS = {
+    "delay-increase": delay_increase,
+    "close-notice": close_notice,
+    "synctest-mismatch": synctest_mismatch,
+}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("contract", choices=sorted(CONTRACTS))
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("--expect", choices=("pass", "master-failure"),
+                        required=True)
+    parser.add_argument("--timeout", type=int, default=45,
+                        help="per-process deadline in seconds")
+    args = parser.parse_args()
+
+    observed, detail = CONTRACTS[args.contract](args.executable.resolve(),
+                                                args.timeout)
+    print(f"embedder-contract {args.contract}: {observed}: {detail} "
+          f"(expected {args.expect})")
+    return 0 if observed == args.expect else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
