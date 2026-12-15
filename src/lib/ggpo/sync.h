@@ -49,6 +49,7 @@ public:
    bool AddLocalInput(int queue, GameInput &input);
    void AddRemoteInput(int queue, GameInput &input);
    int GetConfirmedInputs(void *values, int size, int frame);
+   bool GetConfirmedLocalInput(int queue, int frame, GameInput *input);
    int SynchronizeInputs(void *values, int size);
 
    void CheckSimulation(int timeout);

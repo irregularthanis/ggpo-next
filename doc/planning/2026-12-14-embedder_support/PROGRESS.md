@@ -38,15 +38,19 @@ modal dialog there.
 
 ### M1: Delay increase and Windows receive (depends: M0)
 
-- [ ] M1-T01: W1: send the padded frames before the new input; M0-T02
-  passes; input-queue unit contract.
-- [ ] M1-T02: W8: `SIO_UDP_CONNRESET` off and the receive loop keeps reading;
-  Windows contract.
+- [x] M1-T01: W1: send the padded frames before the new input; M0-T02
+  passes and now runs on Windows too; input-queue unit contract
+  (`TestDelayIncreasePadding`).
+- [x] M1-T02: W8: `SIO_UDP_CONNRESET` off and the receive loop keeps reading,
+  up to 16 failed receives per poll; portable contract
+  `udp_receive_contract` on the fake platform. The native Windows contract
+  checks `RECEIVE_FAILED`, so it lands with the handler in M2-T01.
 
 ### M2: Diagnostics and SyncTest (depends: M0)
 
 - [ ] M2-T01: W3: `ggpo_set_diagnostic_handler`, assertion and network
-  diagnostics, rate limit; negative contracts.
+  diagnostics, rate limit; negative contracts; the native Windows W8
+  contract (moved from M1-T02).
 - [ ] M2-T02: W4: mismatch count and first frame, `ggpo_get_synctest_result`,
   opt-in per-frame logs; M0-T03 passes.
 
@@ -89,5 +93,8 @@ modal dialog there.
 | M0-T02 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py delay-increase`, 10 runs | Linux, GCC 16, loopback | `master-failure` every run: 8 sender `ASSERT`, 2 desyncs; the same pair without the delay change passes |
 | M0-T03 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py synctest-mismatch` | Linux, GCC 16 | 30 mismatches reported (frames 30–59), all 60 frames run, 120 files in `synclogs/` |
 | M0-T04 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py close-notice`, disconnect timeout 5000 ms | Linux, GCC 16, loopback | Disconnect reported 4903–4905 ms after close |
+| M1-T01 | `fix/embedder-delay-increase` | `embedder_contracts.py delay-increase --expect pass`, 20 runs; delay 0→7 at frame 200 and 0→2 at frame 50 on both peers | Linux, GCC 16, loopback | 20 of 20 pass; both extra cases finish with equal checksums |
+| M1-T02 | `fix/embedder-delay-increase` | `udp_receive_contract`, against the new loop and against `master`'s | Linux, GCC 16, fake platform | Passes; against `master`'s loop it fails 4 checks (a datagram behind an error waits for the next poll) |
+| M1 | `fix/embedder-delay-increase` | `ctest` | Linux, GCC 16 | 38 of 38 pass |
 | M0 | `test/embedder-support-m0` on `7555dba` | `ctest` | Linux, GCC 16 | 37 of 37 pass; `--expect pass` exits 1 for each contract |
 | Discovery | Frame Perfect run 49171465112 | `e2e-tailscale.yml` | GitHub runners, Tailscale | 13 cross-machine pairs (Linux, Windows x64/x86, Android) and the NAT lab pass on the vendored GGPO: the baseline to keep |

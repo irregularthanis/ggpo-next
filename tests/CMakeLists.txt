@@ -274,11 +274,12 @@ endfunction()
 
 # M3 (graceful close) switches this to "pass".
 ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} master-failure)
+# Fixed by M1 (W1): padded frames are sent when the delay goes up.
+ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} pass)
 if(NOT WIN32)
-    # On Windows the master failures stop in a modal assertion dialog, so
-    # these join the Windows lanes with their fixes: M1 (delay increase) and
-    # M2 (SyncTest), when each switches to "pass".
-    ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} master-failure)
+    # On Windows the master failure stops in a modal assertion dialog, so
+    # this joins the Windows lanes with its fix in M2, when it switches to
+    # "pass".
     ggpo_add_embedder_contract(synctest-mismatch
         ${GGPO_SYNCTEST_MISMATCH_TARGET} master-failure)
 endif()
@@ -409,6 +410,13 @@ target_include_directories(ggpo_udp_send_contract PRIVATE
 # ASSERT exits with status 0, so require the explicit pass line as well.
 set_tests_properties(udp_send_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "udp send contract: pass")
+ggpo_add_portable_contract(ggpo_udp_receive_contract
+    unit/udp_receive_test.cpp udp_receive_contract)
+target_include_directories(ggpo_udp_receive_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+# ASSERT exits with status 0, so require the explicit pass line as well.
+set_tests_properties(udp_receive_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "udp receive contract: pass")
 ggpo_add_portable_contract(ggpo_protocol_contract
     unit/protocol_test.cpp protocol_contract)
 set_property(TEST protocol_contract APPEND PROPERTY LABELS protocol)
