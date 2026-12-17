@@ -46,6 +46,11 @@ class ReleasePackaging(unittest.TestCase):
         self.assertIn('"$stage/TOOLCHAIN.txt"', android)
         self.assertIn("verify_consumers.py --build-only", android)
 
+    def test_android_sdk_keeps_16_kb_pages_with_r27(self):
+        # NDK r27 defaults to 4 KB LOAD alignment; the audit requires 16 KB.
+        android = job(self.text, "package-android")
+        self.assertIn("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON", android)
+
 
 @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("cc")
                      and shutil.which("readelf"), "needs a Linux C toolchain")
