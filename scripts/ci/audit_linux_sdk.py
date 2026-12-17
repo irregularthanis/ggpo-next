@@ -14,12 +14,38 @@ def output(*command):
                           stdout=subprocess.PIPE).stdout
 
 
+# Highest GLIBC_x.y version an ELF file requires (0.0 when none).
+def max_glibc(path):
+    version_text = output("readelf", "--version-info", str(path))
+    versions = {tuple(map(int, match)) for match in
+                re.findall(r"GLIBC_(\d+)\.(\d+)", version_text)}
+    return max(versions, default=(0, 0))
+
+
+# ELF executables under a consumer build tree (skipping CMake's probes).
+def consumer_programs(root):
+    for path in sorted(root.rglob("*")):
+        if "CMakeFiles" in path.parts or not path.is_file():
+            continue
+        if path.suffix in (".so", ".a", ".o") or not path.stat().st_mode & 0o111:
+            continue
+        with path.open("rb") as handle:
+            if handle.read(4) == b"\x7fELF":
+                yield path
+
+
 # Verify an installed SDK's library, ABI ceiling, SONAME, and exports.
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("prefix", type=Path)
     parser.add_argument("--max-glibc", default="2.39")
     parser.add_argument("--report", type=Path)
+    # libGGPO.a has no version references of its own until it is linked:
+    # auditing programs that linked it (the installed-consumer builds) holds
+    # the static library to the same ceiling.
+    parser.add_argument("--consumers", type=Path, action="append", default=[],
+                        help="consumer build tree whose programs must also "
+                             "stay within --max-glibc")
     args = parser.parse_args()
 
     library_dir = args.prefix.resolve() / "lib"
@@ -29,13 +55,10 @@ def main():
         parser.error(f"no GGPO library found under {library_dir}")
 
     report = {"prefix": str(args.prefix), "max_glibc_allowed": args.max_glibc}
+    allowed = tuple(map(int, args.max_glibc.split(".")))
     if shared:
         library = shared[-1]
-        version_text = output("readelf", "--version-info", str(library))
-        versions = sorted({tuple(map(int, match)) for match in
-                           re.findall(r"GLIBC_(\d+)\.(\d+)", version_text)})
-        maximum = max(versions, default=(0, 0))
-        allowed = tuple(map(int, args.max_glibc.split(".")))
+        maximum = max_glibc(library)
         if maximum > allowed:
             raise SystemExit(
                 f"{library.name} requires GLIBC_{maximum[0]}.{maximum[1]}, "
@@ -60,6 +83,23 @@ def main():
         })
     else:
         report.update({"library": static.name, "archive": True})
+
+    consumers = {}
+    for root in args.consumers:
+        programs = list(consumer_programs(root.resolve()))
+        if not programs:
+            raise SystemExit(f"no consumer programs found under {root}")
+        for program in programs:
+            needed = max_glibc(program)
+            if needed > allowed:
+                raise SystemExit(
+                    f"{program} requires GLIBC_{needed[0]}.{needed[1]}, "
+                    f"newer than {args.max_glibc}"
+                )
+            consumers[str(program.relative_to(root.resolve()))] = \
+                f"{needed[0]}.{needed[1]}"
+    if consumers:
+        report["consumer_max_glibc"] = consumers
 
     rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
     print(rendered, end="")
