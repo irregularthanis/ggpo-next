@@ -109,7 +109,10 @@ modal dialog there.
   `GGPO_MAX_APP_MESSAGE_BYTES`; `app_message_api_contract` for every error
   code; `embedder_app-messages` between real peers: every message arrives
   with the right sender and content, the checksum equals a run without
-  messages, and with one side disabled nothing gets through.
+  messages, and with one side disabled nothing gets through. The peer runs
+  as a separate `*_app_peer_smoke` build: the plain peer smoke imports only
+  the frozen ABI, because the Windows gate runs it against the baseline DLL
+  (a binary that imports the new calls fails to load there, 0xC0000139).
 
 ### M5: Release packaging (depends: M0)
 
