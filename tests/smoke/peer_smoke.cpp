@@ -182,11 +182,13 @@ struct AppMessageContract {
 };
 static AppMessageContract g_app = { NULL, GGPO_INVALID_HANDLE, 0, 0, 0, 0 };
 
+#ifdef GGPO_SMOKE_APP_MESSAGES
 static void
 AppMessageText(int player, int frame, char *text, int capacity)
 {
    snprintf(text, capacity, "p%df%d", player, frame);
 }
+#endif
 
 // Drain waiting messages; each must come from the remote player and carry
 // the text that player wrote for the frame in its tag.
@@ -196,6 +198,7 @@ PollAppMessages()
    if (!g_app.mode) {
       return;
    }
+#ifdef GGPO_SMOKE_APP_MESSAGES
    GGPOPlayerHandle from = GGPO_INVALID_HANDLE;
    int channel = -1, tag = -1, len = -1;
    unsigned char data[GGPO_MAX_APP_MESSAGE_BYTES];
@@ -209,6 +212,7 @@ PollAppMessages()
          g_app.bad++;
       }
    }
+#endif
 }
 
 // Times recorded by the close contract, from the same monotonic clock in both
@@ -428,7 +432,11 @@ main(int argc, char **argv)
                     "ggpo_set_disconnect_timeout")) {
       return 1;
    }
+   // Only the *_app_peer_smoke build calls the app-message API, so the plain
+   // peer smoke keeps to the frozen ABI and still loads against the baseline
+   // DLL in the Windows compatibility gate.
    const char *app_mode = getenv("GGPO_SMOKE_APP_MESSAGES");
+#ifdef GGPO_SMOKE_APP_MESSAGES
    if (app_mode && (strcmp(app_mode, "on") == 0 || strcmp(app_mode, "off") == 0)) {
       g_app.mode = app_mode;
       if (strcmp(app_mode, "on") == 0 &&
@@ -438,6 +446,12 @@ main(int argc, char **argv)
          return 1;
       }
    }
+#else
+   if (app_mode && *app_mode) {
+      fprintf(stderr, "GGPO_SMOKE_APP_MESSAGES needs the app peer smoke build\n");
+      return 1;
+   }
+#endif
    int delay_frame = -1;
    int delay_value = 0;
    bool delay_change = DelayChange(&delay_frame, &delay_value);
@@ -494,6 +508,7 @@ main(int argc, char **argv)
                        "ggpo_advance_frame")) {
          return 1;
       }
+#ifdef GGPO_SMOKE_APP_MESSAGES
       if (g_app.mode && g_smoke_state.frame % 30 == 0) {
          char text[32];
          AppMessageText(local_player, g_smoke_state.frame, text, sizeof(text));
@@ -509,6 +524,7 @@ main(int argc, char **argv)
             return 1;
          }
       }
+#endif
       ggpo_idle(g_smoke_session, 0);
       PollAppMessages();
       if (TestTimeMs() - start_time > TestDeadlineMs() * 2) {

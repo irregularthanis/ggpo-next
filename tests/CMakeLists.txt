@@ -173,6 +173,17 @@ add_executable(${GGPO_PEER_TARGET}
 )
 ggpo_configure_test(${GGPO_PEER_TARGET})
 target_link_libraries(${GGPO_PEER_TARGET} PRIVATE GGPO::GGPO)
+# The same peer with the app-message API compiled in. Kept apart so the plain
+# peer smoke imports only the frozen ABI (the Windows gate runs it against the
+# baseline DLL).
+set(GGPO_APP_PEER_TARGET ggpo_${GGPO_SMOKE_PREFIX}_app_peer_smoke)
+add_executable(${GGPO_APP_PEER_TARGET}
+    smoke/peer_smoke.cpp
+    ${GGPO_SMOKE_COMMON}
+)
+ggpo_configure_test(${GGPO_APP_PEER_TARGET})
+target_compile_definitions(${GGPO_APP_PEER_TARGET} PRIVATE GGPO_SMOKE_APP_MESSAGES)
+target_link_libraries(${GGPO_APP_PEER_TARGET} PRIVATE GGPO::GGPO)
 set(GGPO_PEER_PROCESS_TIMEOUT 45)
 set(GGPO_PEER_CTEST_TIMEOUT 90)
 if(ANDROID)
@@ -268,7 +279,7 @@ ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} pass)
 ggpo_add_embedder_contract(synctest-mismatch
     ${GGPO_SYNCTEST_MISMATCH_TARGET} pass)
 # W6: application messages between real peers (added with M4).
-ggpo_add_embedder_contract(app-messages ${GGPO_PEER_TARGET} pass)
+ggpo_add_embedder_contract(app-messages ${GGPO_APP_PEER_TARGET} pass)
 # With the logs switched on, SyncTest still writes them.
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs)
 add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in
