@@ -3,11 +3,14 @@ ggpo_add_player
 ggpo_advance_frame
 ggpo_close_session
 ggpo_disconnect_player
+ggpo_enable_app_messages
 ggpo_get_network_stats
 ggpo_get_synctest_result
 ggpo_idle
 ggpo_log
 ggpo_logv
+ggpo_poll_app_message
+ggpo_send_app_message
 ggpo_set_diagnostic_handler
 ggpo_set_disconnect_notify_start
 ggpo_set_disconnect_timeout

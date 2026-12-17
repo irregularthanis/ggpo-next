@@ -33,6 +33,9 @@ public:
    virtual GGPOErrorCode SetDisconnectTimeout(int timeout);
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout);
    virtual void OnClose();
+   virtual GGPOErrorCode EnableAppMessages(GGPOPlayerHandle player, bool enabled);
+   virtual GGPOErrorCode SendAppMessage(GGPOPlayerHandle player, int channel, int tag, const void *data, int len);
+   virtual bool PollAppMessage(GGPOPlayerHandle *player, int *channel, int *tag, void *data, int *len);
 
 public:
    virtual void OnMsg(ggpo_platform::UdpEndpoint &from, UdpMsg *msg, int len);
@@ -72,6 +75,7 @@ protected:
    int                   _next_spectator_frame;
    int                   _disconnect_timeout;
    int                   _disconnect_notify_start;
+   int                   _next_app_message_queue;
 
    UdpMsg::connect_status _local_connect_status[UDP_MSG_MAX_PLAYERS];
 };

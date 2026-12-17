@@ -169,6 +169,48 @@ MarkerExists(const char *path)
    return true;
 }
 
+// Application-message contract state (embedder plan W6). "on" enables the
+// remote player and broadcasts a message every 30 frames; "off" never
+// enables it. Both count what arrives and check its sender and content.
+struct AppMessageContract {
+   const char *mode;
+   GGPOPlayerHandle remote_handle;
+   int remote_player;
+   int sent;
+   int received;
+   int bad;
+};
+static AppMessageContract g_app = { NULL, GGPO_INVALID_HANDLE, 0, 0, 0, 0 };
+
+static void
+AppMessageText(int player, int frame, char *text, int capacity)
+{
+   snprintf(text, capacity, "p%df%d", player, frame);
+}
+
+// Drain waiting messages; each must come from the remote player and carry
+// the text that player wrote for the frame in its tag.
+static void
+PollAppMessages()
+{
+   if (!g_app.mode) {
+      return;
+   }
+   GGPOPlayerHandle from = GGPO_INVALID_HANDLE;
+   int channel = -1, tag = -1, len = -1;
+   unsigned char data[GGPO_MAX_APP_MESSAGE_BYTES];
+   while (ggpo_poll_app_message(g_smoke_session, &from, &channel, &tag,
+                                data, &len)) {
+      char expected[32];
+      AppMessageText(g_app.remote_player, tag, expected, sizeof(expected));
+      g_app.received++;
+      if (from != g_app.remote_handle || channel != g_app.remote_player ||
+          len != (int)strlen(expected) || memcmp(data, expected, len) != 0) {
+         g_app.bad++;
+      }
+   }
+}
+
 // Times recorded by the close contract, from the same monotonic clock in both
 // loopback peers so the runner can measure close-to-disconnect latency.
 struct CloseContract {
@@ -218,6 +260,20 @@ WriteResult(const char *path, int player, bool session_closed)
               g_smoke_metrics.running_events,
               g_smoke_metrics.unexpected_disconnects,
               session_closed ? "true" : "false");
+   } else if (g_app.mode) {
+      fprintf(output,
+              "{\"player\":%d,\"frame\":%d,\"checksum\":%u,"
+              "\"saves\":%d,\"loads\":%d,\"replay_frames\":%d,"
+              "\"running_events\":%d,\"app_mode\":\"%s\","
+              "\"app_sent\":%d,\"app_received\":%d,\"app_bad\":%d}\n",
+              player,
+              g_smoke_state.frame,
+              SmokeChecksum(&g_smoke_state),
+              g_smoke_metrics.saves,
+              g_smoke_metrics.loads,
+              g_smoke_metrics.replay_frames,
+              g_smoke_metrics.running_events,
+              g_app.mode, g_app.sent, g_app.received, g_app.bad);
    } else if (CloseRole()) {
       fprintf(output,
               "{\"player\":%d,\"frame\":%d,\"checksum\":%u,"
@@ -358,6 +414,9 @@ main(int argc, char **argv)
       }
       if (player_number == local_player) {
          local_handle = handle;
+      } else {
+         g_app.remote_handle = handle;
+         g_app.remote_player = player_number;
       }
    }
 
@@ -368,6 +427,16 @@ main(int argc, char **argv)
                                                 atoi(timeout_value)),
                     "ggpo_set_disconnect_timeout")) {
       return 1;
+   }
+   const char *app_mode = getenv("GGPO_SMOKE_APP_MESSAGES");
+   if (app_mode && (strcmp(app_mode, "on") == 0 || strcmp(app_mode, "off") == 0)) {
+      g_app.mode = app_mode;
+      if (strcmp(app_mode, "on") == 0 &&
+          !CheckResult(ggpo_enable_app_messages(g_smoke_session,
+                                                g_app.remote_handle, 1),
+                       "ggpo_enable_app_messages")) {
+         return 1;
+      }
    }
    int delay_frame = -1;
    int delay_value = 0;
@@ -425,7 +494,23 @@ main(int argc, char **argv)
                        "ggpo_advance_frame")) {
          return 1;
       }
+      if (g_app.mode && g_smoke_state.frame % 30 == 0) {
+         char text[32];
+         AppMessageText(local_player, g_smoke_state.frame, text, sizeof(text));
+         GGPOErrorCode sent = ggpo_send_app_message(
+            g_smoke_session, g_app.remote_handle, local_player,
+            g_smoke_state.frame, text, (int)strlen(text));
+         if (sent == GGPO_OK) {
+            g_app.sent++;
+         } else if (strcmp(g_app.mode, "on") == 0 ||
+                    sent != GGPO_ERRORCODE_INVALID_REQUEST) {
+            // "off" must be refused as not enabled; "on" must go out.
+            fprintf(stderr, "ggpo_send_app_message returned %d\n", sent);
+            return 1;
+         }
+      }
       ggpo_idle(g_smoke_session, 0);
+      PollAppMessages();
       if (TestTimeMs() - start_time > TestDeadlineMs() * 2) {
          fprintf(stderr, "timed out advancing peer session\n");
          return 1;
@@ -481,6 +566,7 @@ main(int argc, char **argv)
    } else {
       for (int settle = 0; settle < 1000; settle++) {
          ggpo_idle(g_smoke_session, 1);
+         PollAppMessages();
          TestWaitMs(1);
       }
    }

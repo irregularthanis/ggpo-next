@@ -46,6 +46,7 @@ extern "C" {
 #define GGPO_MAX_SPECTATORS              32
 
 #define GGPO_SPECTATOR_INPUT_INTERVAL     4
+#define GGPO_MAX_APP_MESSAGE_BYTES      640
 
 typedef struct GGPOSession GGPOSession;
 
@@ -655,6 +656,66 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_get_synctest_result(GGPOSession *,
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_synctest_logging(GGPOSession *,
                                                          int enabled);
+
+/*
+ * Application messages --
+ *
+ * Small game-defined messages (chat, rematch requests, ...) sent to the
+ * remote players over the session's own socket. They never enter the inputs,
+ * the saved state or the checksum, so they cannot cause a rollback. Delivery
+ * is not guaranteed and there is no acknowledgement: the game owns it.
+ *
+ * Off by default, per player: nothing is sent to a player, and nothing is
+ * accepted from one, until ggpo_enable_app_messages enables it. Enable it
+ * only for peers that support it (for example, as agreed by a lobby);
+ * releases before 1.1.0 drop the message type, and some older builds end the
+ * process on it. Peer-to-peer sessions only; spectator and SyncTest sessions
+ * return GGPO_ERRORCODE_UNSUPPORTED.
+ */
+
+/*
+ * ggpo_enable_app_messages --
+ *
+ * Enables (non-zero) or disables messages to and from one remote player.
+ * Disabling discards that player's waiting messages.
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_enable_app_messages(GGPOSession *,
+                                                        GGPOPlayerHandle player,
+                                                        int enabled);
+
+/*
+ * ggpo_send_app_message --
+ *
+ * player - A remote player, or GGPO_INVALID_HANDLE for every remote player
+ *          that is enabled and running.
+ * channel - 0..255 and tag - 0..65535: opaque to GGPO.
+ * data, len - Up to GGPO_MAX_APP_MESSAGE_BYTES bytes.
+ *
+ * Returns GGPO_ERRORCODE_INVALID_REQUEST for bad arguments or a player that
+ * is not enabled, and GGPO_ERRORCODE_NOT_SYNCHRONIZED for a player that is
+ * not running (still synchronizing or disconnected).
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_send_app_message(GGPOSession *,
+                                                     GGPOPlayerHandle player,
+                                                     int channel,
+                                                     int tag,
+                                                     const void *data,
+                                                     int len);
+
+/*
+ * ggpo_poll_app_message --
+ *
+ * Takes one waiting message. Returns 1 and fills the outputs, or 0 when none
+ * is waiting. data must hold GGPO_MAX_APP_MESSAGE_BYTES bytes; the other
+ * outputs may be NULL. Each player keeps the newest 16 messages; older ones
+ * are dropped. Call it after ggpo_idle, which receives them.
+ */
+GGPO_API int GGPO_CALL ggpo_poll_app_message(GGPOSession *,
+                                           GGPOPlayerHandle *player,
+                                           int *channel,
+                                           int *tag,
+                                           void *data,
+                                           int *len);
 
 #ifdef __cplusplus
 }
