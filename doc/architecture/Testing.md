@@ -225,10 +225,12 @@ checks as Release; the scheduled MSVC AddressSanitizer lane below covers memory
 errors more thoroughly than the debug runtime.
 
 The final [Windows compatibility verifier](../../scripts/ci/verify_windows_compatibility.ps1)
-builds the frozen Windows baseline and the current candidate. It compares
-exports and layouts, then runs both cross-revision directions: the baseline
-executable with the candidate DLL and the candidate executable with the
-baseline DLL.
+builds the frozen Windows baseline and the current candidate. The packet
+layout must be identical. Exports and the public layout may only grow: every
+frozen line must still be present unchanged, and the new lines are listed in
+the evidence (`final-comparison.json`, `additions`). It then runs both
+cross-revision directions: the baseline executable with the candidate DLL and
+the candidate executable with the baseline DLL.
 
 [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml)
 also builds static GGPO with MSVC `/fsanitize=address` on x64 and runs the full
