@@ -63,8 +63,16 @@ modal dialog there.
 
 ### M3: Graceful close (depends: M0)
 
-- [ ] M3-T01: W5: `SayGoodbye` on every remote endpoint at close; M0-T04
-  passes; three `Input` messages with the bit on the wire.
+- [x] M3-T01: W5: `SayGoodbye` on every running player endpoint when
+  `ggpo_close_session` runs (spectator endpoints unchanged, as in patch 5);
+  M0-T04 passes; `goodbye_contract` checks three `Input` messages with the
+  bit and consecutive sequence numbers on the wire.
+- [x] M3-T02: Harness consequence (decided 2026-12-15): a disconnect after a
+  peer has played its frames is no longer "unexpected". The peer smoke and
+  Vector War headless count `unexpected_disconnects` only until the target
+  frame, since a peer that closes first now notifies the others at once;
+  `result_schema.py` is unchanged. The close contract checks that the
+  observer's count stays 0.
 
 ### M4: Application messages (depends: M0)
 
@@ -104,6 +112,10 @@ modal dialog there.
 | M1-T02 | `fix/embedder-delay-increase` | `udp_receive_contract`, against the new loop and against `master`'s | Linux, GCC 16, fake platform | Passes; against `master`'s loop it fails 4 checks (a datagram behind an error waits for the next poll) |
 | M2-T01 | `feat/embedder-diagnostics` | `diagnostics_*` contracts | Linux, GCC 16, fake platform | 250 failed sends and 250 failed receives each reach the handler 12 times; ASSERT reaches the handler once, then the default UI only when not suppressed, then exits |
 | M2-T02 | `feat/embedder-diagnostics` | `embedder_contracts.py synctest-mismatch --expect pass`; opt-in run | Linux, GCC 16 | Result `mismatches=31 first=30`, handler called 31 times, 0 files by default; 120 files with logging on |
+| M3-T01 | `feat/embedder-graceful-close` | `embedder_contracts.py close-notice --expect pass`; `goodbye_contract` | Linux, GCC 16, loopback and fake platform | Disconnect reported 1–2 ms after close (`master`: about 4900 ms); three goodbye packets with consecutive sequence numbers |
+| M3-T02 | `feat/embedder-graceful-close` | `close-notice` with the harness fix removed, then restored | Linux, GCC 16 | Without it the observer counts the goodbye as unexpected and the contract fails; with it, 0 |
+| M3 | `feat/embedder-graceful-close` | `ctest`, Vector War headless included | Linux, GCC 16 | 47 of 47 pass |
+| M2-gate | `feat/embedder-diagnostics` `ae7b1ec` | `verify_windows_compatibility.ps1` | — | Decided 2026-12-15: the frozen Windows gate allows additions to exports and public layout; the packet layout stays identical |
 | M2 | `feat/embedder-diagnostics` | `ctest` | Linux, GCC 16 | 43 of 43 pass, exports and public layout included |
 | M1 | `fix/embedder-delay-increase` | `ctest` | Linux, GCC 16 | 38 of 38 pass |
 | M0 | `test/embedder-support-m0` on `7555dba` | `ctest` | Linux, GCC 16 | 37 of 37 pass; `--expect pass` exits 1 for each contract |
