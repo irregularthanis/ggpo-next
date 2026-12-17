@@ -24,6 +24,13 @@ def main():
                         help="both installs libGGPO.so and libGGPO.a together")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--image", default="ggpo-linux-ci:local")
+    parser.add_argument("--dockerfile", type=Path,
+                        default=Path("docker/linux/Dockerfile"),
+                        help="image definition, relative to the repository "
+                             "(the release uses docker/linux-release/Dockerfile)")
+    parser.add_argument("--max-glibc", default="2.39",
+                        help="newest GLIBC_ version the SDK and its consumer "
+                             "programs may require (the release uses 2.35)")
     parser.add_argument("--skip-image-build", action="store_true")
     parser.add_argument("--packages", action="store_true",
                         help="create and verify raw, DEB, and RPM SDK packages")
@@ -54,7 +61,7 @@ def main():
 
     if not args.skip_image_build:
         run([
-            "docker", "build", "-f", repo / "docker/linux/Dockerfile",
+            "docker", "build", "-f", repo / args.dockerfile,
             "-t", args.image, repo,
         ])
 
@@ -95,7 +102,9 @@ def main():
            if args.sanitizers else ""),
     ]
     if not args.sanitizers:
-        commands.append("python3 /src/scripts/ci/audit_linux_sdk.py /out/install")
+        commands.append(
+            "python3 /src/scripts/ci/audit_linux_sdk.py /out/install "
+            f"--max-glibc {args.max_glibc} --consumers /out/consumer")
         # The Vector War SDL frontend and its host contract (legend, start
         # screen) under SDL's dummy video driver; the SDK build above leaves
         # Vector War off.
@@ -109,6 +118,7 @@ def main():
             "-R 'gui_host_contract|legend_contract|start_form_contract'",
         ])
     commands.extend([
+        "ldd --version | head -n 1",
         f"{cc} --version | head -n 1",
         "cmake --version | head -n 1",
         "ninja --version",
@@ -118,7 +128,8 @@ def main():
             "python3 /src/scripts/ci/package_linux_sdk.py "
             "--build /out/build --install /out/install "
             "--out /out/packages --source /src "
-            f"--cc {cc} --cxx {cxx} --jobs {args.jobs}"
+            f"--cc {cc} --cxx {cxx} --jobs {args.jobs} "
+            f"--max-glibc {args.max_glibc}"
         )
     container_command = " && ".join(commands)
     docker_command = [

@@ -344,6 +344,7 @@ x86_64-w64-mingw32-g++ -I$HOME/ggpo-sdk-mingw/include main.cpp $HOME/ggpo-sdk-mi
 ### Linux
 
 GCCまたはClangでビルドするx86_64アプリケーション向けです。`GGPO_SHARED_LIB`は使いません。
+リリースパッケージにはglibc 2.35以降が必要です（Ubuntu 22.04、Debian 12、Linux Mint 21、SteamOS以降）。パッケージはUbuntu 22.04でビルドされ、ライブラリまたは`libGGPO.a`をリンクしたプログラムがそれより新しい`GLIBC_`シンボルを必要とする場合、リリースジョブは失敗します。
 
 <a id="linux-deb-or-rpm-package"></a>
 #### Linux: DEBまたはRPMパッケージ
@@ -457,7 +458,7 @@ arm64-v8a、armeabi-v7a、x86_64のNDKアプリケーション向けで、API 21
 | CPU ABI | `arm64-v8a`（64ビットARM）、`armeabi-v7a`（32ビットARM）、`x86_64`（64ビットx86） | 3つともビルドされ、共通テストスイートを実行し、SDK監査に合格し、Android SDKとVector WarのAPKに含まれます |
 | Androidのバージョン | API 21以上（Android 5.0以降） | API 21がバイナリとAPIの下限です。エミュレーターとAPKの完全なスモークテストはAPI 21とAPI 35で実行します |
 | ビルドタイプ | Release、`arm64-v8a`でのDebug検証 | Releaseは全ABIでパッケージされます。CIではDebugビルドも1つ実行します |
-| NDK | `ANDROID_NDK_LATEST_HOME`が示す最新のNDK | CIは`source.properties`を記録します。古いNDKリビジョンでの互換性は保証しません |
+| NDK | リリースSDK：固定したNDK r27 LTS（アーカイブの`TOOLCHAIN.txt`に記録）。互換性CI：`ANDROID_NDK_LATEST_HOME`が示す最新のNDK | リリースジョブはr27で全ABIのインストール済みコンシューマーをビルドします。CIは`source.properties`を記録します。r27より古いNDKでの互換性は保証しません |
 
 APIレベルとNDKリビジョンは別の軸です。API 21とは、生成されるライブラリが古いAndroidシステムを対象にできるという意味で、CIが古いNDKでビルドするという意味では**ありません**。GradleのAPKビルドは、選択したNDKの正確なリビジョンを[`source.properties`](../src/apps/vectorwar/android/app/build.gradle)から読み取り、同じインストールをネイティブコンパイルに使います。現在のAPKは`minSdk 21`を維持したまま、API 35でコンパイルし、API 35を対象にしています。
 
@@ -468,10 +469,13 @@ APIレベルとNDKリビジョンは別の軸です。API 21とは、生成さ�
 
 ```text
 ggpo-1.0.0-android/
+├── TOOLCHAIN.txt
 ├── arm64-v8a/{include,lib,share}/
 ├── armeabi-v7a/{include,lib,share}/
 └── x86_64/{include,lib,share}/
 ```
+
+`TOOLCHAIN.txt`には、アーカイブのビルドに使ったNDK（r27 LTS）が記録されています。NDK r27以降でビルドしてください。
 
 必ずアプリケーションの`ANDROID_ABI`に一致するディレクトリを選んでください。Gradleの`externalNativeBuild`では`-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.0.0-android/${ANDROID_ABI}`を渡すと、各ABIが自分のプレフィックスを見つけます。
 

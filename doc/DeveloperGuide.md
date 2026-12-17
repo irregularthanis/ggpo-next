@@ -389,6 +389,10 @@ build GGPO from source with the same cross compiler.
 ### Linux
 
 For x86_64 applications built with GCC or Clang. `GGPO_SHARED_LIB` is not used.
+The release packages need glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
+Linux Mint 21, SteamOS and newer): they are built on Ubuntu 22.04, and the
+release job fails if the library or a program linked against `libGGPO.a`
+requires a newer `GLIBC_` symbol.
 
 #### Linux: DEB or RPM package
 
@@ -510,7 +514,7 @@ For NDK applications on arm64-v8a, armeabi-v7a, and x86_64, API 21 or newer.
 | CPU ABI | `arm64-v8a` (64-bit ARM), `armeabi-v7a` (32-bit ARM), `x86_64` (64-bit x86) | All three build, run the shared test suite, pass SDK audits, and ship in the Android SDK and Vector War APK |
 | Android version | API 21+ (Android 5.0 and newer) | API 21 is the binary/API floor; full emulator and APK smoke tests run on API 21 and API 35 |
 | Build type | Release; Debug qualification on `arm64-v8a` | Release is packaged for all ABIs; CI also exercises one Debug build |
-| NDK | The current NDK exposed by `ANDROID_NDK_LATEST_HOME` | CI records `source.properties`; older NDK revisions are not a compatibility guarantee |
+| NDK | Release SDK: the pinned NDK r27 LTS, recorded in the archive's `TOOLCHAIN.txt`; compatibility CI: the current NDK exposed by `ANDROID_NDK_LATEST_HOME` | The release job builds installed consumers for every ABI with r27; CI records `source.properties`; NDKs older than r27 are not a compatibility guarantee |
 
 API level and NDK revision are different dimensions. API 21 means the produced
 library can target older Android systems; it does **not** mean CI builds with an
@@ -525,10 +529,14 @@ targets API 35 while retaining `minSdk 21`.
 
 ```text
 ggpo-1.0.0-android/
+├── TOOLCHAIN.txt
 ├── arm64-v8a/{include,lib,share}/
 ├── armeabi-v7a/{include,lib,share}/
 └── x86_64/{include,lib,share}/
 ```
+
+`TOOLCHAIN.txt` records the NDK the archive was built with (r27 LTS). Build
+against it with NDK r27 or newer.
 
 Always select the directory matching the application's `ANDROID_ABI`. In a
 Gradle `externalNativeBuild`, pass
