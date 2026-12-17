@@ -46,6 +46,12 @@ class ReleasePackaging(unittest.TestCase):
         self.assertIn('"$stage/TOOLCHAIN.txt"', android)
         self.assertIn("verify_consumers.py --build-only", android)
 
+    def test_mingw_sdk_installs_unzip_for_its_validation(self):
+        # The x86 MSYS2 environment has no unzip unless the job installs it.
+        mingw = job(self.text, "package-windows-mingw")
+        if "unzip " in mingw:
+            self.assertRegex(mingw, r"(?m)^\s+unzip$")
+
     def test_android_sdk_keeps_16_kb_pages_with_r27(self):
         # NDK r27 defaults to 4 KB LOAD alignment; the audit requires 16 KB.
         android = job(self.text, "package-android")
