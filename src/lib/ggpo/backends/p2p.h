@@ -32,6 +32,7 @@ public:
    virtual GGPOErrorCode SetFrameDelay(GGPOPlayerHandle player, int delay);
    virtual GGPOErrorCode SetDisconnectTimeout(int timeout);
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout);
+   virtual void OnClose();
 
 public:
    virtual void OnMsg(ggpo_platform::UdpEndpoint &from, UdpMsg *msg, int len);

@@ -275,8 +275,8 @@ function(ggpo_add_embedder_contract contract executable expect)
     )
 endfunction()
 
-# M3 (graceful close) switches this to "pass".
-ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} master-failure)
+# Fixed by M3 (W5): closing a session says goodbye to running peers.
+ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} pass)
 # Fixed by M1 (W1): padded frames are sent when the delay goes up.
 ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} pass)
 # Fixed by M2 (W3, W4): results are queryable and logs are opt-in. The
@@ -427,6 +427,12 @@ target_include_directories(ggpo_udp_receive_contract PRIVATE
 # ASSERT exits with status 0, so require the explicit pass line as well.
 set_tests_properties(udp_receive_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "udp receive contract: pass")
+ggpo_add_portable_contract(ggpo_goodbye_contract
+    unit/goodbye_test.cpp goodbye_contract)
+target_include_directories(ggpo_goodbye_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+set_tests_properties(goodbye_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "goodbye contract: pass")
 ggpo_add_portable_contract(ggpo_protocol_contract
     unit/protocol_test.cpp protocol_contract)
 set_property(TEST protocol_contract APPEND PROPERTY LABELS protocol)
@@ -764,6 +770,7 @@ set(GGPO_PORTABLE_TEST_TARGETS
     ggpo_protocol_contract
     ggpo_udp_send_contract
     ggpo_udp_receive_contract
+    ggpo_goodbye_contract
     ggpo_public_api_contract
     ggpo_diagnostics_contract
     ggpo_native_receive_contract

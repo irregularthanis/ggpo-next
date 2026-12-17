@@ -13,6 +13,10 @@ void FailNextSocketSend(ggpo_platform::IoResult result);
 void FailNextSocketReceives(int count);
 // Number of UdpSocket::Receive calls since the last reset.
 int SocketReceiveCount();
+// Every datagram sent since the last reset, oldest first (up to 32).
+int SentPacketCount();
+// Copies sent datagram INDEX into buffer; returns its size, or -1.
+int SentPacket(int index, void *buffer, int capacity);
 // Number of GGPO ASSERT failures reported to the fake adapter.
 int AssertFailureCount();
 int NetworkStartupCount();
