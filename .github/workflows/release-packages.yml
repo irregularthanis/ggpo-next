@@ -258,6 +258,9 @@ jobs:
     env:
       # The pinned NDK LTS (embedder support plan, D7); also the minimum NDK
       # the consumer check below builds with. Bump it deliberately.
+      # r27 still links with 4 KB LOAD alignment by default (r28+ uses 16 KB),
+      # so the build passes ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON to keep the
+      # 16 KB alignment the SDK audit requires.
       NDK_VERSION: "27.3.13750724"
     steps:
       - name: Check out the tagged source
@@ -283,6 +286,7 @@ jobs:
             cmake -S . -B "build/android-$abi" -G Ninja \
               -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
               -DANDROID_ABI="$abi" -DANDROID_PLATFORM=21 \
+              -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
               -DCMAKE_BUILD_TYPE=Release -DGGPO_BUILD_VECTORWAR=OFF \
               -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$stage/$abi"
             cmake --build "build/android-$abi" --parallel 4
