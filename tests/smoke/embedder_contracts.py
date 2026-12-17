@@ -13,6 +13,9 @@ both modes, so a broken harness is never mistaken for the known bug.
 - close-notice (M0-T04, fixed by M3): player 1 closes its session; player 2
   must report DISCONNECTED_FROM_PEER well before the disconnect timeout.
   master: player 2 only sees it when the timeout expires.
+- app-messages (M4, W6): two peers exchange application messages with the
+  right sender and content, and the checksum equals a run without them; with
+  one side disabled, nothing gets through. Added with the feature (pass only).
 - synctest-mismatch (M0-T03, fixed by M2): a forced checksum mismatch is
   reported and the session runs on (D2); no synclogs/ files by default (D3).
   master: reported and runs on, but two files per frame in synclogs/.
@@ -96,6 +99,41 @@ def close_notice(executable, timeout_seconds):
     return "unexpected", detail
 
 
+def app_messages(executable, timeout_seconds):
+    # The reference: the same inputs without messages.
+    plain, _, error = run_captured(executable, 240, timeout_seconds, {}, {})
+    if not plain:
+        return "unexpected", f"plain run failed: {error}"
+    reference = plain[0]["checksum"]
+    both, _, error = run_captured(
+        executable, 240, timeout_seconds,
+        {"GGPO_SMOKE_APP_MESSAGES": "on"}, {"GGPO_SMOKE_APP_MESSAGES": "on"})
+    if not both:
+        return "unexpected", f"run with messages failed: {error}"
+    a, b = both
+    if a["checksum"] != reference or b["checksum"] != reference:
+        return "unexpected", "messages changed the game state"
+    if a["app_bad"] or b["app_bad"]:
+        return "unexpected", f"wrong sender or content: {a}, {b}"
+    if a["app_sent"] == 0 or a["app_sent"] != b["app_received"] or \
+            b["app_sent"] != a["app_received"]:
+        return "unexpected", f"lost messages: {a}, {b}"
+    # One side never enables: nothing reaches either side, nothing breaks.
+    mixed, _, error = run_captured(
+        executable, 240, timeout_seconds,
+        {"GGPO_SMOKE_APP_MESSAGES": "on"}, {"GGPO_SMOKE_APP_MESSAGES": "off"})
+    if not mixed:
+        return "unexpected", f"half-enabled run failed: {error}"
+    on, off = mixed
+    if on["checksum"] != reference or off["checksum"] != reference:
+        return "unexpected", "half-enabled run changed the game state"
+    if on["app_sent"] == 0 or off["app_received"] or on["app_received"] or off["app_sent"]:
+        return "unexpected", f"a disabled player exchanged messages: {on}, {off}"
+    return "pass", (f"{a['app_sent']}+{b['app_sent']} messages delivered with "
+                    f"the right sender, checksum unchanged; none through a "
+                    f"disabled player")
+
+
 def synctest_mismatch(executable, timeout_seconds):
     command = [str(executable)]
     launcher = os.environ.get("GGPO_TEST_LAUNCHER")
@@ -133,6 +171,7 @@ CONTRACTS = {
     "delay-increase": delay_increase,
     "close-notice": close_notice,
     "synctest-mismatch": synctest_mismatch,
+    "app-messages": app_messages,
 }
 
 

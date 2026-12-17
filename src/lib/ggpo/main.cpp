@@ -221,3 +221,32 @@ ggpo_set_synctest_logging(GGPOSession *ggpo, int enabled)
    }
    return ggpo->SetSyncTestLogging(enabled != 0);
 }
+
+GGPOErrorCode
+ggpo_enable_app_messages(GGPOSession *ggpo, GGPOPlayerHandle player, int enabled)
+{
+   if (!ggpo) {
+      return GGPO_ERRORCODE_INVALID_SESSION;
+   }
+   return ggpo->EnableAppMessages(player, enabled != 0);
+}
+
+GGPOErrorCode
+ggpo_send_app_message(GGPOSession *ggpo, GGPOPlayerHandle player, int channel,
+                      int tag, const void *data, int len)
+{
+   if (!ggpo) {
+      return GGPO_ERRORCODE_INVALID_SESSION;
+   }
+   return ggpo->SendAppMessage(player, channel, tag, data, len);
+}
+
+int
+ggpo_poll_app_message(GGPOSession *ggpo, GGPOPlayerHandle *player, int *channel,
+                      int *tag, void *data, int *len)
+{
+   if (!ggpo || !data) {
+      return 0;
+   }
+   return ggpo->PollAppMessage(player, channel, tag, data, len) ? 1 : 0;
+}

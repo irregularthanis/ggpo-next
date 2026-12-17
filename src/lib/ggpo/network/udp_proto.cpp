@@ -45,7 +45,8 @@ UdpProtocol::UdpProtocol() :
    _disconnect_notify_start(0),
    _disconnect_notify_sent(false),
    _next_send_seq(0),
-   _next_recv_seq(0)
+   _next_recv_seq(0),
+   _app_messages_enabled(false)
 {
    _last_sent_input.init(-1, NULL, 1);
    _last_received_input.init(-1, NULL, 1);
@@ -285,6 +286,70 @@ UdpProtocol::SayGoodbye()
 }
 
 void
+UdpProtocol::EnableAppMessages(bool enabled)
+{
+   _app_messages_enabled = enabled;
+   if (!enabled) {
+      while (!_app_messages.empty()) {
+         _app_messages.pop();
+      }
+   }
+}
+
+// Sequenced like every other message, but neither acknowledged nor
+// retransmitted: the game owns delivery, as on any UDP side channel.
+bool
+UdpProtocol::SendAppMessage(int channel, int tag, const void *data, int len)
+{
+   if (!_udp || !_app_messages_enabled || _current_state != Running ||
+       len < 0 || len > UdpMsg::MAX_APP_MESSAGE_BYTES) {
+      return false;
+   }
+   UdpMsg *msg = new UdpMsg(UdpMsg::AppMessage);
+   msg->u.app_message.channel = (uint8)channel;
+   msg->u.app_message.tag = (uint16)tag;
+   msg->u.app_message.len = (uint16)len;
+   if (len > 0) {
+      memcpy(msg->u.app_message.data, data, len);
+   }
+   SendMsg(msg);
+   return true;
+}
+
+bool
+UdpProtocol::PollAppMessage(AppMessage *message)
+{
+   if (_app_messages.empty()) {
+      return false;
+   }
+   *message = _app_messages.front();
+   _app_messages.pop();
+   return true;
+}
+
+// A valid packet from the peer either way (it keeps the connection alive),
+// but only queued when the game enabled messages for this player.
+bool
+UdpProtocol::OnAppMessage(UdpMsg *msg, int len)
+{
+   if (!_app_messages_enabled) {
+      Log("dropping app message: not enabled for this peer.\n");
+      return true;
+   }
+   if (_app_messages.size() >= APP_MESSAGE_QUEUE) {
+      Log("app message queue full; dropping the oldest.\n");
+      _app_messages.pop();
+   }
+   AppMessage message;
+   message.channel = msg->u.app_message.channel;
+   message.tag = msg->u.app_message.tag;
+   message.len = msg->u.app_message.len;
+   memcpy(message.data, msg->u.app_message.data, message.len);
+   _app_messages.push(message);
+   return true;
+}
+
+void
 UdpProtocol::SendSyncRequest()
 {
    _state.sync.random = rand() & 0xFFFF;
@@ -336,6 +401,7 @@ UdpProtocol::OnMsg(UdpMsg *msg, int len)
       &UdpProtocol::OnQualityReply,        /* QualityReply */
       &UdpProtocol::OnKeepAlive,           /* KeepAlive */
       &UdpProtocol::OnInputAck,            /* InputAck */
+      &UdpProtocol::OnAppMessage,          /* AppMessage */
    };
 
    // filter out messages that don't match what we expect
@@ -464,6 +530,11 @@ UdpProtocol::LogMsg(const char *prefix, UdpMsg *msg)
       break;
    case UdpMsg::KeepAlive:
       Log("%s keep alive.\n", prefix);
+      break;
+   case UdpMsg::AppMessage:
+      Log("%s app message (channel:%d tag:%d len:%d).\n", prefix,
+          msg->u.app_message.channel, msg->u.app_message.tag,
+          msg->u.app_message.len);
       break;
    case UdpMsg::Input:
       Log("%s game-compressed-input %d (+ %d bits).\n", prefix, msg->u.input.start_frame, msg->u.input.num_bits);
