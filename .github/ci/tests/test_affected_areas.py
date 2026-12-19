@@ -61,6 +61,17 @@ class Rules(unittest.TestCase):
                      ".github/workflows/brand-new.yml", "bin/something", "newdir/file.c"):
             self.check(path, a.AREAS)
 
+    def test_classifier_tests_run_everything(self):
+        self.check(".github/ci/tests/test_affected_areas.py", a.AREAS)
+
+    def test_other_repository_rules_run_no_build(self):
+        # repository-rules.yml runs these on every pull request instead.
+        for path in (".github/ci/tests/test_planning_trios.py",
+                     ".github/ci/tests/test_e2e_matrix.py",
+                     ".github/workflows/repository-rules.yml",
+                     "AGENTS.md", "CLAUDE.md"):
+            self.check(path, ())
+
     def test_union_over_several_paths(self):
         self.assertEqual(a.affected(["src/apps/vectorwar/win32_host.cpp", "infra/x.tf", "doc/a.md"]),
                          {"windows", "infra"})
@@ -95,6 +106,19 @@ class EveryTrackedPathIsClassified(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[2]
         names = {p.name for p in (root / "workflows").glob("*.yml")} - {"classify-changes.yml"}
         self.assertEqual(names - set(a.WORKFLOW_AREAS), {"release-packages.yml"})
+
+
+class RepositoryRulesWorkflow(unittest.TestCase):
+    """The rule tests run on every pull request, without change routing, so
+    documentation-only pull requests are checked too."""
+
+    def test_runs_every_rule_test_on_every_pull_request(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        text = (root / "workflows" / "repository-rules.yml").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^  pull_request:\s*$")
+        self.assertNotIn("paths", text)
+        self.assertNotIn("classify-changes.yml", text)
+        self.assertIn("python3 -m unittest discover -s .github/ci/tests", text)
 
 
 if __name__ == "__main__":
