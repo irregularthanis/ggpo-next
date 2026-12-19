@@ -544,6 +544,12 @@ Delays a local player's submitted inputs by `frame_delay` simulation frames.
 Call it after registration and before frame synchronization begins. This is an
 intentional latency/rollback tradeoff and does not change network latency.
 
+The delay can also be raised during a session (since 1.1.0). The input queue
+repeats the last input for the frames in between, and the peer backend sends
+those padding frames to every remote player before the new input, so remote
+peers receive every frame in order. In 1.0.0, as in the original GGPO, raising
+it mid-session stopped the sender in an assertion or desynchronized the peers.
+
 **Returns:** P2P returns `GGPO_OK` or `INVALID_PLAYER_HANDLE`; spectator and
 SyncTest sessions return `UNSUPPORTED`; null returns `INVALID_SESSION`.
 
