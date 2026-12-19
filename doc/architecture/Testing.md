@@ -411,7 +411,7 @@ The Android contract separates CPU ABI, device API level, and NDK revision:
 | --- | --- | --- |
 | ABI | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Release libraries, installed consumers, exports, dependencies, ABI ceiling, and shared tests |
 | API level | API 21 and API 35 x86_64 emulators | API 21 remains the supported floor; API 35 represents a current Android runtime |
-| Native execution | 64-bit ARM, 32-bit ARM, and x86_64 runners | Static test fixtures execute for every packaged ABI without substituting a cross-compile-only result |
+| Native execution | 64-bit ARM, 32-bit ARM, and x86_64 runners | Static test fixtures execute for every packaged ABI without substituting a cross-compile-only result; armeabi-v7a falls back to qemu-user on arm64 machines without 32-bit ARM support |
 | APK | One APK containing all three ABIs | Launcher, SDL frontend, native library loading, and frontend-ready marker on API 21 and API 35 |
 | NDK revision | Runner-provided `ANDROID_NDK_LATEST_HOME` | The exact revision is printed into CI evidence; no older-NDK matrix or promise exists |
 
@@ -457,6 +457,23 @@ ctest --test-dir build/emu --output-on-failure --timeout 300
 builds all three ABIs, runs static fixtures natively on matching Linux runners,
 runs the full suite on API 21 and API 35 x86_64 emulators, and runs ASan+UBSan
 on an x86_64 emulator.
+
+armeabi-v7a runs on the `ubuntu-24.04-arm` label, but not every machine behind
+it executes 32-bit ARM: on those, every test fails at launch with "Exec format
+error". [`arm32_exec.sh`](../../.github/ci/arm32_exec.sh) first starts one test
+binary. If the kernel refuses it, the script installs `qemu-user-static` and
+registers `qemu-arm` with `binfmt_misc`, so CTest and the Python harnesses run
+the same binaries under emulation unchanged. The job logs `mode=native` or
+`mode=qemu`, with an "armeabi-v7a under qemu" notice for the latter.
+
+```mermaid
+flowchart LR
+    Probe["Start one<br/>armeabi-v7a binary"] --> Q{"Exec format<br/>error?"}
+    Q -->|no| Native(["mode=native:<br/>CTest as before"])
+    Q -->|yes| Qemu["Install qemu-user-static,<br/>register qemu-arm"] --> Again{"Starts now?"}
+    Again -->|yes| Emu(["mode=qemu:<br/>CTest unchanged"])
+    Again -->|no| Fail(["Fail"])
+```
 
 The APK job also compiles the launcher's
 [`StartArgs.java`](../../src/apps/vectorwar/android/app/src/main/java/org/ggponext/vectorwar/StartArgs.java)
@@ -508,7 +525,7 @@ libraries, which is the default.
 | `cross_host_result_contract` | [`test_result_schema.py`](../../tests/e2e/test_result_schema.py) | E2E result schema and the independent state oracle |
 | `cross_host_orchestration_contract` | [`test_orchestration.py`](../../tests/e2e/test_orchestration.py) | E2E matrix completeness and control-request authentication |
 | `cross_host_rendezvous_contract` | [`test_rendezvous.py`](../../tests/e2e/test_rendezvous.py) | E2E rendezvous record fails closed on stale or duplicate data; discovery backs off, and a rate-limited request waits for the reset within a bounded budget |
-| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
+| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
 | `public_multiplatform_game_contract` | [`test_public_multiplatform_game.py`](../../tests/e2e/test_public_multiplatform_game.py) | Public multi-platform game harness: server parsing, peer command line, and the validator that decides whether the live match converged |
 | `fake_platform_synctest` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp), [`platform_fake.cpp`](../../tests/platform/fake/platform_fake.cpp) | Production rollback core runs with no OS adapter at all |
 | `fake_platform_contract` | [`platform_fake_test.cpp`](../../tests/platform/fake/platform_fake_test.cpp) | The deterministic fake adapter itself: virtual time, fallbacks, failures |

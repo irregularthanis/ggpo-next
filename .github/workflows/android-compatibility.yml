@@ -73,7 +73,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The arm64 runner also executes 32-bit ARM (EABI5) natively.
+          # Some arm64 runner machines execute 32-bit ARM (EABI5) natively and
+          # some do not; .github/ci/arm32_exec.sh falls back to qemu-user there.
           - {abi: arm64-v8a, config: Release, runner: ubuntu-24.04-arm}
           - {abi: armeabi-v7a, config: Release, runner: ubuntu-24.04-arm}
           - {abi: x86_64, config: Release, runner: ubuntu-24.04}
@@ -83,11 +84,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: android-build-${{ matrix.abi }}-${{ matrix.config }}
-      - name: Run the full CTest suite natively
+      - name: Unpack the build tree
         run: |
           uname -m
           tar -xzf android-build.tar.gz
-          ctest --test-dir build/android --output-on-failure --timeout 180
+      - name: Run 32-bit ARM natively, or under qemu where the runner cannot
+        if: matrix.abi == 'armeabi-v7a'
+        run: .github/ci/arm32_exec.sh build/android/bin/*/${{ matrix.config }}/ggpo_android_public_layout
+      - name: Run the full CTest suite
+        run: ctest --test-dir build/android --output-on-failure --timeout 180
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@v4
