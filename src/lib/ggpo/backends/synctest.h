@@ -24,6 +24,8 @@ public:
    virtual GGPOErrorCode SyncInput(void *values, int size, int *disconnect_flags);
    virtual GGPOErrorCode IncrementFrame(void);
    virtual GGPOErrorCode Logv(char *fmt, va_list list);
+   virtual GGPOErrorCode GetSyncTestResult(GGPOSyncTestResult *result);
+   virtual GGPOErrorCode SetSyncTestLogging(bool enabled);
 
 protected:
    struct SavedInfo {
@@ -34,7 +36,7 @@ protected:
       GameInput   input;
    };
 
-   void RaiseSyncError(const char *fmt, ...);
+   void RaiseSyncError(int frame, const char *fmt, ...);
    void BeginLog(int saving);
    void EndLog();
    void LogSaveStates(SavedInfo &info);
@@ -48,6 +50,9 @@ protected:
    bool                   _rollingback;
    bool                   _running;
    FILE                   *_logfp;
+   bool                   _logging;
+   int                    _mismatches;
+   int                    _first_mismatch_frame;
    char                   _game[128];
 
    GameInput                  _current_input;

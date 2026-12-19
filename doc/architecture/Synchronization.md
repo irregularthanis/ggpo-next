@@ -126,4 +126,8 @@ For rollback correctness, the application must ensure:
 
 The [Developer Guide](../DeveloperGuide.md) expands these requirements, while
 [`SyncTestBackend`](../../src/lib/ggpo/backends/synctest.cpp) provides the built-in
-determinism check.
+determinism check. Since 1.1.0 a mismatch goes to the
+[diagnostic handler](API.md#ggpo_set_diagnostic_handler), is counted by
+[`ggpo_get_synctest_result`](API.md#ggpo_get_synctest_result), and the
+session continues; its per-frame logs are opt-in through
+[`ggpo_set_synctest_logging`](API.md#ggpo_set_synctest_logging).

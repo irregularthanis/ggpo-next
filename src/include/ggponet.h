@@ -578,6 +578,84 @@ GGPO_API void GGPO_CALL ggpo_logv(GGPOSession *,
                                 const char *fmt,
                                 va_list args);
 
+/*
+ * Diagnostics --
+ *
+ * Events the library reports to the game instead of only to its own log.
+ *
+ * GGPO_DIAGNOSTIC_ASSERTION - An internal invariant failed. After the handler
+ *    returns, the default UI is shown (a message box on Windows, stderr
+ *    elsewhere) unless the handler returned non-zero, and the process exits.
+ *
+ * GGPO_DIAGNOSTIC_SEND_FAILED - A UDP send failed; the packet was dropped.
+ *
+ * GGPO_DIAGNOSTIC_RECEIVE_FAILED - A UDP receive failed; the receive loop
+ *    goes on.
+ *
+ * GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH - A SyncTest session found a frame whose
+ *    replay differs from the original. The default UI is shown unless the
+ *    handler returned non-zero, and the session continues.
+ *
+ * Network kinds are rate-limited per kind: the first 10, then every 100th.
+ */
+typedef enum {
+   GGPO_DIAGNOSTIC_ASSERTION         = 0,
+   GGPO_DIAGNOSTIC_SEND_FAILED       = 1,
+   GGPO_DIAGNOSTIC_RECEIVE_FAILED    = 2,
+   GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH = 3
+} GGPODiagnosticKind;
+
+typedef struct {
+   GGPODiagnosticKind kind;
+   const char        *message;  /* valid only during the handler call */
+} GGPODiagnostic;
+
+/*
+ * Returns non-zero to skip the default UI for the kinds that have one. Runs
+ * on the thread that called into GGPO; it must not call back into a session.
+ */
+typedef int (GGPO_CALL *GGPODiagnosticHandler)(const GGPODiagnostic *diagnostic,
+                                               void *user);
+
+/*
+ * ggpo_set_diagnostic_handler --
+ *
+ * Installs one process-wide handler (assertions can fire outside any
+ * session). Pass NULL to remove it. Set it before starting sessions.
+ */
+GGPO_API void GGPO_CALL ggpo_set_diagnostic_handler(GGPODiagnosticHandler handler,
+                                                  void *user);
+
+/*
+ * SyncTest results --
+ *
+ * mismatches - Frames whose replay differed from the original so far.
+ * first_mismatch_frame - The first such frame, or -1 if none.
+ */
+typedef struct {
+   int mismatches;
+   int first_mismatch_frame;
+} GGPOSyncTestResult;
+
+/*
+ * ggpo_get_synctest_result --
+ *
+ * Fills result for a session started with ggpo_start_synctest. Other
+ * sessions return GGPO_ERRORCODE_UNSUPPORTED.
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_get_synctest_result(GGPOSession *,
+                                                        GGPOSyncTestResult *result);
+
+/*
+ * ggpo_set_synctest_logging --
+ *
+ * Enables (non-zero) or disables the per-frame SyncTest logs under
+ * synclogs/ in the working directory. Off by default. Other sessions return
+ * GGPO_ERRORCODE_UNSUPPORTED.
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_synctest_logging(GGPOSession *,
+                                                         int enabled);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,5 +1,6 @@
 set(GGPO_LIB_INC_NOFILTER
 	"lib/ggpo/bitvector.h"
+	"lib/ggpo/diagnostics.h"
 	"lib/ggpo/game_input.h"
 	"lib/ggpo/input_queue.h"
 	"lib/ggpo/log.h"
@@ -15,6 +16,7 @@ set(GGPO_LIB_INC_NOFILTER
 
 set(GGPO_LIB_SRC_NOFILTER
 	"lib/ggpo/bitvector.cpp"
+	"lib/ggpo/diagnostics.cpp"
 	"lib/ggpo/game_input.cpp"
 	"lib/ggpo/input_queue.cpp"
 	"lib/ggpo/log.cpp"

@@ -14,11 +14,23 @@
 // From MISMATCH_FRAME on, every saved checksum is salted with the save count,
 // so the replayed copy of a frame never matches the original.  The program
 // then reports how far the session ran and how many files SyncTest left in
-// synclogs/, and run_synctest_mismatch.py compares that with the contract.
+// synclogs/, and embedder_contracts.py compares that with the contract.
+// A diagnostic handler counts the mismatches and skips the default UI, which
+// is a modal dialog on Windows.
 static const int kFrames = 60;
 static const int kMismatchFrame = 30;
 
 static GGPOSessionCallbacks g_base_callbacks;
+static int g_mismatch_reports = 0;
+
+static int GGPO_CALL
+CountMismatch(const GGPODiagnostic *diagnostic, void *)
+{
+   if (diagnostic->kind == GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH) {
+      g_mismatch_reports++;
+   }
+   return 1;
+}
 
 // Save as the smoke fixture does, then make the checksum depend on the save
 // count once the mismatch frame is reached.
@@ -92,12 +104,20 @@ main(void)
    char game_name[] = "ggpo-synctest-mismatch";
 
    SmokeReset();
+   ggpo_set_diagnostic_handler(CountMismatch, NULL);
    g_base_callbacks = SmokeCallbacks();
    callbacks = g_base_callbacks;
    callbacks.save_game_state = MismatchSaveState;
    if (!CheckResult(ggpo_start_synctest(&g_smoke_session, &callbacks,
                                         game_name, 2, (int)sizeof(int), 1),
                     "ggpo_start_synctest")) {
+      return 1;
+   }
+   // GGPO_SMOKE_SYNCTEST_LOGS=1 turns the opt-in per-frame logs on (D3).
+   const char *logs = getenv("GGPO_SMOKE_SYNCTEST_LOGS");
+   if (logs && strcmp(logs, "1") == 0 &&
+       !CheckResult(ggpo_set_synctest_logging(g_smoke_session, 1),
+                    "ggpo_set_synctest_logging")) {
       return 1;
    }
    for (int index = 0; index < 2; index++) {
@@ -139,6 +159,13 @@ main(void)
          return 1;
       }
    }
+   GGPOSyncTestResult result;
+   if (!CheckResult(ggpo_get_synctest_result(g_smoke_session, &result),
+                    "ggpo_get_synctest_result")) {
+      return 1;
+   }
+   printf("synctest-result: mismatches=%d first=%d handler=%d\n",
+          result.mismatches, result.first_mismatch_frame, g_mismatch_reports);
    if (!CheckResult(ggpo_close_session(g_smoke_session),
                     "ggpo_close_session")) {
       return 1;
