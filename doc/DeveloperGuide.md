@@ -57,6 +57,7 @@ The GGPO Network Library Developer Guide is for developers who are integrating t
   - [Implement state callbacks](#implement-state-callbacks)
   - [Run one frame](#run-one-frame)
   - [Report diagnostics](#report-diagnostics)
+  - [Send application messages](#send-application-messages)
 - [Tuning Your Application: Frame Delay vs. Speculative Execution](#tuning-your-application-frame-delay-vs-speculative-execution)
 - [Sample Application](#sample-application)
 - [Best Practices and Troubleshooting](#best-practices-and-troubleshooting)
@@ -1076,6 +1077,38 @@ elsewhere) for assertions and SyncTest mismatches; a failed assertion still
 ends the process afterwards. Network failures are rate-limited. The handler
 must not call back into a session. See
 [`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler).
+
+### Send application messages
+
+Since 1.1.0 a P2P session can carry small game-defined messages (chat, rematch
+requests) alongside the inputs. They never enter the inputs or the saved
+state, so they cannot cause a rollback or a desync, but delivery is not
+guaranteed: resend what matters. Messages are off for each player until the
+game enables them, and should be enabled only for players known to run 1.1.0
+or newer, for example as agreed in your lobby. Older GGPO builds drop the
+message, and some end the process on it.
+
+```cpp
+// After ggpo_add_player, for each remote player that supports messages:
+ggpo_enable_app_messages(ggpo, remote_handle, 1);
+
+// Send to one player, or GGPO_INVALID_HANDLE for every enabled player:
+ggpo_send_app_message(ggpo, GGPO_INVALID_HANDLE,
+                      CHAT_CHANNEL, 0, text, (int)strlen(text));
+
+// After ggpo_idle, drain what arrived:
+GGPOPlayerHandle from;
+int channel, tag, len;
+unsigned char data[GGPO_MAX_APP_MESSAGE_BYTES];
+while (ggpo_poll_app_message(ggpo, &from, &channel, &tag, data, &len)) {
+    handle_message(from, channel, tag, data, len);
+}
+```
+
+A message carries at most `GGPO_MAX_APP_MESSAGE_BYTES` (640) bytes; `channel`
+and `tag` are yours to define. Each player keeps the newest 16 waiting
+messages. See [Application messages](architecture/API.md#application-messages)
+for every return code.
 
 ## Tuning Your Application: Frame Delay vs. Speculative Execution
 
