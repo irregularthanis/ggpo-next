@@ -191,10 +191,11 @@ on Apple Silicon (`macos-15`), so both architectures play across hosts. It is
 capped at four jobs (two pairs). Every pair has a macOS role and the two
 `macos-macos` pairs have two, so at worst (both of those at once) the matrix
 holds four of the account's five macOS runners and other macOS work briefly
-queues. Because macOS runners can take many minutes to be assigned while
-their Linux or Windows partner starts at once, each role in this matrix waits
-up to 20 minutes for its partner (10 in the other matrix), and its jobs time
-out after 30 minutes instead of 15. Both matrices list each pair's roles
+queues. Runners for the two roles of a pair are assigned independently, and
+a congested queue can start one many minutes after the other: macOS runners
+especially, but on 2026-12-19 an Android pair also missed by 64 s with a
+10-minute wait. So each role, in both matrices, waits up to 20 minutes for
+its partner, and the role jobs time out after 30 minutes. Both matrices list each pair's roles
 adjacently, and their caps sum to 16, below the 20-job account limit (checked
 by [`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)). The
 runners' application firewall is off, so no port rules are needed. On macOS the
@@ -303,7 +304,7 @@ never uses runner hostnames or public IPs:
    after 2 s, then each interval half again as long, up to 20 s: every poll
    spends one call of the API limit the whole repository shares (about 1,000
    an hour for the workflow token), and a partner can wait minutes for a
-   runner. A ten-minute wait costs about 40 calls instead of 300.
+   runner. A 20-minute wait costs about 64 calls instead of 600.
 4. Role 2 passes its own tailnet address over the control channel, and both
    peers are launched with each other's tailnet address on UDP `24872–24873`.
    Windows jobs open only those ports in the firewall for the run.
@@ -419,7 +420,7 @@ pushes, or manual dispatch. The workflow does not use `pull_request_target`.
 | Agent authentication or identity mismatch | Control or rendezvous validation fails closed | Supervisor cancellation and action cleanup run |
 | Peer startup/crash | Nonzero process status before the completion barrier | Surviving child is terminated |
 | Peer timeout | Bounded rendezvous, control, execution, and job deadlines | Child, server, firewall, and ephemeral node cleanup run |
-| Missing paired role | Role 1 and role 2 fail after the rendezvous deadline: 10 minutes, or 20 in the macOS matrix | Published endpoint is retired and the surviving agent is stopped |
+| Missing paired role | Role 1 and role 2 fail after the rendezvous deadline: 20 minutes in both matrices | Published endpoint is retired and the surviving agent is stopped |
 | Cancelled or crashed role job | The role never reaches its own cleanup | The final job (`if: always()`, so also on cancellation) runs [`rendezvous_cleanup.py`](../../tests/e2e/rendezvous_cleanup.py), which retires and deletes every `ggpo-e2e-*` deployment whose record names this run and attempt; the public multi-platform game does the same |
 | GitHub API 5xx | Lookups, retiring and deleting retry three times (1 s, 3 s, 9 s); creating the deployment never retries, so a pair cannot publish twice | A persistent error still fails the role |
 | GitHub API rate limit (403 or 429 with `X-RateLimit-Remaining: 0`, `Retry-After`, or a "rate limit" message) | Every request, creation included, waits for the reset (`Retry-After`, else `X-RateLimit-Reset`, else 60 s) and tries again: GitHub did not act on a rate-limited request, so it cannot publish twice. Waits share a 5-minute budget per role and stop at the rendezvous deadline | A reset further away fails the role at once, and cleanup runs within the job timeout |

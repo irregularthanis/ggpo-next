@@ -19,7 +19,7 @@ class GitHubTransport:
     # The workflow token shares one hourly API limit across every job in the
     # repository. A rate-limited request was rejected before GitHub acted on
     # it, so every request, creation included, may wait and try again. The
-    # waits share one budget per transport, below the role jobs' 15-minute
+    # waits share one budget per transport, well below the role jobs' 30-minute
     # timeout, so a job still fails and cleans up when the reset is far away.
     RATE_LIMIT_BUDGET = 300
     RATE_LIMIT_FALLBACK = 60

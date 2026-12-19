@@ -43,6 +43,22 @@ class E2EMatrix(unittest.TestCase):
             self.assertEqual(cap % 2, 0)
         self.assertLess(sum(caps), 20)
 
+    def test_both_matrices_wait_twenty_minutes_within_the_job_timeout(self):
+        # A congested queue starts a pair's roles minutes apart, so both
+        # matrices wait 20 minutes for the partner, on both sides (role 1's
+        # host agent and role 2's rendezvous), and the job timeout leaves at
+        # least 10 minutes for setup, the match and cleanup.
+        for job in ("  execute:", "  execute-macos:"):
+            section = self.text[self.text.index(job):]
+            section = section[:section.index("name: Upload role evidence")]
+            timeout = int(re.search(r"^\s*timeout-minutes:\s*(\d+)", section,
+                                    re.MULTILINE).group(1))
+            host = re.search(r"host_agent\.py[\s\S]*?--timeout (\d+)", section)
+            pair = re.search(r"--rendezvous-timeout (\d+)", section)
+            self.assertEqual(int(host.group(1)), 1200, job)
+            self.assertEqual(int(pair.group(1)), 1200, job)
+            self.assertGreaterEqual(timeout * 60 - 1200, 600, job)
+
     def test_macos_pairs_leave_a_macos_runner_free(self):
         # The account runs five macOS jobs at once. Worst case for the macOS
         # matrix: its cap's worth of pairs, choosing the pairs with the most
