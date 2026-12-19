@@ -30,7 +30,8 @@ def reserve_udp_port():
 
 # Run one peer pair and validate its frames, events, and final checksum.
 def run_pair(executable_a, executable_b, frames, run_number,
-             timeout_seconds=45, fault_a=None, fault_b=None):
+             timeout_seconds=45, fault_a=None, fault_b=None,
+             env_a=None, env_b=None):
     port_a = reserve_udp_port()
     port_b = reserve_udp_port()
     while port_b == port_a:
@@ -50,12 +51,14 @@ def run_pair(executable_a, executable_b, frames, run_number,
             commands = [prefix + command for command in commands]
         started = time.perf_counter()
         environments = []
-        for fault in (fault_a, fault_b):
+        for fault, extra in ((fault_a, env_a), (fault_b, env_b)):
             environment = os.environ.copy()
             if fault:
                 environment["GGPO_SMOKE_FAULT"] = fault
             else:
                 environment.pop("GGPO_SMOKE_FAULT", None)
+            # Contract runners add per-peer settings (delay change, close role).
+            environment.update(extra or {})
             environments.append(environment)
         processes = [
             subprocess.Popen(command, stdout=subprocess.PIPE,

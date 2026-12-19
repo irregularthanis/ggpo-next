@@ -40,6 +40,7 @@
   - [Deterministic SyncTest](#deterministic-synctest)
   - [Two-process loopback](#two-process-loopback)
   - [Negative peer contracts](#negative-peer-contracts)
+  - [Embedder contracts](#embedder-contracts)
   - [Cross-platform E2E](#cross-platform-e2e)
   - [Public multi-platform game](#public-multi-platform-game)
   - [Matchmaking and hole punching](#matchmaking-and-hole-punching)
@@ -496,6 +497,9 @@ libraries, which is the default.
 | `<platform>_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two processes play 180 frames over real UDP and finish with equal checksums |
 | `<platform>_peer_schema2_loopback` | [`run_schema2_loopback.py`](../../tests/e2e/run_schema2_loopback.py) | The cross-platform result schema and completion barrier, run locally |
 | `<platform>_peer_negative_contracts` | [`peer_runner_negative.py`](../../tests/smoke/peer_runner_negative.py) | The peer runner rejects startup failure, timeout, divergence and dirty shutdown |
+| `<platform>_embedder_close-notice` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer closes its session; how soon the other one reports the disconnect ([embedder contracts](#embedder-contracts)) |
+| `<platform>_embedder_delay-increase` ³ | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
+| `<platform>_embedder_synctest-mismatch` ³ | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
 | `<platform>_static_synctest_smoke` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp) | SyncTest again, linked to the static library |
 | `<platform>_static_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py) | Peer loopback again, linked to the static library |
 | `<platform>_platform_conformance` | [`platform_conformance_test.cpp`](../../tests/platform/conformance/platform_conformance_test.cpp) | The native OS adapter: clock, waits, config, endpoints, UDP lifecycle |
@@ -534,6 +538,8 @@ libraries, which is the default.
 ¹ Needs the headless Vector War app, which MinGW does not build.
 ² Native builds only (Linux, Windows MSVC, MinGW, macOS): a cross-compiled Android test
 cannot reach the build host's loopback server.
+³ Not on Windows yet: on the unfixed code the failure stops in a modal
+assertion dialog. Each joins the Windows lanes with its fix.
 
 ### Coverage map
 
@@ -798,6 +804,37 @@ the runner to reject startup failure, bounded timeout, divergent checksums, and
 shutdown failure with the matching diagnostic. The fault variable is removed
 from ordinary peer environments, so these cases cannot weaken positive smoke
 tests.
+
+### Embedder contracts
+
+[`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py) states, as
+tests, the behaviors the
+[embedder support plan](../planning/2026-12-14-embedder_support/PRD.md)
+delivers. Each runs real peer processes and is registered with an
+expectation:
+
+- `--expect master-failure` passes only when the specific failure measured on
+  the unfixed code is seen. A contract keeps this until its fix lands.
+- `--expect pass` requires the planned behavior. The milestone that fixes a
+  contract switches its registration to this.
+
+Any other outcome fails in both modes, so a broken harness is never mistaken
+for the known bug.
+
+| Contract | Scenario | Unfixed behavior (`master-failure`) |
+| --- | --- | --- |
+| `delay-increase` | Player 1 raises its frame delay from 0 to 3 at frame 200 | The sender stops in the `udp_proto.cpp` assertion, or the peers desync |
+| `close-notice` | Player 1 closes its session; player 2 must report `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` well before the 5000 ms disconnect timeout | Player 2 sees the disconnect only when the timeout expires (about 4.9 s) |
+| `synctest-mismatch` | A SyncTest session whose checksum is salted from frame 30 | The mismatch is reported and the session runs on, but two log files per frame land in `synclogs/` |
+
+The peer fixture takes these options from the environment; ordinary runs set
+none of them:
+
+| Variable | Effect |
+| --- | --- |
+| `GGPO_SMOKE_DELAY_AT=FRAME:DELAY` | Calls `ggpo_set_frame_delay` with `DELAY` at `FRAME` |
+| `GGPO_SMOKE_CLOSE_ROLE=close\|observe` | `close` closes the session after the frame loop; `observe` keeps running and records when the disconnect arrives (`closed_at_ms`, `disconnect_seen`, `disconnect_at_ms` in the result) |
+| `GGPO_SMOKE_DISCONNECT_TIMEOUT_MS` | Disconnect timeout the close contract measures against |
 
 ### Cross-platform E2E
 
