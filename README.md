@@ -45,9 +45,11 @@ four-platform match through the deployed server.
   DEB, RPM and tar.gz, a multi-ABI Android SDK, a universal macOS SDK, and
   ready-to-run Vector War builds (Windows, Linux, Android APK, macOS `.dmg`),
   each extracted or installed and checked before upload, with `SHA256SUMS`.
-- The Windows ABI, export list and packed wire layout are checked against
-  1.0.0 on every change, so any difference from the original is deliberate
-  (see [Compatibility with the original GGPO](#compatibility-with-the-original-ggpo)).
+- The Windows ABI, export list and packed wire layout are checked against the
+  original Windows build on every change: the exports and public structures
+  may only gain additions, and the existing packet layout must stay identical,
+  so any difference is deliberate (see
+  [Compatibility with the original GGPO](#compatibility-with-the-original-ggpo)).
 
 **Internet play (Vector War)**
 
