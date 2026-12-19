@@ -22,3 +22,4 @@ Status: In review
 | Milestone | Command | Platform | Result |
 | --- | --- | --- | --- |
 | M0 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 53 tests pass; without the routing entry, 2 fail |
+| M0 | Same, in Docker `ubuntu:24.04` (`/bin/sh` is dash, as on the runner) | Linux | Pass; the first version's `/bin/sh` stub lost `ggpo.log` under dash, now a bash stub |

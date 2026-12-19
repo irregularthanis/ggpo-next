@@ -18,7 +18,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / ".github" / "ci" / "macos_network_repeat.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "macos-network-diagnostics.yml"
 
-CTEST = """#!/bin/sh
+# bash, not sh: dash (Ubuntu's /bin/sh) drops variables with a dot in their
+# name, such as ggpo.log, from the environment it passes on. The real ctest is
+# a binary and passes them through.
+CTEST = """#!/usr/bin/env bash
 # Stub: record the GGPO log setting and arguments, fail on FAIL_ON iterations.
 count=$(cat "$STATE/count" 2>/dev/null || echo 0); count=$((count + 1))
 echo "$count" > "$STATE/count"
