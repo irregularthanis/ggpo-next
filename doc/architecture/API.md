@@ -86,6 +86,10 @@ flowchart TD
 | `GGPONetworkStats` | Per-peer network and frame-advantage snapshot | queue lengths, ping, bandwidth, frame offsets |
 | `GGPOErrorCode` | Result of API operations | Success, invalid state, prediction barrier, disconnect, unsupported operation |
 | `GGPOLocalEndpoint` | Legacy public value type; currently unused by the exported API | `player_num` |
+| `GGPODiagnosticKind` | What a diagnostic reports (since 1.1.0) | `GGPO_DIAGNOSTIC_ASSERTION`, `_SEND_FAILED`, `_RECEIVE_FAILED`, `_SYNCTEST_MISMATCH` |
+| `GGPODiagnostic` | One diagnostic passed to the handler (since 1.1.0) | `kind`, `message` (valid only during the call) |
+| `GGPODiagnosticHandler` | Process-wide diagnostic callback (since 1.1.0) | Returns non-zero to skip the default UI |
+| `GGPOSyncTestResult` | SyncTest outcome so far (since 1.1.0) | `mismatches`, `first_mismatch_frame` (`-1` if none) |
 
 Constants in the header currently allow four players, eight speculative frames,
 and 32 spectators.
@@ -379,6 +383,8 @@ which updates `GameState` and then calls `ggpo_advance_frame()`.
 | `ggpo_set_disconnect_notify_start()` | Set time without packets before interruption notification |
 | `ggpo_get_network_stats()` | Read queue lengths, ping, throughput, and frame advantage for a remote player |
 | `ggpo_log()` / `ggpo_logv()` | Write through the session/backend logging path |
+| `ggpo_set_diagnostic_handler()` | Receive assertions, network failures and SyncTest mismatches in the game (since 1.1.0) |
+| `ggpo_get_synctest_result()` / `ggpo_set_synctest_logging()` | Read a SyncTest session's mismatch count; opt in to its log files (since 1.1.0) |
 
 ## Function reference
 
@@ -448,8 +454,14 @@ checksums returned by `save_game_state`.
 | `input_size` | in | Per-player input size used by the application calls |
 | `frames` | in | Replay/check distance; `1` gives the earliest mismatch detection |
 
-**Returns:** `GGPO_OK` after construction. A mismatch is reported through the
-SyncTest assertion/logging path rather than as a later `GGPOErrorCode`.
+**Returns:** `GGPO_OK` after construction. A mismatch is not a later
+`GGPOErrorCode`: it is reported as `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH` (the
+default UI unless a [diagnostic handler](#ggpo_set_diagnostic_handler)
+suppresses it), counted by [`ggpo_get_synctest_result`](#ggpo_get_synctest_result),
+and the session continues. Per-frame log files under `synclogs/` are off by
+default since 1.1.0; [`ggpo_set_synctest_logging`](#ggpo_set_synctest_logging)
+turns them on. In 1.0.0, as in the original GGPO, every SyncTest session wrote
+two files per frame.
 
 Source: [`ggpo_start_synctest()`](../../src/lib/ggpo/main.cpp#L60-L70) and
 [`SyncTestBackend::IncrementFrame()`](../../src/lib/ggpo/backends/synctest.cpp#L102-L157).
@@ -613,8 +625,9 @@ frame. It advances rollback bookkeeping and may save state, poll networking, or
 invoke replay callbacks before returning. Call once after every successful
 simulation step, including steps performed from `advance_frame`.
 
-**Returns:** `GGPO_OK`, or `INVALID_SESSION` for null. SyncTest mismatches use
-its diagnostic assertion path rather than an error return.
+**Returns:** `GGPO_OK`, or `INVALID_SESSION` for null. SyncTest mismatches are
+reported through the diagnostic handler and `ggpo_get_synctest_result`
+rather than an error return.
 
 Source: [`ggpo_advance_frame()`](../../src/lib/ggpo/main.cpp#L125-L132).
 
@@ -718,6 +731,66 @@ Formats diagnostic text through the selected backend. `ggpo_logv` exists for
 callers that already hold a `va_list`; `ggpo_log` constructs one. A null session
 is silently ignored. These functions return no status and must not be used as a
 gameplay synchronization channel.
+
+### SyncTest results and diagnostics
+
+These functions are new in 1.1.0.
+
+#### `ggpo_set_diagnostic_handler`
+
+```c
+typedef int (GGPO_CALL *GGPODiagnosticHandler)(const GGPODiagnostic *diagnostic,
+                                               void *user);
+void ggpo_set_diagnostic_handler(GGPODiagnosticHandler handler, void *user);
+```
+
+Installs one process-wide handler; `NULL` removes it. It is process-wide
+because assertions can fire outside any session, so set it before starting
+sessions. The handler runs on the thread that called into GGPO and must not
+call back into a session. `message` is valid only during the call.
+
+| Kind | Reported when | After the handler returns |
+| --- | --- | --- |
+| `GGPO_DIAGNOSTIC_ASSERTION` | An internal invariant failed | The default UI (a message box on Windows, stderr elsewhere) unless the handler returned non-zero; then the process exits |
+| `GGPO_DIAGNOSTIC_SEND_FAILED` | A UDP send failed; the packet was dropped | Nothing more |
+| `GGPO_DIAGNOSTIC_RECEIVE_FAILED` | A UDP receive failed; the receive loop goes on | Nothing more |
+| `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH` | A SyncTest replay differed from the original | The default UI unless the handler returned non-zero; the session continues |
+
+The two network kinds are rate-limited per kind: the first 10, then every
+100th. Without a handler, GGPO behaves as before: network failures go only
+to its log, and assertions and SyncTest mismatches show the default UI.
+
+Source: [`diagnostics.cpp`](../../src/lib/ggpo/diagnostics.cpp).
+
+#### `ggpo_get_synctest_result`
+
+```c
+GGPOErrorCode ggpo_get_synctest_result(GGPOSession *session,
+                                       GGPOSyncTestResult *result);
+```
+
+Fills `result` with the number of frames whose replay differed so far and
+the first such frame (`-1` if none).
+
+**Returns:** `GGPO_OK` for a SyncTest session; `UNSUPPORTED` for P2P and
+spectator sessions; `INVALID_REQUEST` for a null `result`; `INVALID_SESSION`
+for null.
+
+Source: [`SyncTestBackend::GetSyncTestResult()`](../../src/lib/ggpo/backends/synctest.cpp).
+
+#### `ggpo_set_synctest_logging`
+
+```c
+GGPOErrorCode ggpo_set_synctest_logging(GGPOSession *session, int enabled);
+```
+
+Turns the per-frame SyncTest logs under `synclogs/` in the working directory
+on (non-zero) or off. Off by default.
+
+**Returns:** `GGPO_OK` for a SyncTest session; `UNSUPPORTED` for P2P and
+spectator sessions; `INVALID_SESSION` for null.
+
+Source: [`SyncTestBackend::SetSyncTestLogging()`](../../src/lib/ggpo/backends/synctest.cpp).
 
 Source: [`ggpo_log()` and `ggpo_logv()`](../../src/lib/ggpo/main.cpp#L14-L29).
 
