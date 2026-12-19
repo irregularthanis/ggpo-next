@@ -35,6 +35,8 @@ WORKFLOW_AREAS = {
     "owner-approval.yml": (),
     # Runs itself on every pull request; no build depends on it.
     "repository-rules.yml": (),
+    # Manual only; editing it needs no build.
+    "macos-network-diagnostics.yml": (),
 }
 
 WIN32_FRONTEND = ("win32_*", "gdi_*", "main.cpp", "ggpo_perfmon.*", "*.rc",

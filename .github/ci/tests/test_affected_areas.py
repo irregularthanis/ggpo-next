@@ -70,6 +70,11 @@ class Rules(unittest.TestCase):
     def test_arm32_exec_runs_the_android_workflow(self):
         self.check(".github/ci/arm32_exec.sh", ("android",))
 
+    def test_macos_network_diagnostics_run_no_build(self):
+        for path in (".github/workflows/macos-network-diagnostics.yml",
+                     ".github/ci/macos_network_repeat.sh"):
+            self.check(path, ())
+
     def test_other_repository_rules_run_no_build(self):
         # repository-rules.yml runs these on every pull request instead.
         for path in (".github/ci/tests/test_planning_trios.py",
