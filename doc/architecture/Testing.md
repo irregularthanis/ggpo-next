@@ -528,6 +528,7 @@ libraries, which is the default.
 | `diagnostics_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | Send and receive failures reach the diagnostic handler, rate-limited per kind |
 | `diagnostics_assert_suppressed_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a non-zero return skips the default UI |
 | `diagnostics_assert_default_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a zero return keeps the default UI |
+| `goodbye_contract` | [`goodbye_test.cpp`](../../tests/unit/goodbye_test.cpp) | Closing a running endpoint sends exactly three `Input` messages with `disconnect_requested` set, each with its own sequence number, then nothing |
 | `udp_receive_contract` | [`udp_receive_test.cpp`](../../tests/unit/udp_receive_test.cpp) | A failed receive skips one datagram and the loop keeps reading, bounded per poll |
 | `udp_send_contract` | [`udp_send_test.cpp`](../../tests/unit/udp_send_test.cpp) | A failed UDP send (would block or error) is logged and dropped, never an assertion |
 | `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 original public entry points: construction, lifecycle, null guards, config, logging |
@@ -835,10 +836,13 @@ for the known bug.
 | `close-notice` | Player 1 closes its session; player 2 must report `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` well before the 5000 ms disconnect timeout | Player 2 sees the disconnect only when the timeout expires (about 4.9 s) |
 | `synctest-mismatch` | A SyncTest session whose checksum is salted from frame 30 | The mismatch is reported and the session runs on, but two log files per frame land in `synclogs/` |
 
-Registered as `pass` (fixed): `delay-increase` (M1) and
+Registered as `pass` (fixed): `delay-increase` (M1),
 `synctest-mismatch` (M2: the mismatches are counted by
-`ggpo_get_synctest_result` and no `synclogs/` files are written by default),
-on every platform including Windows.
+`ggpo_get_synctest_result` and no `synclogs/` files are written by default)
+and `close-notice` (M3: the observer reports the disconnect within a round
+trip), on every platform including Windows. `close-notice` also fails if the
+observer counted the disconnect as unexpected during play; the fixture
+records its `unexpected_disconnects` when the frame loop ends.
 
 The peer fixture takes these options from the environment; ordinary runs set
 none of them:
