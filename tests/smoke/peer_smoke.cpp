@@ -224,7 +224,7 @@ WriteResult(const char *path, int player, bool session_closed)
               "\"saves\":%d,\"loads\":%d,\"replay_frames\":%d,"
               "\"running_events\":%d,\"close_role\":\"%s\","
               "\"closed_at_ms\":%u,\"disconnect_seen\":%s,"
-              "\"disconnect_at_ms\":%u}\n",
+              "\"disconnect_at_ms\":%u,\"unexpected_disconnects\":%d}\n",
               player,
               g_smoke_state.frame,
               SmokeChecksum(&g_smoke_state),
@@ -235,7 +235,8 @@ WriteResult(const char *path, int player, bool session_closed)
               CloseRole(),
               g_close_contract.closed_at_ms,
               g_close_contract.disconnect_seen ? "true" : "false",
-              g_close_contract.disconnect_at_ms);
+              g_close_contract.disconnect_at_ms,
+              g_smoke_metrics.unexpected_disconnects);
    } else {
       fprintf(output,
               "{\"player\":%d,\"frame\":%d,\"checksum\":%u,"
@@ -431,6 +432,11 @@ main(int argc, char **argv)
       }
    }
 
+   // Only a disconnect during play is unexpected: a peer that has played its
+   // frames may close, and closing tells the others at once (graceful close),
+   // so the barrier and settle phases below may see it.
+   const int play_disconnects = g_smoke_metrics.unexpected_disconnects;
+
    // E2E runs use a coordinator barrier so neither peer records success while
    // its counterpart is still advancing. Legacy loopback retains its bounded
    // drain to preserve existing invocations.
@@ -489,6 +495,7 @@ main(int argc, char **argv)
    // Balance the fixture's startup reference after GGPO closes its session.
    WSACleanup();
 #endif
+   g_smoke_metrics.unexpected_disconnects = play_disconnects;
    if (!WriteResult(argv[5], local_player, true)) {
       return 1;
    }

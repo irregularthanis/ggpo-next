@@ -152,6 +152,14 @@ threshold, and a final disconnect timeout. It emits `NetworkInterrupted`,
 these to public [`GGPOEvent`](../../src/include/ggponet.h) notifications and updates
 the per-player connect-status frame used by synchronization.
 
+A peer that closes its session says goodbye (since 1.1.0):
+`ggpo_close_session` makes every running player endpoint send three `Input`
+messages with `disconnect_requested` set, each with its own sequence number,
+and nothing more afterwards. The receiver already treats that bit as "the
+peer left" and disconnects it at once, so this needs no new message type and
+older GGPO peers, the original included, understand it. Three copies cover a
+lost datagram; if all three are lost, the disconnect timeout still applies.
+
 ## Security boundary
 
 The current protocol has no encryption, authentication, replay protection, relay,

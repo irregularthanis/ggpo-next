@@ -75,6 +75,7 @@ public:
    bool HandlesMsg(ggpo_platform::UdpEndpoint &from, UdpMsg *msg);
    void OnMsg(UdpMsg *msg, int len);
    void Disconnect();
+   void SayGoodbye();
   
    void GetNetworkStats(struct GGPONetworkStats *stats);
    bool GetEvent(UdpProtocol::Event &e);

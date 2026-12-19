@@ -267,6 +267,23 @@ UdpProtocol::Disconnect()
    _shutdown_timeout = ggpo_platform::MonotonicTimeMs() + UDP_SHUTDOWN_TIMER;
 }
 
+// Tell a running peer that this side is leaving, so it reports the
+// disconnect at once instead of after the disconnect timeout. Every GGPO peer
+// already honors the disconnect_requested bit of an Input message. Three
+// copies, each with its own sequence number, so one lost datagram does not
+// bring the wait back. Same bytes as Frame Perfect's patch 5.
+void
+UdpProtocol::SayGoodbye()
+{
+   if (!_udp || _current_state != Running) {
+      return;
+   }
+   _current_state = Disconnected;
+   for (int i = 0; i < 3; i++) {
+      SendPendingOutput();
+   }
+}
+
 void
 UdpProtocol::SendSyncRequest()
 {
