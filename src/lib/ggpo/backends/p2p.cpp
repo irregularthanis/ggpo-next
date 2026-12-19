@@ -295,20 +295,39 @@ Peer2PeerBackend::AddLocalInput(GGPOPlayerHandle player,
       // confirmed local frame for this player.  this must come first so it
       // gets incorporated into the next packet we send.
 
+      int previous_frame = _local_connect_status[queue].last_frame;
       Log("setting local connect status for local queue %d to %d", queue, input.frame);
       _local_connect_status[queue].last_frame = input.frame;
 
-      // Send the input to all the remote players.
-      for (int i = 0; i < _num_players; i++) {
-         if (_endpoints[i].IsInitialized()) {
-            _endpoints[i].SendInput(input);
+      // When the frame delay went up, the queue repeated the last input for
+      // the frames in between. Remote peers need every frame in order, so
+      // send those padding frames before the new one.
+      for (int frame = previous_frame + 1;
+           previous_frame != GameInput::NullFrame && frame < input.frame;
+           frame++) {
+         GameInput padding;
+         if (!_sync.GetConfirmedLocalInput(queue, frame, &padding)) {
+            break;
          }
+         SendToEndpoints(padding);
       }
+      SendToEndpoints(input);
    }
 
    return GGPO_OK;
 }
 
+
+// Queue one local input frame on every remote player's endpoint.
+void
+Peer2PeerBackend::SendToEndpoints(GameInput &input)
+{
+   for (int i = 0; i < _num_players; i++) {
+      if (_endpoints[i].IsInitialized()) {
+         _endpoints[i].SendInput(input);
+      }
+   }
+}
 
 GGPOErrorCode
 Peer2PeerBackend::SyncInput(void *values,

@@ -53,6 +53,13 @@ implement reliability itself. [`UdpProtocol`](../../src/lib/ggpo/network/udp_pro
 adds GGPO-specific sequencing, redundant input history, acknowledgements, quality
 measurements, connection state, and simulated latency/loss diagnostics.
 
+A failed receive concerns one datagram, so `Udp` logs it with the native error
+and keeps reading; after 16 failures in one poll it leaves the rest for the
+next poll (since 1.1.0; earlier versions stopped reading at the first
+failure). On Windows the adapter also turns off `SIO_UDP_CONNRESET`, so an
+ICMP "port unreachable" for an earlier send (a peer that closed its socket)
+no longer fails the next `recvfrom` with `WSAECONNRESET`.
+
 The native E2E test adds a separate authenticated TCP control channel in
 [`peer_agent.py`](../../tests/e2e/peer_agent.py). It launches, observes, and
 closes the fixture but never carries game inputs or GGPO packets. Endpoint

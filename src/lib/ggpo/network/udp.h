@@ -16,6 +16,8 @@
 #define MAX_UDP_ENDPOINTS     16
 
 static const int MAX_UDP_PACKET_SIZE = 4096;
+// Failed receives skipped in one poll before the rest is left for the next.
+static const int MAX_RECEIVE_ERRORS_PER_POLL = 16;
 
 class Udp : public IPollSink
 {
