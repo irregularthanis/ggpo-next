@@ -201,7 +201,11 @@ The workflow builds Windows x64 and x86 SDKs for MSVC and MinGW-w64, one Linux
 x86-64 SDK, and one Android SDK containing arm64-v8a, armeabi-v7a, and x86_64.
 Each ABI prefix contains both shared and static libraries. MinGW
 zips end in `-mingw.zip` and carry `share/GGPO/TOOLCHAIN.txt`; validation
-rejects `.lib` files in MinGW zips and `.a` files in MSVC zips. It also publishes standalone interactive Vector War archives
+rejects `.lib` files in MinGW zips and `.a` files in MSVC zips. The Android
+SDK is built with a pinned NDK, r27 LTS (`27.3.13750724`), with 16 KB page
+alignment; `TOOLCHAIN.txt` at the archive root records it, and validation
+builds the installed consumers for every ABI and linkage from the extracted
+archive with that NDK, the minimum it supports. It also publishes standalone interactive Vector War archives
 for Windows x64/x86 and Linux x86-64, a multi-ABI Android APK, and a universal
 macOS app. Windows
 publishes ZIP files; Android publishes a tar.gz SDK and APK; macOS publishes a
@@ -221,12 +225,22 @@ named `ggpo-sdk` and replaces the 0.3.0 `ggpo-sdk-shared` / `ggpo-sdk-static`
 packages. Single-flavor builds still produce those older names. All artifacts and the combined `SHA256SUMS` file are attached to
 the GitHub Release.
 
+The Linux SDK is built in
+[`docker/linux-release/Dockerfile`](../../docker/linux-release/Dockerfile)
+(Ubuntu 22.04), so it needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
+Linux Mint 21, SteamOS and newer.
+[`audit_linux_sdk.py --max-glibc 2.35`](../../scripts/ci/audit_linux_sdk.py)
+fails the release if `libGGPO.so`, or a consumer program linked against
+`libGGPO.a`, requires a newer `GLIBC_` symbol. The CI lanes keep building on
+[`docker/linux/Dockerfile`](../../docker/linux/Dockerfile) (Ubuntu 24.04)
+with the audit's default ceiling, 2.39.
+
 ## Platform status
 
 | Platform | Current build status | Main blockers |
 | --- | --- | --- |
 | Windows | Supported SDK and Vector War build | Existing reference platform |
-| Linux | SDK and SDL2 Vector War GUI supported through the Ubuntu 24.04 container | Additional distribution formats remain follow-up work |
+| Linux | SDK and SDL2 Vector War GUI supported through the Ubuntu 24.04 container; the release SDK is built on Ubuntu 22.04 (glibc 2.35 and newer) | Additional distribution formats remain follow-up work |
 | Android | NDK SDK and SDL2/touch Vector War APK for arm64-v8a, armeabi-v7a, and x86_64 | Physical-device qualification remains follow-up work |
 | macOS | Universal SDK (arm64 + x86_64) and SDL2 Vector War app built for macOS 11, tested in CI on macOS 15 and 26, released as a tar.gz SDK and an unsigned `.dmg`; plays generic and Vector War E2E pairs against Linux, Windows, Android and itself, and is the public game's fourth player | — |
 | Other mobile platforms and consoles | No build target | Platform services, lifecycle, socket policy, packaging, and validation absent |

@@ -169,7 +169,7 @@ not (`readelf -d` on Linux; on Windows the static programs run with the SDK's
 | --- | --- | --- |
 | [Windows with MSVC](#windows-with-msvc) | `GGPO.dll`, import/static `.lib`, CMake package | x64/Win32 layouts, exports, frozen baseline compatibility and installed consumers |
 | [Windows with MinGW-w64](#windows-with-mingw-w64) | `libGGPO.dll`, `.dll.a`, static `.a` | x86/x64 exports, no external MinGW runtime DLLs, consumers and MSVC isolation |
-| [Linux](#linux) | `libGGPO.so`, static `.a`, DEB/RPM/tar SDKs | GCC/Clang builds, SONAME/glibc audit, consumers and package layout |
+| [Linux](#linux) | `libGGPO.so`, static `.a`, DEB/RPM/tar SDKs | GCC/Clang builds, SONAME/glibc audit (release: Ubuntu 22.04 image, glibc 2.35 ceiling on the library and on consumers linked to it), consumers and package layout |
 | [macOS](#macos) | Universal (arm64 + x86_64) `libGGPO.dylib`, static `.a` | Every slice records minimum macOS 11.0, unguarded newer APIs fail the build, Mach-O exports |
 | [Android](#android) | Per-ABI `libGGPO.so`, static `.a`, CMake SDK | API-21 ceiling, ELF exports/dependencies, 16 KB alignment, consumers and cross-toolchain rejection |
 
@@ -416,7 +416,7 @@ The Android contract separates CPU ABI, device API level, and NDK revision:
 | API level | API 21 and API 35 x86_64 emulators | API 21 remains the supported floor; API 35 represents a current Android runtime |
 | Native execution | 64-bit ARM, 32-bit ARM, and x86_64 runners | Static test fixtures execute for every packaged ABI without substituting a cross-compile-only result |
 | APK | One APK containing all three ABIs | Launcher, SDL frontend, native library loading, and frontend-ready marker on API 21 and API 35 |
-| NDK revision | Runner-provided `ANDROID_NDK_LATEST_HOME` | The exact revision is printed into CI evidence; no older-NDK matrix or promise exists |
+| NDK revision | Release SDK: pinned r27 LTS (`release-packages.yml`); other lanes: runner-provided `ANDROID_NDK_LATEST_HOME` | The release records the revision in `TOOLCHAIN.txt` and builds installed consumers for every ABI with it; other lanes print the exact revision into CI evidence; NDKs older than r27 are not promised |
 
 An “older Android” result refers to the API 21 runtime and imported-symbol
 ceiling, not to compiling with an older NDK. The public multi-platform game

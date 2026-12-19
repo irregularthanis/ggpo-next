@@ -40,15 +40,17 @@ jobs:
           fi
       - name: Enable cached container builds
         uses: docker/setup-buildx-action@v3
-      - name: Build the shared Linux environment
+      # Ubuntu 22.04: the package's glibc ceiling is 2.35 (embedder support
+      # plan, D6), audited on the library and on programs linked against it.
+      - name: Build the Linux release environment
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/linux/Dockerfile
+          file: docker/linux-release/Dockerfile
           load: true
           tags: ggpo-linux-release:sdk
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=linux-release
+          cache-to: type=gha,scope=linux-release,mode=max
       - name: Build, test, install and audit the SDK
         run: |
           python3 scripts/linux/build_in_container.py \
@@ -56,6 +58,7 @@ jobs:
             --image ggpo-linux-release:sdk \
             --compiler gcc \
             --library both \
+            --max-glibc 2.35 \
             --out build/linux \
             --packages
       - name: Upload packaged SDK
@@ -187,6 +190,7 @@ jobs:
             mingw-w64-${{ matrix.env }}-cmake
             mingw-w64-${{ matrix.env }}-ninja
             mingw-w64-${{ matrix.env }}-python
+            unzip
             zip
 
       - name: Verify tag and project versions agree
@@ -252,9 +256,27 @@ jobs:
     # One archive with an installed CMake SDK for every supported Android ABI.
     name: Android SDK
     runs-on: ubuntu-24.04
+    env:
+      # The pinned NDK LTS (embedder support plan, D7); also the minimum NDK
+      # the consumer check below builds with. Bump it deliberately.
+      # r27 still links with 4 KB LOAD alignment by default (r28+ uses 16 KB),
+      # so the build passes ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON to keep the
+      # 16 KB alignment the SDK audit requires.
+      NDK_VERSION: "27.3.13750724"
     steps:
       - name: Check out the tagged source
         uses: actions/checkout@v4
+      - name: Install the pinned NDK
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -f "$ndk/source.properties" ]; then
+            yes | "$sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          fi
+          grep -qx "Pkg.Revision = $NDK_VERSION" "$ndk/source.properties" || {
+            echo "NDK at $ndk is not $NDK_VERSION" >&2; cat "$ndk/source.properties" >&2; exit 1; }
+          echo "NDK=$ndk" >> "$GITHUB_ENV"
       - name: Build, install and audit every ABI
         run: |
           set -euo pipefail
@@ -263,18 +285,27 @@ jobs:
           stage="$PWD/build/stage/$name"
           for abi in arm64-v8a armeabi-v7a x86_64; do
             cmake -S . -B "build/android-$abi" -G Ninja \
-              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
               -DANDROID_ABI="$abi" -DANDROID_PLATFORM=21 \
+              -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
               -DCMAKE_BUILD_TYPE=Release -DGGPO_BUILD_VECTORWAR=OFF \
               -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$stage/$abi"
             cmake --build "build/android-$abi" --parallel 4
             cmake --install "build/android-$abi"
             python3 tests/android/audit_android_sdk.py "$stage/$abi" \
-              --ndk "$ANDROID_NDK_LATEST_HOME" --abi "$abi" --api 21 \
+              --ndk "$NDK" --abi "$abi" --api 21 \
               --manifest tests/baseline/linux/exports.txt \
               --report "build/android-$abi-audit.json"
           done
           cp LICENSE "$stage/"
+          revision=$(sed -n 's/^Pkg.Revision = //p' "$NDK/source.properties")
+          printf '%s\n' \
+            "GGPO ${version} SDK for Android (arm64-v8a, armeabi-v7a, x86_64; API 21 and newer)." \
+            "Built with: Android NDK ${revision} (r27 LTS)" \
+            "" \
+            "Use it with Android NDK r27 or newer. Point GGPO_DIR at" \
+            "<abi>/lib/cmake/GGPO for the ABI being built." \
+            > "$stage/TOOLCHAIN.txt"
           tar -C build/stage -czf "build/$name.tar.gz" "$name"
       - name: Validate the release archive
         run: |
@@ -283,10 +314,20 @@ jobs:
           mkdir -p build/extracted
           tar -C build/extracted -xzf "$archive"
           root=$(find build/extracted -mindepth 1 -maxdepth 1 -type d -print -quit)
+          test -f "$root/TOOLCHAIN.txt" || { echo "Android SDK is missing TOOLCHAIN.txt" >&2; exit 1; }
+          grep -q "Android NDK $NDK_VERSION" "$root/TOOLCHAIN.txt" || {
+            echo "TOOLCHAIN.txt does not record NDK $NDK_VERSION" >&2; exit 1; }
           for abi in arm64-v8a armeabi-v7a x86_64; do
             for file in include/ggponet.h lib/libGGPO.so lib/libGGPO.a lib/cmake/GGPO/GGPOConfig.cmake; do
               test -f "$root/$abi/$file" || { echo "Android SDK is missing $abi/$file" >&2; exit 1; }
             done
+            # A consumer build with the minimum supported NDK (the pinned
+            # LTS), for every installed linkage, from the extracted archive.
+            python3 tests/consumer/verify_consumers.py --build-only \
+              --prefix "$root/$abi" --work "build/release-consumer-$abi" --generator Ninja \
+              --cmake-arg=-DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+              --cmake-arg=-DANDROID_ABI="$abi" \
+              --cmake-arg=-DANDROID_PLATFORM=21
           done
       - name: Upload packaged SDK
         uses: actions/upload-artifact@v4
