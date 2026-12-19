@@ -56,6 +56,7 @@ The GGPO Network Library Developer Guide is for developers who are integrating t
   - [Register players](#register-players)
   - [Implement state callbacks](#implement-state-callbacks)
   - [Run one frame](#run-one-frame)
+  - [Report diagnostics](#report-diagnostics)
 - [Tuning Your Application: Frame Delay vs. Speculative Execution](#tuning-your-application-frame-delay-vs-speculative-execution)
 - [Sample Application](#sample-application)
 - [Best Practices and Troubleshooting](#best-practices-and-troubleshooting)
@@ -1054,6 +1055,28 @@ sample devices, render, or emit presentation effects for replayed frames. The
 [Vector War callbacks](../src/apps/vectorwar/vectorwar.cpp) provide the tested
 reference flow.
 
+### Report diagnostics
+
+Since 1.1.0 a game can receive what GGPO would otherwise only log or show in
+its own dialog: failed assertions, failed UDP sends and receives, and SyncTest
+mismatches. Install one handler for the process, before starting sessions:
+
+```cpp
+static int GGPO_CALL on_ggpo_diagnostic(const GGPODiagnostic *d, void *user)
+{
+    game_log("ggpo: %s", d->message);   // message is valid only during the call
+    return d->kind == GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH;  // non-zero: no dialog
+}
+
+ggpo_set_diagnostic_handler(on_ggpo_diagnostic, NULL);
+```
+
+Returning non-zero skips the default UI (a message box on Windows, stderr
+elsewhere) for assertions and SyncTest mismatches; a failed assertion still
+ends the process afterwards. Network failures are rate-limited. The handler
+must not call back into a session. See
+[`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler).
+
 ## Tuning Your Application: Frame Delay vs. Speculative Execution
 
 GGPO uses both frame delay and speculative execution to hide latency.  It does so by allowing the application developer the choice of how many frames that they'd like to delay input by.  If it takes more time to transmit a packet than the number of frames specified by the game, GGPO will use speculative execution to hide the remaining latency.  This number can be tuned by the application mid-game if you so desire (raising it mid-game needs GGPO NEXT 1.1.0 or newer; earlier versions, like the original GGPO, could stop in an assertion or desync).  Choosing a proper value for the frame delay depends very much on your game.  Here are some helpful hints.
@@ -1163,6 +1186,8 @@ To:
 Once you've ported your application to GGPO, you can use the `ggpo_start_synctest` function to help track down synchronization issues which may be the result of leaky game state.  
 
 The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors.  
+
+Since 1.1.0 those per-frame logs under `synclogs/` are off by default: call `ggpo_set_synctest_logging(session, 1)` after `ggpo_start_synctest` to write them. A mismatch no longer stops the session. `ggpo_get_synctest_result` returns how many frames differed and the first one, so an automated run can check it at the end, and a [diagnostic handler](#report-diagnostics) can replace the dialog for unattended runs.
 
 By running synctest on developer systems continuously when writing game code, you can identify desync causing bugs immediately after they're introduced.
 
