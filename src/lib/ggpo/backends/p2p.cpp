@@ -23,6 +23,7 @@ Peer2PeerBackend::Peer2PeerBackend(GGPOSessionCallbacks *cb,
     _sync(_local_connect_status),
     _disconnect_timeout(DEFAULT_DISCONNECT_TIMEOUT),
     _disconnect_notify_start(DEFAULT_DISCONNECT_NOTIFY_START),
+    _next_app_message_queue(0),
     _num_spectators(0),
     _next_spectator_frame(0)
 {
@@ -72,6 +73,81 @@ Peer2PeerBackend::OnClose()
          _endpoints[i].SayGoodbye();
       }
    }
+}
+
+// Application messages (embedder plan W6). Remote players only; the local
+// player has no endpoint.
+GGPOErrorCode
+Peer2PeerBackend::EnableAppMessages(GGPOPlayerHandle player, bool enabled)
+{
+   int queue;
+   GGPOErrorCode result = PlayerHandleToQueue(player, &queue);
+   if (!GGPO_SUCCEEDED(result)) {
+      return result;
+   }
+   if (!_endpoints[queue].IsInitialized()) {
+      return GGPO_ERRORCODE_INVALID_PLAYER_HANDLE;
+   }
+   _endpoints[queue].EnableAppMessages(enabled);
+   return GGPO_OK;
+}
+
+GGPOErrorCode
+Peer2PeerBackend::SendAppMessage(GGPOPlayerHandle player, int channel, int tag,
+                                 const void *data, int len)
+{
+   if (channel < 0 || channel > 255 || tag < 0 || tag > 65535 || len < 0 ||
+       len > GGPO_MAX_APP_MESSAGE_BYTES || (len > 0 && !data)) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
+   if (player == GGPO_INVALID_HANDLE) {
+      for (int i = 0; i < _num_players; i++) {
+         if (_endpoints[i].IsInitialized() && _endpoints[i].AppMessagesEnabled()) {
+            _endpoints[i].SendAppMessage(channel, tag, data, len);
+         }
+      }
+      return GGPO_OK;
+   }
+   int queue;
+   GGPOErrorCode result = PlayerHandleToQueue(player, &queue);
+   if (!GGPO_SUCCEEDED(result)) {
+      return result;
+   }
+   if (!_endpoints[queue].IsInitialized()) {
+      return GGPO_ERRORCODE_INVALID_PLAYER_HANDLE;
+   }
+   if (!_endpoints[queue].AppMessagesEnabled()) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
+   if (!_endpoints[queue].SendAppMessage(channel, tag, data, len)) {
+      return GGPO_ERRORCODE_NOT_SYNCHRONIZED;
+   }
+   return GGPO_OK;
+}
+
+// Takes turns across players so a chatty one cannot starve the others.
+bool
+Peer2PeerBackend::PollAppMessage(GGPOPlayerHandle *player, int *channel,
+                                 int *tag, void *data, int *len)
+{
+   for (int n = 0; n < _num_players; n++) {
+      const int queue = (_next_app_message_queue + n) % _num_players;
+      UdpProtocol::AppMessage message;
+      if (!_endpoints[queue].IsInitialized() ||
+          !_endpoints[queue].PollAppMessage(&message)) {
+         continue;
+      }
+      _next_app_message_queue = (queue + 1) % _num_players;
+      if (player) *player = QueueToPlayerHandle(queue);
+      if (channel) *channel = message.channel;
+      if (tag) *tag = message.tag;
+      if (len) *len = message.len;
+      if (data && message.len > 0) {
+         memcpy(data, message.data, message.len);
+      }
+      return true;
+   }
+   return false;
 }
 
 void

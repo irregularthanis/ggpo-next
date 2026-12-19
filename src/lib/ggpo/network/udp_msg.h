@@ -25,8 +25,11 @@ struct UdpMsg
       QualityReport = 4,
       QualityReply  = 5,
       KeepAlive     = 6,
-      InputAck      = 7
+      InputAck      = 7,
+      AppMessage    = 8    /* off unless the game enables it per player */
    };
+
+   enum { MAX_APP_MESSAGE_BYTES = 640 };
 
    struct connect_status {
       unsigned int   disconnected:1;
@@ -75,13 +78,28 @@ struct UdpMsg
          int               ack_frame:31;
       } input_ack;
 
+      /* Same layout as Frame Perfect's patch 7 chat (kind, id, len). */
+      struct {
+         uint8             channel;
+         uint16            tag;
+         uint16            len;
+         uint8             data[MAX_APP_MESSAGE_BYTES];
+      } app_message;
+
    } u;
 
 public:
    bool IsValidPacketSize(int len) {
       const int header_size = (int)sizeof(hdr);
-      if (len < header_size || hdr.type < SyncRequest || hdr.type > InputAck) {
+      if (len < header_size || hdr.type < SyncRequest || hdr.type > AppMessage) {
          return false;
+      }
+      if (hdr.type == AppMessage) {
+         const int prefix = (int)((char *)&u.app_message.data - (char *)&u.app_message);
+         if (len < header_size + prefix ||
+             u.app_message.len > MAX_APP_MESSAGE_BYTES) {
+            return false;
+         }
       }
       if (hdr.type == Input) {
          const int prefix = (int)((char *)&u.input.bits - (char *)&u.input);
@@ -107,6 +125,9 @@ public:
       case QualityReply:  return sizeof(u.quality_reply);
       case InputAck:      return sizeof(u.input_ack);
       case KeepAlive:     return 0;
+      case AppMessage:
+         return (int)((char *)&u.app_message.data - (char *)&u.app_message) +
+                u.app_message.len;
       case Input:
          size = (int)((char *)&u.input.bits - (char *)&u.input);
          size += (u.input.num_bits + 7) / 8;

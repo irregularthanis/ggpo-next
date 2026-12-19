@@ -28,6 +28,9 @@ struct GGPOSession {
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout) { return GGPO_ERRORCODE_UNSUPPORTED; }
    virtual GGPOErrorCode GetSyncTestResult(GGPOSyncTestResult *result) { return GGPO_ERRORCODE_UNSUPPORTED; }
    virtual GGPOErrorCode SetSyncTestLogging(bool enabled) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual GGPOErrorCode EnableAppMessages(GGPOPlayerHandle player, bool enabled) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual GGPOErrorCode SendAppMessage(GGPOPlayerHandle player, int channel, int tag, const void *data, int len) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual bool PollAppMessage(GGPOPlayerHandle *player, int *channel, int *tag, void *data, int *len) { return false; }
    // Called by ggpo_close_session just before the session is deleted.
    virtual void OnClose() { }
 };

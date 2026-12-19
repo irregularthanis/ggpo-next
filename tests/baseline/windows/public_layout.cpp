@@ -97,6 +97,8 @@ main(void)
    Record("enum.GGPO_DIAGNOSTIC_ASSERTION", GGPO_DIAGNOSTIC_ASSERTION, 0);
    Record("enum.GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH",
           GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH, 3);
+   // Added in 1.1.0 (embedder plan W6): the wire limit of message type 8.
+   Record("define.GGPO_MAX_APP_MESSAGE_BYTES", GGPO_MAX_APP_MESSAGE_BYTES, 640);
 
    return failures == 0 ? 0 : 1;
 }

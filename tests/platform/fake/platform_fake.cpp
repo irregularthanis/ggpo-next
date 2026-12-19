@@ -12,7 +12,7 @@ static ggpo_platform::IoResult next_send_result = ggpo_platform::IO_OK;
 static int failed_receives_left = 0;
 static int receive_calls = 0;
 static const int kSentLogSize = 32;
-static char sent_data[kSentLogSize][256];
+static char sent_data[kSentLogSize][1024];
 static int sent_bytes[kSentLogSize];
 static int sent_count = 0;
 static int assert_failures = 0;
@@ -21,7 +21,7 @@ static int network_shutdowns = 0;
 
 struct ggpo_platform::UdpSocket::Impl {
    bool open;
-   char data[256];
+   char data[1024]; // fits a maximum-size app message (650 bytes)
    int bytes;
    UdpEndpoint from;
    int last_error;
