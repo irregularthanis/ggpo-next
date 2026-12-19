@@ -17,7 +17,10 @@ Status: In review
 | --- | --- |
 | [`rendezvous.py`](../../../tests/e2e/rendezvous.py) `discover()` | Interval starts at 2 s and grows by half up to 20 s; the last sleep stops at the deadline; each lookup passes the deadline to the transport |
 | [`rendezvous.py`](../../../tests/e2e/rendezvous.py) `GitHubTransport` | Recognises a rate limit, waits for the reset and repeats the request, within a 300 s budget per transport and the caller's deadline |
+| [`runner_availability.py`](../../../.github/ci/runner_availability.py) `fetch_jobs()` | Reads the jobs and annotations through `GitHubTransport` instead of its own `urlopen`, so it gets the 5xx retries and the rate-limit wait |
+| [`macos-compatibility.yml`](../../../.github/workflows/macos-compatibility.yml) | The aggregate's sparse checkout adds `tests/e2e`, where the transport lives (the E2E aggregate already checks out everything) |
 | [CrossPlatformTesting.md](../../architecture/CrossPlatformTesting.md) | Polling step and a failure-table row |
+| [CIWorkflows.md: Missing macOS runners](../../architecture/CIWorkflows.md#missing-macos-runners) | The script waits out the rate limit; the extra checkout |
 | [Testing.md](../../architecture/Testing.md) | `cross_host_rendezvous_contract` row |
 
 ```mermaid
@@ -52,6 +55,18 @@ while clock() < deadline:
     interval = min(interval * 1.5, max_poll_seconds)
 ```
 
+The missing-runner check's API reader:
+
+```python
+# before: its own urlopen; one refusal fails the macOS check
+def fetch_jobs(api, repo, run_id, token):
+    data = _get(f"{api}/repos/{repo}/actions/runs/{run_id}/jobs?...", token)
+
+# after: the shared transport retries 5xx and waits out the rate limit
+def fetch_jobs(transport, run_id):
+    data = transport.request("GET", f"/actions/runs/{run_id}/jobs?...")
+```
+
 A rate-limited response:
 
 ```text
@@ -69,6 +84,15 @@ on an injected clock so nothing really sleeps:
 | --- | --- |
 | `DiscoverBackoffTests` | Interval sequence and cap; a ten-minute wait makes 26–40 lookups; the last sleep stops at the deadline; lookups carry the deadline; a record found at once does not sleep |
 | `TransportRateLimitTests` | Waits until `X-RateLimit-Reset`; creation waits too; `Retry-After` honoured; message without headers waits 60 s; a reset beyond the budget fails without waiting; waits share one budget; the caller's deadline bounds the wait; a plain 403 is not a rate limit |
+
+In [`test_runner_availability.py`](../../../.github/ci/tests/test_runner_availability.py):
+
+| Class | Cases |
+| --- | --- |
+| `FetchJobs` | Pages through jobs and reads annotations only for runner-less failed or cancelled jobs; a rate-limited lookup waits for the reset and succeeds |
+| `Workflows` | The macOS aggregate checks out `tests/e2e` and `.github/ci` |
+
+These three fail against the previous script and workflow.
 
 The existing `FakeTransport.request` gains an ignored `deadline` parameter; no
 existing assertion changes. All 13 new tests fail against the previous

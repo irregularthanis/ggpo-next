@@ -18,11 +18,16 @@ is unit-tested with recorded job data (tests/test_runner_availability.py).
 """
 
 import argparse
-import json
 import os
+import pathlib
 import re
 import sys
-import urllib.request
+
+# The E2E rendezvous transport retries GitHub 5xx and waits out the shared API
+# rate limit, which is most likely spent exactly when this script runs: when
+# the queue is congested and macOS jobs did not succeed.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests" / "e2e"))
+from rendezvous import GitHubTransport  # noqa: E402
 
 NOT_ACQUIRED = "was not acquired by Runner"
 E2E_MACOS_JOB = re.compile(r"^macos / (?P<fixture>[\w-]+) / (?P<scenario>[\w-]+) / role \d$")
@@ -81,22 +86,12 @@ def assess(jobs, scope):
     return not genuine, sorted(excused), sorted(genuine), sorted(pairs)
 
 
-def _get(url, token):
-    request = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
-        "X-GitHub-Api-Version": "2022-11-28",
-    })
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)
-
-
-def fetch_jobs(api, repo, run_id, token):
+def fetch_jobs(transport, run_id):
     """Every job of the run, with the annotations of jobs that got no runner."""
     jobs, page = [], 1
     while True:
-        data = _get(f"{api}/repos/{repo}/actions/runs/{run_id}/jobs"
-                    f"?filter=latest&per_page=100&page={page}", token)
+        data = transport.request(
+            "GET", f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
         jobs.extend(data["jobs"])
         if len(data["jobs"]) < 100:
             break
@@ -104,7 +99,7 @@ def fetch_jobs(api, repo, run_id, token):
     for job in jobs:
         job["annotations"] = []
         if job.get("conclusion") in ("cancelled", "failure") and not job.get("runner_id"):
-            notes = _get(f"{api}/repos/{repo}/check-runs/{job['id']}/annotations", token)
+            notes = transport.request("GET", f"/check-runs/{job['id']}/annotations")
             job["annotations"] = [note.get("message", "") for note in notes]
     return jobs
 
@@ -117,9 +112,10 @@ def main(argv=None):
     parser.add_argument("--pairs-out", help="write excused E2E pairs, one fixture:scenario per line")
     args = parser.parse_args(argv)
 
-    jobs = fetch_jobs(os.environ.get("GITHUB_API_URL", "https://api.github.com"),
-                      os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"],
-                      os.environ["GITHUB_TOKEN"])
+    transport = GitHubTransport(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"],
+                                os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+                                timeout=30)
+    jobs = fetch_jobs(transport, os.environ["GITHUB_RUN_ID"])
     jobs = [j for j in jobs if j["name"] not in args.exclude]
     ok, excused, genuine, pairs = assess(jobs, args.scope)
     for name in excused:

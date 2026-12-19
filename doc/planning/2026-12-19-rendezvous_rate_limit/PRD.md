@@ -29,8 +29,14 @@ other E2E job then failed the same way.
   failing the role.
 - The waiting is bounded, so a role still fails, and cleans up, within its
   job timeout when the reset is too far away.
+- The macOS missing-runner check ([`runner_availability.py`](../../../.github/ci/runner_availability.py))
+  reads the API the same way, so "Complete macOS compatibility" and "Complete
+  native E2E matrix" do not fail because the limit ran out. It makes only a
+  few calls, but it runs when the queue is congested.
 
 ## Out of scope
 
 - Moving the rendezvous off GitHub Deployments.
+- The fork owner approval check: it calls the API only on PRs from other
+  authors, once per PR event.
 - Reducing how many E2E runs a stack of PRs starts.
