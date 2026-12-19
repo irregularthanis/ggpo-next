@@ -51,6 +51,17 @@ four-platform match through the deployed server.
   so any difference is deliberate (see
   [Compatibility with the original GGPO](#compatibility-with-the-original-ggpo)).
 
+**Embedder support (1.1.0)**
+
+- A diagnostic handler: assertions, network failures and SyncTest mismatches
+  reach the game instead of only GGPO's log or dialog.
+- SyncTest results through the API, with its per-frame logs opt-in.
+- Closing a session tells the other players at once instead of leaving them
+  to time out.
+- Raising the frame delay mid-session works.
+- Application messages: small game-defined messages (chat, rematch requests)
+  between players, outside the inputs.
+
 **Internet play (Vector War)**
 
 - A start screen, and matchmaking for 2 to 4 players with optional lobby
