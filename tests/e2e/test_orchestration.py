@@ -164,6 +164,51 @@ class MatrixTests(unittest.TestCase):
                 build_manifest(root)
 
 
+    def test_manifest_excuses_only_macos_pairs_without_a_runner(self):
+        # .github/ci/runner_availability.py lists macOS pairs that GitHub
+        # gave no macOS runner; only those may be missing.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            count = 0
+
+            def write_report(scenario, fixture="smoke"):
+                nonlocal count
+                count += 1
+                target = root / f"r{count}" / "report.json"
+                target.parent.mkdir()
+                target.write_text(json.dumps({
+                    "fixture": fixture, "scenario": scenario, "result": "pass",
+                }), encoding="utf-8")
+
+            base = ("linux-linux", "windows-windows", "linux-windows", "windows-linux")
+            for scenario in base:
+                write_report(scenario)
+                write_report(f"vectorwar-{scenario}", "vectorwar")
+            for scenario in ("mingw-windows", "mingw-linux", "android-android",
+                             "android-linux", "linux-android", "android-windows",
+                             "windows-android", "android-mingw", "mingw-android"):
+                write_report(scenario)
+            for scenario in ("android-android", "android-linux", "linux-android",
+                             "android-windows", "windows-android"):
+                write_report(f"vectorwar-{scenario}", "vectorwar")
+            macos = ("macos-linux", "linux-macos", "macos-windows",
+                     "windows-macos", "macos-android", "android-macos",
+                     "macos-macos")
+            for scenario in macos:
+                if scenario != "linux-macos":
+                    write_report(scenario)
+                write_report(f"vectorwar-{scenario}", "vectorwar")
+
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                build_manifest(root)
+            manifest = build_manifest(root, [("smoke", "linux-macos")])
+            self.assertEqual(manifest["result"], "pass")
+            self.assertEqual(manifest["excused_no_macos_runner"],
+                             [("smoke", "linux-macos")])
+            with self.assertRaisesRegex(ValueError, "only macOS pairs"):
+                build_manifest(root, [("smoke", "linux-windows")])
+
+
 class SupervisorTests(unittest.TestCase):
     def test_workspace_escape_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -34,6 +34,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
   - [Classify changes](#classify-changes)
   - [Fork owner approval policy](#fork-owner-approval-policy)
   - [Repository rules](#repository-rules)
+- [Missing macOS runners](#missing-macos-runners)
 - [Runners, concurrency and cost](#runners-concurrency-and-cost)
 - [Running a workflow by hand](#running-a-workflow-by-hand)
 
@@ -158,7 +159,9 @@ aggregate check per workflow, never individual matrix lanes: a lane skipped on
 a documentation-only change never reports its expanded name, so requiring it
 would wait forever. Each aggregate job (`final-report`) runs with
 `if: always()`, fails if its classifier failed, passes at once for a change
-outside its area, and otherwise requires every lane of its workflow.
+outside its area, and otherwise requires every lane of its workflow, except
+macOS lanes that GitHub gave no runner (see
+[Missing macOS runners](#missing-macos-runners)).
 
 ```mermaid
 flowchart LR
@@ -523,6 +526,40 @@ The same tests also run in the platform builds as `ci_area_rules_contract`.
 flowchart LR
     PR(["Pull request<br/>or push"]) --> Job["Repository rules<br/>python3 -m unittest<br/>discover .github/ci/tests"]
 ```
+
+## Missing macOS runners
+
+GitHub's free macOS runners are often unavailable: a job that waits too long
+ends cancelled, with no runner, no steps, and the annotation "The job was not
+acquired by Runner of type hosted even after multiple attempts". "Complete
+macOS compatibility" and "Complete native E2E matrix" do not fail for that
+reason alone. When a macOS lane did not succeed, they run
+[`runner_availability.py`](../../.github/ci/runner_availability.py) on the
+run's jobs and pass only if every unsuccessful macOS job is one of:
+
+| Job | Excused when |
+| --- | --- |
+| Any job on a `macos-*` runner | It was never acquired: no runner, no steps, and the "not acquired" annotation |
+| A job that needs it | It was skipped because that job was never acquired |
+| The other role of a native E2E pair | Its macOS partner was never acquired, so it failed or timed out waiting |
+
+Everything else still fails: a macOS job that ran and failed, a job someone
+cancelled, and a runner shortage on any other platform. A run that passes
+this way shows a "macOS not qualified" warning, and the E2E manifest lists the
+pairs that did not run under `excused_no_macos_runner`.
+
+```mermaid
+flowchart TD
+    Lane{"macOS lanes<br/>all succeeded?"} -->|yes| Pass(["Pass"])
+    Lane -->|no| Script["runner_availability.py<br/>reads this run's jobs<br/>and annotations"]
+    Script --> Q{"Every failure:<br/>no runner, or skipped<br/>or partner because<br/>of one?"}
+    Q -->|yes| Warn(["Pass with a<br/>macOS not qualified<br/>warning"])
+    Q -->|no| Fail(["Fail"])
+```
+
+The aggregate jobs need `actions: read` (the run's jobs) and `checks: read`
+(their annotations). The rule is tested on recorded job data in
+[`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py).
 
 ## Runners, concurrency and cost
 

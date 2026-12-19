@@ -64,6 +64,9 @@ class Rules(unittest.TestCase):
     def test_classifier_tests_run_everything(self):
         self.check(".github/ci/tests/test_affected_areas.py", a.AREAS)
 
+    def test_runner_availability_runs_the_workflows_it_decides(self):
+        self.check(".github/ci/runner_availability.py", ("macos", "e2e"))
+
     def test_other_repository_rules_run_no_build(self):
         # repository-rules.yml runs these on every pull request instead.
         for path in (".github/ci/tests/test_planning_trios.py",

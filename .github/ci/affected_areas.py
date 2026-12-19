@@ -48,6 +48,9 @@ RULES = (
     # rule could silently skip a workflow.
     ((".github/ci/affected_areas.py", ".github/ci/tests/test_affected_areas.py",
       ".github/workflows/classify-changes.yml"), ALL),
+    # Decides whether a missing macOS runner excuses a failed macOS job in
+    # the macOS and native E2E aggregate checks.
+    ((".github/ci/runner_availability.py",), ("macos", "e2e")),
     # The other repository-rule tests need no build: repository-rules.yml
     # runs all of .github/ci/tests on every pull request.
     ((".github/ci/*",), ()),

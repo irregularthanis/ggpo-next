@@ -258,7 +258,7 @@ summarizes all scenarios. Because each mixed pair also runs in reverse order
 | Role-2 coordinator | Discovers role 1, starts both peers, confirms state, and writes the scenario report | [`execute_pair.py`](../../tests/e2e/execute_pair.py) |
 | Rendezvous | Publishes, discovers, retires, and deletes an exact run-scoped GitHub Deployment | [`rendezvous.py`](../../tests/e2e/rendezvous.py) |
 | Control authentication | Derives run-bound keys and verifies HMAC plus monotonic nonces | [`control.py`](../../tests/e2e/control.py) |
-| Final verifier | Rejects missing, duplicate, or non-passing scenario reports | [`validate_manifest.py`](../../tests/e2e/validate_manifest.py) |
+| Final verifier | Rejects missing, duplicate, or non-passing scenario reports; only macOS pairs that GitHub gave no runner may be missing ([Missing macOS runners](CIWorkflows.md#missing-macos-runners)) | [`validate_manifest.py`](../../tests/e2e/validate_manifest.py) |
 
 ### Control and data boundaries
 
