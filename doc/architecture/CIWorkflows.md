@@ -463,8 +463,10 @@ The release notes start with
 unsigned macOS app), followed by GitHub's generated changelog. A tag must
 match `project(GGPO VERSION …)` in [`CMakeLists.txt`](../../CMakeLists.txt)
 (`vX.Y.Z` or `vX.Y.Z-rc.N`, published as a pre-release). A manual run is a dry
-run: it builds and validates everything and publishes nothing. Details:
-[Release packages](Build.md#release-packages).
+run: it builds and validates everything and publishes nothing; use it to
+qualify packaging changes before a tag. The Linux SDK is built on Ubuntu 22.04
+and audited at a glibc 2.35 ceiling; the Android SDK uses the pinned NDK r27.
+Details: [Release packages](Build.md#release-packages).
 
 ```mermaid
 flowchart LR
