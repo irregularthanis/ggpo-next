@@ -563,6 +563,13 @@ The aggregate jobs need `actions: read` (the run's jobs) and `checks: read`
 (their annotations). The rule is tested on recorded job data in
 [`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py).
 
+The script reads the API through the E2E transport in
+[`rendezvous.py`](../../tests/e2e/rendezvous.py), so it retries GitHub 5xx
+and waits out the repository's shared API rate limit (up to 5 minutes)
+instead of failing the check: it runs when the queue is congested, which is
+when that limit is most likely spent. The macOS aggregate therefore checks
+out `tests/e2e` as well as `.github/ci`.
+
 ## Runners, concurrency and cost
 
 - **Runners:** `ubuntu-24.04`, `ubuntu-24.04-arm` (Android ARM execution and
