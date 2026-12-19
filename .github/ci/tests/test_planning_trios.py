@@ -39,7 +39,8 @@ class PlanningTrios(unittest.TestCase):
                 continue
             for name in TRIO:
                 with self.subTest(file=f"{folder.name}/{name}"):
-                    text = (folder / name).read_text(encoding="utf-8")
+                    text = without_code(
+                        (folder / name).read_text(encoding="utf-8"))
                     sections = re.findall(r"^## (.+)$", text, re.MULTILINE)
                     self.assertTrue(sections, "no sections")
                     self.assertEqual(sections[0].strip(), "Contents")
@@ -66,6 +67,12 @@ class AgentRules(unittest.TestCase):
     def test_claude_file_imports_agents(self):
         text = (REPO / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("@AGENTS.md", text)
+
+
+# Trios show before/after examples in fenced blocks; headings inside them
+# are examples, not sections.
+def without_code(text):
+    return re.sub(r"(?ms)^(```|~~~).*?^\1[ \t]*$", "", text)
 
 
 # GitHub's heading anchor: lowercase, punctuation dropped, spaces to hyphens.
