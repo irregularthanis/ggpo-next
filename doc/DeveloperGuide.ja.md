@@ -60,6 +60,7 @@ GGPOネットワークライブラリ開発者ガイドは、アプリケーシ�
   - [プレイヤーの登録](#register-players)
   - [ステートコールバックの実装](#implement-state-callbacks)
   - [1フレームの実行](#run-one-frame)
+  - [診断情報の受け取り](#report-diagnostics)
 - [アプリケーションのチューニング: フレーム遅延 vs 投機的実行](#tuning-your-application-frame-delay-vs-speculative-execution)
 - [サンプルアプリケーション](#sample-application)
 - [ベストプラクティスとトラブルシューティング](#best-practices-and-troubleshooting)
@@ -923,6 +924,23 @@ ggpo_idle(ggpo, 0);
 
 ロールバック中、`advance_frame`は`ggpo_synchronize_input()`を呼び、決定的なフレームをちょうど1つ進め、`ggpo_advance_frame()`を呼ばなければなりません。再実行されるフレームでは、デバイスの読み取り、レンダリング、表示上の効果の発生を行ってはいけません。テスト済みのリファレンスの流れは[Vector Warのコールバック](../src/apps/vectorwar/vectorwar.cpp)にあります。
 
+<a id="report-diagnostics"></a>
+### 診断情報の受け取り
+
+1.1.0以降、ゲームは、GGPOがこれまで自身のログに書くか独自のダイアログに表示するだけだった情報を受け取れます。対象は、アサーションの失敗、UDPの送受信の失敗、SyncTestの不一致です。セッションを開始する前に、プロセスに1つハンドラーを設定します。
+
+```cpp
+static int GGPO_CALL on_ggpo_diagnostic(const GGPODiagnostic *d, void *user)
+{
+    game_log("ggpo: %s", d->message);   // messageは呼び出し中のみ有効
+    return d->kind == GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH;  // 0以外: ダイアログなし
+}
+
+ggpo_set_diagnostic_handler(on_ggpo_diagnostic, NULL);
+```
+
+0以外を返すと、アサーションとSyncTestの不一致について標準のUI（Windowsではメッセージボックス、それ以外ではstderr）を表示しません。アサーションが失敗した場合、その後プロセスは終了します。ネットワークの失敗は回数が制限されます。ハンドラーからセッションを呼び出してはいけません。[`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler)（英語）を参照してください。
+
 <a id="tuning-your-application-frame-delay-vs-speculative-execution"></a>
 ## アプリケーションのチューニング: フレーム遅延 vs 投機的実行
 
@@ -1038,6 +1056,8 @@ GGPOはロールバック中に、advance frameコールバックを何度も呼
 あなたのアプリケーションがGGPO上で動作するようになったら、`ggpo_start_synctest`関数を使ってゲームステートの漏れによる同期問題を追跡することができます。
 
 この同期テストセッションは、シミュレーション決定論におけるエラーを探すために設計された特別なシングルプレイヤーセッションです。同期テストセッションで実行すると、GGPOは全てのフレームに対して1フレームのロールバックを行います。フレームが最初に実行されたときのステートとロールバック中に実行されたステートを比較し、それらが異なっていた場合はエラーを発生させます。ゲーム実行中に`ggpo_log`関数を使用すると、初回フレームのログとロールバックフレームのログを比較してエラーを追跡することができます。
+
+1.1.0以降、`synclogs/`以下のフレームごとのログはデフォルトで無効です。書き出すには、`ggpo_start_synctest`の後に`ggpo_set_synctest_logging(session, 1)`を呼び出してください。不一致が見つかってもセッションは止まりません。`ggpo_get_synctest_result`は、異なっていたフレームの数と最初のフレームを返すので、自動実行の最後に確認できます。無人実行では、[診断ハンドラー](#report-diagnostics)でダイアログを置き換えられます。
 
 ゲームコードを書いている時に開発システム上で同期テストを継続的に実行することで、同期ズレの原因となったバグをすぐに見つけることができます。
 
