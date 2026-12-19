@@ -509,6 +509,13 @@ Destroys the selected backend and releases its owned networking and rollback
 resources. The handle is invalid immediately after the call and must not be
 reused.
 
+Since 1.1.0, a P2P session first tells every running remote player that it is
+leaving (see [Disconnect handling](Networking.md#disconnect-handling)), so
+they emit `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` within a round trip instead
+of after their disconnect timeout. Spectators are not notified. In 1.0.0, as
+in the original GGPO, closing sent nothing and the other players waited for
+the timeout.
+
 **Returns:** `GGPO_OK`, or `GGPO_ERRORCODE_INVALID_SESSION` for null. Close each
 successfully created session exactly once.
 
