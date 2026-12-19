@@ -2,6 +2,11 @@
 
 The GGPO Network Library Developer Guide is for developers who are integrating the GGPO Network Library into their applications.
 
+> **Versions:** GGPO NEXT 1.0.0 is the last version that keeps parity with
+> the original GGPO. From 1.1.0 on, behavior and the ABI can change; see
+> [Compatibility with the original GGPO](../README.md#compatibility-with-the-original-ggpo)
+> and each release's notes.
+
 ## Contents
 
 - [Platform overview](#platform-overview)
@@ -48,6 +53,7 @@ The GGPO Network Library Developer Guide is for developers who are integrating t
   - [Deployment and license](#deployment-and-license)
   - [Run the standalone Vector War sample](#run-the-standalone-vector-war-sample)
   - [Play Vector War over the Internet](#play-vector-war-over-the-internet)
+  - [Upgrading from 1.0.0](#upgrading-from-100)
   - [Upgrading from 0.3.0](#upgrading-from-030)
 - [Game State and Inputs](#game-state-and-inputs)
 - [Using State and Inputs for Synchronization](#using-state-and-inputs-for-synchronization)
@@ -895,6 +901,27 @@ Applications integrating GGPO do not inherit this service automatically: it is
 Vector War sample infrastructure, implemented outside GGPO's API and protocol.
 See [Matchmaking, relay and hole punching](architecture/Matchmaking.md) for the
 packet flow, compatibility rules, security boundaries, and tests.
+
+### Upgrading from 1.0.0
+
+1.1.0 is the first release that departs from the original GGPO (see
+[Compatibility with the original GGPO](../README.md#compatibility-with-the-original-ggpo)).
+Nothing was removed: existing code compiles unchanged, and the Windows
+compatibility gate runs executables built against the original library with
+the new one. The wire format is unchanged apart from one opt-in message type,
+so 1.0.0 and 1.1.0 peers can play together.
+
+| Change | What to do |
+| --- | --- |
+| SyncTest no longer writes `synclogs/` files by default | Call [`ggpo_set_synctest_logging`](architecture/API.md#ggpo_set_synctest_logging) if you diff those logs |
+| SyncTest results are available through the API | Optionally check [`ggpo_get_synctest_result`](architecture/API.md#ggpo_get_synctest_result) in automated runs |
+| Closing a session notifies the other players at once | Nothing; they get `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` within a round trip instead of after the timeout |
+| Raising the frame delay mid-session works | Nothing; 1.0.0 could stop in an assertion or desync |
+| A failed UDP receive no longer stops the receive loop; Windows ignores ICMP "port unreachable" | Nothing |
+| New: a [diagnostic handler](#report-diagnostics) | Optional |
+| New: [application messages](#send-application-messages) | Optional; enable them only for players on 1.1.0 or newer |
+| The Linux packages need glibc 2.35 or newer (1.0.0 needed 2.38) | Nothing; more systems are supported |
+| The Android SDK is built with NDK r27 LTS and records it in `TOOLCHAIN.txt` | Build with NDK r27 or newer |
 
 ### Upgrading from 0.3.0
 

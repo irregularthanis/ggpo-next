@@ -45,8 +45,22 @@ four-platform match through the deployed server.
   DEB, RPM and tar.gz, a multi-ABI Android SDK, a universal macOS SDK, and
   ready-to-run Vector War builds (Windows, Linux, Android APK, macOS `.dmg`),
   each extracted or installed and checked before upload, with `SHA256SUMS`.
-- The original Windows ABI, export list and packed wire layout are frozen and
-  checked on every change.
+- The Windows ABI, export list and packed wire layout are checked against the
+  original Windows build on every change: the exports and public structures
+  may only gain additions, and the existing packet layout must stay identical,
+  so any difference is deliberate (see
+  [Compatibility with the original GGPO](#compatibility-with-the-original-ggpo)).
+
+**Embedder support (1.1.0)**
+
+- A diagnostic handler: assertions, network failures and SyncTest mismatches
+  reach the game instead of only GGPO's log or dialog.
+- SyncTest results through the API, with its per-frame logs opt-in.
+- Closing a session tells the other players at once instead of leaving them
+  to time out.
+- Raising the frame delay mid-session works.
+- Application messages: small game-defined messages (chat, rematch requests)
+  between players, outside the inputs.
 
 **Internet play (Vector War)**
 
@@ -77,6 +91,18 @@ four-platform match through the deployed server.
   [Developer Guide](doc/DeveloperGuide.md) for every platform, the
   [testing architecture](doc/architecture/Testing.md) and the
   [CI workflows](doc/architecture/CIWorkflows.md).
+
+### Compatibility with the original GGPO
+
+**1.0.0 is the last version that keeps parity with the original GGPO**: the
+same public API, Windows ABI, wire format and runtime behavior, with the new
+platforms and packaging added around them.
+
+From 1.1.0 on, GGPO NEXT can change behavior, and can also change the ABI,
+where that fixes a bug or helps every game that embeds it. 1.1.0 already does:
+for example, SyncTest no longer writes log files unless asked to, and closing
+a session now tells the other players at once. Each release's notes list what
+changed. If you need the original behavior, stay on 1.0.0.
 
 ### Are you merging back to upstream?
 Maybe. Once this is mature enough we will reach out. It will depend on the original maintainer.
