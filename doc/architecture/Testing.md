@@ -530,6 +530,7 @@ libraries, which is the default.
 | `<platform>_embedder_close-notice` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer closes its session; how soon the other one reports the disconnect ([embedder contracts](#embedder-contracts)) |
 | `<platform>_embedder_delay-increase` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
 | `<platform>_embedder_synctest-mismatch` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
+| `<platform>_embedder_app-messages` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two peers exchange application messages: each arrives from the right player with the right content, the checksum equals a run without messages, and nothing gets through when one side leaves them off |
 | `<platform>_synctest_logging_opt_in` | [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | With `ggpo_set_synctest_logging` on (`GGPO_SMOKE_SYNCTEST_LOGS=1`), SyncTest still writes its `synclogs/` files |
 | `<platform>_native_receive_contract` | [`native_receive_test.cpp`](../../tests/platform/native_receive_test.cpp) | A send to a closed port does not fail the next receive on the native adapter |
 | `<platform>_native_assert_suppressed` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | A failed `ASSERT` on the native adapter with a handler that takes over: exit status 1; the stderr line on POSIX, none on Windows |
@@ -562,6 +563,8 @@ libraries, which is the default.
 | `diagnostics_assert_default_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a zero return keeps the default UI |
 | `diagnostics_assert_suppressed_exit`, `diagnostics_assert_default_exit` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | The same two cases: the platform reports the assertion once either way, and the process exits with status 1 |
 | `goodbye_contract` | [`goodbye_test.cpp`](../../tests/unit/goodbye_test.cpp) | Closing a running endpoint sends exactly three `Input` messages with `disconnect_requested` set, each with its own sequence number, then nothing |
+| `app_message_contract` | [`app_message_test.cpp`](../../tests/unit/app_message_test.cpp) | The type-8 bytes on the wire, rejection of malformed packets, per-player enabling and the 16-message queue |
+| `app_message_api_contract` | [`app_message_api_test.cpp`](../../tests/contract/app_message_api_test.cpp) | Every error code the application-message API documents |
 | `udp_receive_contract` | [`udp_receive_test.cpp`](../../tests/unit/udp_receive_test.cpp) | A failed receive skips one datagram and the loop keeps reading, bounded per poll |
 | `udp_send_contract` | [`udp_send_test.cpp`](../../tests/unit/udp_send_test.cpp) | A failed UDP send (would block or error) is logged and dropped, never an assertion |
 | `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 original public entry points: construction, lifecycle, null guards, config, logging |
@@ -900,6 +903,12 @@ none of them:
 | `GGPO_SMOKE_DELAY_AT=FRAME:DELAY` | Calls `ggpo_set_frame_delay` with `DELAY` at `FRAME` |
 | `GGPO_SMOKE_CLOSE_ROLE=close\|observe` | `close` closes the session after the frame loop; `observe` keeps running and records when the disconnect arrives (`closed_at_ms`, `disconnect_seen`, `disconnect_at_ms` in the result) |
 | `GGPO_SMOKE_DISCONNECT_TIMEOUT_MS` | Disconnect timeout the close contract measures against |
+| `GGPO_SMOKE_APP_MESSAGES=on\|off` | `on` enables application messages for the remote player and sends one every 30 frames; `off` sends without enabling and expects `INVALID_REQUEST`. Only the `<platform>_app_peer_smoke` build reads it |
+
+The `app-messages` contract runs a separate `<platform>_app_peer_smoke` build
+of the peer fixture. The plain peer fixture calls only the original API,
+because the [frozen baseline](#msvc-frozen-baseline) runs it against the
+baseline DLL, where an executable importing the new functions would not load.
 
 ### Cross-platform E2E
 

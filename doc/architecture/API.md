@@ -103,6 +103,7 @@ and 32 spectators.
 | `GGPO_MAX_SPECTATORS` | `32` | Maximum spectator endpoints accepted by a P2P host |
 | `GGPO_SPECTATOR_INPUT_INTERVAL` | `4` | Legacy public spectator interval constant |
 | `GGPO_INVALID_HANDLE` | `-1` | Sentinel for an unassigned `GGPOPlayerHandle` |
+| `GGPO_MAX_APP_MESSAGE_BYTES` | `640` | Largest [application message](#application-messages) payload (since 1.1.0) |
 
 `GGPOSession` is intentionally opaque: applications own only the pointer and
 must not inspect, allocate, copy, or free its storage. `GGPOPlayerHandle` is an
@@ -385,6 +386,7 @@ which updates `GameState` and then calls `ggpo_advance_frame()`.
 | `ggpo_log()` / `ggpo_logv()` | Write through the session/backend logging path |
 | `ggpo_set_diagnostic_handler()` | Receive assertions, network failures and SyncTest mismatches in the game (since 1.1.0) |
 | `ggpo_get_synctest_result()` / `ggpo_set_synctest_logging()` | Read a SyncTest session's mismatch count; opt in to its log files (since 1.1.0) |
+| `ggpo_enable_app_messages()` / `ggpo_send_app_message()` / `ggpo_poll_app_message()` | Exchange small game-defined messages with remote players, outside the inputs (since 1.1.0) |
 
 ## Function reference
 
@@ -811,6 +813,78 @@ on (non-zero) or off. Off by default.
 spectator sessions; `INVALID_SESSION` for null.
 
 Source: [`SyncTestBackend::SetSyncTestLogging()`](../../src/lib/ggpo/backends/synctest.cpp).
+
+### Application messages
+
+New in 1.1.0. Small game-defined messages (chat, rematch requests and the
+like) travel to the remote players over the session's own socket. They never
+enter the inputs, the saved state or the checksum, so they cannot cause a
+rollback. Delivery is not guaranteed and nothing is acknowledged: like any
+UDP side channel, the game decides what to resend.
+
+They are off by default, per player: nothing is sent to a player, and nothing
+is accepted from one, until `ggpo_enable_app_messages` enables it. Enable it
+only for peers that support it, for example as agreed through a lobby.
+Releases before 1.1.0 drop the message type, and some older GGPO builds end
+the process on it. Peer-to-peer sessions only; spectator and SyncTest
+sessions return `UNSUPPORTED`.
+
+#### `ggpo_enable_app_messages`
+
+```c
+GGPOErrorCode ggpo_enable_app_messages(GGPOSession *session,
+                                       GGPOPlayerHandle player,
+                                       int enabled);
+```
+
+Enables (non-zero) or disables messages to and from one remote player.
+Disabling discards that player's waiting messages.
+
+**Returns:** `GGPO_OK`; `INVALID_PLAYER_HANDLE` for the local player or an
+out-of-range handle; `UNSUPPORTED` for spectator and SyncTest sessions;
+`INVALID_SESSION` for null.
+
+#### `ggpo_send_app_message`
+
+```c
+GGPOErrorCode ggpo_send_app_message(GGPOSession *session,
+                                    GGPOPlayerHandle player,
+                                    int channel,
+                                    int tag,
+                                    const void *data,
+                                    int len);
+```
+
+Sends one message to `player`, or with `GGPO_INVALID_HANDLE` to every remote
+player that is enabled and running. `channel` (0 to 255) and `tag` (0 to
+65535) are opaque to GGPO; `len` is at most `GGPO_MAX_APP_MESSAGE_BYTES`.
+
+**Returns:** `GGPO_OK` (always, for the broadcast); `INVALID_REQUEST` for bad
+arguments or a player that is not enabled; `INVALID_PLAYER_HANDLE` for the
+local player or an out-of-range handle; `NOT_SYNCHRONIZED` for a player that
+is still synchronizing or disconnected; `UNSUPPORTED` for spectator and
+SyncTest sessions; `INVALID_SESSION` for null.
+
+#### `ggpo_poll_app_message`
+
+```c
+int ggpo_poll_app_message(GGPOSession *session,
+                          GGPOPlayerHandle *player,
+                          int *channel,
+                          int *tag,
+                          void *data,
+                          int *len);
+```
+
+Takes one waiting message, going round the players in turn. Returns 1 and
+fills the outputs, or 0 when none is waiting (or for a null session or a
+backend without messages). `data` must hold `GGPO_MAX_APP_MESSAGE_BYTES`
+bytes; the other outputs may be `NULL`. Each player keeps the newest 16
+messages and drops older ones. Call it after `ggpo_idle`, which receives
+them.
+
+Source: [`Peer2PeerBackend`](../../src/lib/ggpo/backends/p2p.cpp) and
+[`UdpProtocol::SendAppMessage()`](../../src/lib/ggpo/network/udp_proto.cpp).
 
 Source: [`ggpo_log()` and `ggpo_logv()`](../../src/lib/ggpo/main.cpp#L14-L29).
 
