@@ -67,6 +67,9 @@ class Rules(unittest.TestCase):
     def test_runner_availability_runs_the_workflows_it_decides(self):
         self.check(".github/ci/runner_availability.py", ("macos", "e2e"))
 
+    def test_arm32_exec_runs_the_android_workflow(self):
+        self.check(".github/ci/arm32_exec.sh", ("android",))
+
     def test_other_repository_rules_run_no_build(self):
         # repository-rules.yml runs these on every pull request instead.
         for path in (".github/ci/tests/test_planning_trios.py",

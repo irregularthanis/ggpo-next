@@ -253,7 +253,9 @@ flowchart LR
 
 NDK builds for each ABI, native execution of the test suite on ARM and x86_64
 runners, SDK audits, API 21 and API 35 emulators, and the Vector War APK.
-Details: [Android: CI lanes](Testing.md#android-ci-lanes).
+armeabi-v7a runs natively where the arm64 machine supports 32-bit ARM and
+under qemu-user where it does not. Details:
+[Android: CI lanes](Testing.md#android-ci-lanes).
 
 ```mermaid
 flowchart LR

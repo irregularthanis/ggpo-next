@@ -51,6 +51,7 @@ RULES = (
     # Decides whether a missing macOS runner excuses a failed macOS job in
     # the macOS and native E2E aggregate checks.
     ((".github/ci/runner_availability.py",), ("macos", "e2e")),
+    ((".github/ci/arm32_exec.sh",), ("android",)),
     # The other repository-rule tests need no build: repository-rules.yml
     # runs all of .github/ci/tests on every pull request.
     ((".github/ci/*",), ()),
