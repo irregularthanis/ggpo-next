@@ -61,6 +61,7 @@ GGPOネットワークライブラリ開発者ガイドは、アプリケーシ�
   - [ステートコールバックの実装](#implement-state-callbacks)
   - [1フレームの実行](#run-one-frame)
   - [診断情報の受け取り](#report-diagnostics)
+  - [アプリケーションメッセージの送信](#send-application-messages)
 - [アプリケーションのチューニング: フレーム遅延 vs 投機的実行](#tuning-your-application-frame-delay-vs-speculative-execution)
 - [サンプルアプリケーション](#sample-application)
 - [ベストプラクティスとトラブルシューティング](#best-practices-and-troubleshooting)
@@ -940,6 +941,30 @@ ggpo_set_diagnostic_handler(on_ggpo_diagnostic, NULL);
 ```
 
 0以外を返すと、アサーションとSyncTestの不一致についてWindowsのメッセージボックスを表示しません。Linux、macOS、Androidでの標準の出力はstderrへの1行で、ハンドラーの戻り値にかかわらず出力されます。アサーションが失敗した場合、その後プロセスは終了します。1.1.0以降の終了ステータスは`EXIT_FAILURE`です（以前は0でした）。これらのプラットフォームでアサーションをデバッグするには、`env ggpo.debugger.wait=1`を付けてゲームを実行します。プロセスはstderrの行を出力した後に停止し、その行に`gdb -p`または`lldb -p`でアタッチするためのpidが表示されます（`SIGCONT`で再開します）。ネットワークの失敗は回数が制限されます。ハンドラーからセッションを呼び出してはいけません。[`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler)（英語）を参照してください。
+
+<a id="send-application-messages"></a>
+### アプリケーションメッセージの送信
+
+1.1.0以降、P2Pセッションでは、ゲームが定義する小さなメッセージ（チャット、再戦の申し込みなど）を入力と一緒に送れます。メッセージは入力や保存されたステートに入らないため、ロールバックや同期ずれの原因にはなりませんが、届くことは保証されません。重要なものは再送してください。メッセージはプレイヤーごとに、ゲームが有効にするまで無効です。有効にするのは、1.1.0以降を使っているとわかっているプレイヤー（たとえばロビーで合意した相手）だけにしてください。古いGGPOのビルドはこのメッセージを破棄し、中にはプロセスを終了するものもあります。
+
+```cpp
+// ggpo_add_playerの後、メッセージに対応するリモートプレイヤーごとに:
+ggpo_enable_app_messages(ggpo, remote_handle, 1);
+
+// 1人に送るか、GGPO_INVALID_HANDLEで有効なすべてのプレイヤーに送る:
+ggpo_send_app_message(ggpo, GGPO_INVALID_HANDLE,
+                      CHAT_CHANNEL, 0, text, (int)strlen(text));
+
+// ggpo_idleの後、届いたメッセージを取り出す:
+GGPOPlayerHandle from;
+int channel, tag, len;
+unsigned char data[GGPO_MAX_APP_MESSAGE_BYTES];
+while (ggpo_poll_app_message(ggpo, &from, &channel, &tag, data, &len)) {
+    handle_message(from, channel, tag, data, len);
+}
+```
+
+1つのメッセージは最大`GGPO_MAX_APP_MESSAGE_BYTES`（640）バイトです。`channel`と`tag`の意味はゲームが決めます。各プレイヤーについて、待機中のメッセージは新しい16件まで保持されます。すべての戻り値は[アプリケーションメッセージ](architecture/API.md#application-messages)（英語）を参照してください。
 
 <a id="tuning-your-application-frame-delay-vs-speculative-execution"></a>
 ## アプリケーションのチューニング: フレーム遅延 vs 投機的実行
