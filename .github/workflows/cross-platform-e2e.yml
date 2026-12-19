@@ -518,6 +518,13 @@ jobs:
       github.actor == github.repository_owner))
     needs: [changes, build-linux, build-windows, build-mingw, build-android, build-macos, execute, execute-macos]
     runs-on: ubuntu-24.04
+    # The workflow's permissions plus checks: read, to tell a missing macOS
+    # runner from a real failure.
+    permissions:
+      contents: read
+      actions: read
+      deployments: write
+      checks: read
     steps:
       - name: Require a successful change classifier
         # A failed classifier must not look like a documentation-only change.
@@ -547,15 +554,22 @@ jobs:
           BUILD_MACOS: ${{ needs.build-macos.result }}
           EXECUTE: ${{ needs.execute.result }}
           EXECUTE_MACOS: ${{ needs.execute-macos.result }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           test "$BUILD_LINUX" = success
           test "$BUILD_WINDOWS" = success
           test "$BUILD_MINGW" = success
           test "$BUILD_ANDROID" = success
-          test "$BUILD_MACOS" = success
           test "$EXECUTE" = success
-          test "$EXECUTE_MACOS" = success
-          python3 tests/e2e/validate_manifest.py evidence --out manifest.json
+          # macOS: a pair may be missing only because GitHub gave no macOS
+          # runner to one of its roles (or to the macOS build); any other
+          # failure still fails. Those pairs are recorded in the manifest.
+          if test "$BUILD_MACOS" != success || test "$EXECUTE_MACOS" != success; then
+            python3 .github/ci/runner_availability.py --scope e2e \
+              --pairs-out excused-macos-pairs.txt
+          fi
+          python3 tests/e2e/validate_manifest.py evidence --out manifest.json \
+            --excused excused-macos-pairs.txt
       - name: Upload the complete manifest
         if: always() && needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v4

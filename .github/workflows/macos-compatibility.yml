@@ -152,18 +152,33 @@ jobs:
     if: always()
     needs: [changes, build, test]
     runs-on: ubuntu-24.04
+    # Reads this run's jobs and their annotations to tell a missing macOS
+    # runner from a real failure.
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/ci
       - name: Require the build and every test runner
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
           BUILD: ${{ needs.build.result }}
           TEST: ${{ needs.test.result }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           test "$CHANGES" = success
           if test "$CODE_CHANGED" != true; then
             echo "Documentation-only change: macOS qualification is not required."
             exit 0
           fi
-          test "$BUILD" = success
-          test "$TEST" = success
+          if test "$BUILD" = success && test "$TEST" = success; then
+            exit 0
+          fi
+          # Passes only if every failed job never got a macOS runner (or was
+          # skipped because of one); any other failure still fails.
+          python3 .github/ci/runner_availability.py --scope macos \
+            --exclude "Complete macOS compatibility" --exclude "changes / classify"
