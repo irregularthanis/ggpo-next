@@ -22,6 +22,8 @@ to be added to every pull request afterwards.
 - `AGENTS.md` states four rules every change meets: a planning trio,
   documentation (tests included), appropriate tests, and an explicit ABI and
   API statement. `CLAUDE.md` imports it for Claude Code.
+- Trios use diagrams, link the artifacts they rely on, and show the changes
+  as before/after code.
 - The parts that can be checked mechanically are tested in CI.
 
 ## Out of scope

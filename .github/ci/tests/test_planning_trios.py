@@ -56,6 +56,13 @@ class AgentRules(unittest.TestCase):
                         "## 3. Tests", "## 4. ABI and API changes"):
             self.assertIn(heading, text)
 
+    def test_agents_file_states_how_to_write_a_trio(self):
+        text = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+        for rule in ("**Diagrams whenever possible.**",
+                     "**Referenced artifacts over prose.**",
+                     "**Code examples for the changes, before and after when possible.**"):
+            self.assertIn(rule, text)
+
     def test_claude_file_imports_agents(self):
         text = (REPO / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("@AGENTS.md", text)

@@ -30,6 +30,19 @@ Every change has a planning trio, or extends the trio it belongs to:
   Record them in the Decisions tables with a recommendation; do not decide
   them alone.
 
+How to write a trio:
+
+- **Diagrams whenever possible.** Show flows, state machines, packet
+  exchanges, dependencies and milestone order as Mermaid diagrams
+  (` ```mermaid `), which GitHub renders.
+- **Referenced artifacts over prose.** Link the file and line, function, test,
+  workflow, commit, pull request or CI run that backs a statement, and put
+  comparisons in tables. A sentence that names no artifact should be rare.
+- **Code examples for the changes, before and after when possible.** Show the
+  API call, struct, packet layout or configuration as it is and as it will
+  be, in fenced code blocks, so a reviewer sees the change without opening
+  the diff.
+
 ## 2. Documentation
 
 Every change is reflected in the documentation in the same pull request,

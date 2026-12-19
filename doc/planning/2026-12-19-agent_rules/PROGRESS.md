@@ -12,6 +12,8 @@ Status: In review
 ## Milestones
 
 - [x] M0-T01: `AGENTS.md` with the four rules; `CLAUDE.md` imports it.
+- [x] M0-T03: How to write a trio: diagrams whenever possible, referenced
+  artifacts over prose, before/after code examples; this trio follows them.
 - [x] M0-T02: `test_planning_trios.py` checks the trio structure and the
   rules file.
 
