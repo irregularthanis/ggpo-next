@@ -21,6 +21,7 @@ both modes, so a broken harness is never mistaken for the known bug.
 import argparse
 import contextlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -31,6 +32,10 @@ from pathlib import Path
 from run_peer_smoke import run_pair
 
 DISCONNECT_TIMEOUT_MS = 5000
+
+# What each run printed and wrote, kept so a contract that ends with an outcome
+# other than the expected one shows why (main prints it only then).
+EVIDENCE = []
 
 
 # Run one peer pair, returning (states or None, combined output, error text).
@@ -45,6 +50,9 @@ def run_captured(executable, frames, timeout_seconds, env_a, env_b):
             states = (result["peer_a"], result["peer_b"])
         except (RuntimeError, OSError, ValueError, KeyError) as exception:
             error = f"{type(exception).__name__}: {exception}"
+    EVIDENCE.append(
+        f"--- peer pair, {frames} frames ---\n{buffer.getvalue()}"
+        f"results: {json.dumps(states)}\nerror: {error or 'none'}")
     return states, buffer.getvalue(), error
 
 
@@ -97,6 +105,7 @@ def synctest_mismatch(executable, timeout_seconds):
         except subprocess.TimeoutExpired:
             return "unexpected", "timed out"
     output = process.stdout + process.stderr
+    EVIDENCE.append(f"--- synctest fixture, exit {process.returncode} ---\n{output}")
     summary = re.search(r"synctest-mismatch: frames=(\d+) synclog_files=(\d+)",
                         output)
     if process.returncode != 0 or not summary:
@@ -131,6 +140,8 @@ def main():
                                                 args.timeout)
     print(f"embedder-contract {args.contract}: {observed}: {detail} "
           f"(expected {args.expect})")
+    if observed != args.expect:
+        print("\n".join(EVIDENCE))
     return 0 if observed == args.expect else 1
 
 

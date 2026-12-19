@@ -514,6 +514,7 @@ libraries, which is the default.
 | `<platform>_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two processes play 180 frames over real UDP and finish with equal checksums |
 | `<platform>_peer_schema2_loopback` | [`run_schema2_loopback.py`](../../tests/e2e/run_schema2_loopback.py) | The cross-platform result schema and completion barrier, run locally |
 | `<platform>_peer_negative_contracts` | [`peer_runner_negative.py`](../../tests/smoke/peer_runner_negative.py) | The peer runner rejects startup failure, timeout, divergence and dirty shutdown |
+| `embedder_contract_harness` | [`test_embedder_contracts.py`](../../tests/smoke/test_embedder_contracts.py) | The [embedder contracts](#embedder-contracts) harness prints each run's output and results whenever an outcome differs from the expected one, and only then (peers stubbed) |
 | `<platform>_embedder_close-notice` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer closes its session; how soon the other one reports the disconnect ([embedder contracts](#embedder-contracts)) |
 | `<platform>_embedder_delay-increase` ³ | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
 | `<platform>_embedder_synctest-mismatch` ³ | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
@@ -838,6 +839,19 @@ expectation:
 
 Any other outcome fails in both modes, so a broken harness is never mistaken
 for the known bug.
+
+When the outcome differs from the expectation, the harness also prints its
+evidence: for each peer pair, both peers' output, their result JSON and the
+error, if any; for SyncTest, the fixture's output. A run that ends as
+expected prints only the one-line summary.
+
+```text
+embedder-contract close-notice: unexpected: the observer never reported the disconnect (expected master-failure)
+--- peer pair, 180 frames ---
+peer-smoke: player=1 ...
+results: [{"closed_at_ms": ..., ...}, {"disconnect_seen": false, ...}]
+error: none
+```
 
 | Contract | Scenario | Unfixed behavior (`master-failure`) |
 | --- | --- | --- |

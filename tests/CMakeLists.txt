@@ -46,6 +46,14 @@ add_test(NAME cross_host_rendezvous_cleanup_contract
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_rendezvous_cleanup.py
 )
 
+# The embedder-contract harness prints each run's output and results whenever
+# an outcome differs from the expected one (peers stubbed, no build needed).
+add_test(NAME embedder_contract_harness
+    COMMAND ${PYTHON_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/smoke/test_embedder_contracts.py
+)
+set_tests_properties(embedder_contract_harness PROPERTIES LABELS "portable;embedder")
+
 # Public multi-platform game harness: server parsing, peer command line and
 # the validator that decides whether the live match converged.
 add_test(NAME public_multiplatform_game_contract
