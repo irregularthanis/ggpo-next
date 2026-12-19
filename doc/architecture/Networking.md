@@ -106,10 +106,18 @@ current protocol:
 | `QualityReport` | Measure round-trip time and compare frame advantage | ping timestamp, frame advantage |
 | `QualityReply` | Echo a quality timestamp | pong value |
 | `KeepAlive` | Keep an otherwise idle connection active | no payload |
+| `AppMessage` (type 8, since 1.1.0) | Carry one [application message](API.md#application-messages) | `uint8` channel, `uint16` tag, `uint16` length, then exactly that many data bytes (at most 640) |
 
 The header carries a 16-bit magic value, sequence number, and message type. The
 structure is packed and transmitted directly, so layout, integer width, and byte
 order are part of the current implicit wire contract.
+
+`AppMessage` is validated like the other types: the fixed prefix must be
+present, the length at most 640, and the datagram exactly prefix plus
+length. A receiver drops it unless the game enabled messages for that player,
+and peers send it only to players the game enabled, because releases before
+1.1.0 drop type 8 and some older GGPO builds end the process on an unknown
+type.
 
 ## Input delivery and acknowledgement
 
