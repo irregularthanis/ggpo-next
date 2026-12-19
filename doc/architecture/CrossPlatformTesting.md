@@ -299,7 +299,11 @@ never uses runner hostnames or public IPs:
    the commit, run ID and attempt in the record.
 3. Role 2's [`execute_pair.py`](../../tests/e2e/execute_pair.py) discovers that
    record, rejecting stale, duplicate, or mismatched records, and connects to
-   the role-1 agent on TCP `24871` with run-bound HMAC authentication.
+   the role-1 agent on TCP `24871` with run-bound HMAC authentication. It polls
+   after 2 s, then each interval half again as long, up to 20 s: every poll
+   spends one call of the API limit the whole repository shares (about 1,000
+   an hour for the workflow token), and a partner can wait minutes for a
+   runner. A ten-minute wait costs about 40 calls instead of 300.
 4. Role 2 passes its own tailnet address over the control channel, and both
    peers are launched with each other's tailnet address on UDP `24872–24873`.
    Windows jobs open only those ports in the firewall for the run.
@@ -418,6 +422,7 @@ pushes, or manual dispatch. The workflow does not use `pull_request_target`.
 | Missing paired role | Role 1 and role 2 fail after the rendezvous deadline: 10 minutes, or 20 in the macOS matrix | Published endpoint is retired and the surviving agent is stopped |
 | Cancelled or crashed role job | The role never reaches its own cleanup | The final job (`if: always()`, so also on cancellation) runs [`rendezvous_cleanup.py`](../../tests/e2e/rendezvous_cleanup.py), which retires and deletes every `ggpo-e2e-*` deployment whose record names this run and attempt; the public multi-platform game does the same |
 | GitHub API 5xx | Lookups, retiring and deleting retry three times (1 s, 3 s, 9 s); creating the deployment never retries, so a pair cannot publish twice | A persistent error still fails the role |
+| GitHub API rate limit (403 or 429 with `X-RateLimit-Remaining: 0`, `Retry-After`, or a "rate limit" message) | Every request, creation included, waits for the reset (`Retry-After`, else `X-RateLimit-Reset`, else 60 s) and tries again: GitHub did not act on a rate-limited request, so it cannot publish twice. Waits share a 5-minute budget per role and stop at the rendezvous deadline | A reset further away fails the role at once, and cleanup runs within the job timeout |
 | State divergence | Live snapshot never reaches the oracle or final schema validation fails | Scenario report is absent or non-passing |
 | Missing or duplicate scenario | [`validate_manifest.py`](../../tests/e2e/validate_manifest.py) rejects the evidence set | Final job fails even if other scenarios passed |
 | Role job failure | `needs.execute.result` is not `success` | Final job fails unconditionally |

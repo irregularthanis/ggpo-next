@@ -161,7 +161,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/ci
+          # runner_availability.py uses the E2E transport (tests/e2e/rendezvous.py).
+          sparse-checkout: |
+            .github/ci
+            tests/e2e
       - name: Require the build and every test runner
         env:
           CHANGES: ${{ needs.changes.result }}
