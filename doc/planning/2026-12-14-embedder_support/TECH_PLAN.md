@@ -1,0 +1,278 @@
+# TECH_PLAN — Embedder support
+
+Status: Draft
+
+[Product brief](PRD.md) · [Progress](PROGRESS.md)
+
+## Contents
+
+- [Verified baseline](#verified-baseline)
+- [Design](#design)
+  - [W1: delay increase](#w1-delay-increase)
+  - [W2: disconnect before any input](#w2-disconnect-before-any-input)
+  - [W3: diagnostic handler](#w3-diagnostic-handler)
+  - [W4: SyncTest results](#w4-synctest-results)
+  - [W5: graceful close](#w5-graceful-close)
+  - [W6: application messages](#w6-application-messages)
+  - [W7: release packaging](#w7-release-packaging)
+  - [W8: Windows receive loop](#w8-windows-receive-loop)
+- [Public surface](#public-surface)
+- [Tests](#tests)
+- [Decisions](#decisions)
+- [Rollout](#rollout)
+- [Risks](#risks)
+
+## Verified baseline
+
+Facts from `e5a8b79` (`master`) and the `v1.0.0` release packages:
+
+- `Peer2PeerBackend::AddLocalInput` (`p2p.cpp:266`) sends only the new input.
+  When the delay rose, `InputQueue::AdvanceQueueHead` (`input_queue.cpp:270`)
+  already padded the queue by repeating the last input, so the sent frame
+  jumps from `N` to `N + 1 + increase`. The receiving `UdpProtocol` requires
+  consecutive frames and stops in an `ASSERT`.
+- `ASSERT` (`types.h:51`) logs, calls `ggpo_platform::AssertFailed` and then
+  `exit(0)`. On Windows, `AssertFailed` shows `MessageBoxA`
+  (`platform_windows.cpp:50`); on POSIX it writes to `stderr`
+  (`platform_posix.cpp:64`). There is no hook; the library has 53 `ASSERT`s.
+- `Udp::SendTo` (`udp.cpp:44`) already treats a failed send as a dropped
+  packet (`76794e3`) and only calls `Log`.
+- `Udp::OnLoopPoll` stops reading on `IO_ERROR`; on Windows, a peer's ICMP
+  "port unreachable" comes back as `WSAECONNRESET` on `recvfrom` because
+  `SIO_UDP_CONNRESET` is left on.
+- `SyncTestBackend::RaiseSyncError` (`synctest.cpp:161`) ends in
+  `AssertFailed`; `BeginLog` (`synctest.cpp:184`) writes one file per frame
+  under `synclogs/`, always.
+- `ggpo_close_session` (`main.cpp:156`) only deletes the session. The
+  `disconnect_requested` bit of `Input` (`udp_proto.cpp:154`) is honored on
+  receipt (`udp_proto.cpp:535`) but only set after `Disconnect()`, and no
+  input is sent afterwards.
+- `UdpMsg` (`udp_msg.h`) defines types 0–7, packed with `#pragma pack(1)`.
+  `IsValidPacketSize` rejects any other type and any size mismatch, so an
+  unknown type is dropped. The dispatch table is `udp_proto.cpp:313`.
+- The Linux SDK is built in `docker/linux/Dockerfile` (`FROM ubuntu:24.04`).
+  The [Linux support plan](../2026-11-07-linux_support/PRD.md) set a glibc
+  ceiling of 2.39, enforced by `scripts/ci/audit_linux_sdk.py --max-glibc 2.39`.
+  `v1.0.0` is within it: `libGGPO.a` references `__isoc23_strtol` and
+  `libGGPO.so` requires `GLIBC_2.38`.
+- The Android SDK targets API 21. The [Android support plan](../2026-11-11-android_support/TECH_PLAN.md)
+  says the newest NDK LTS is pinned, but every workflow, the release included
+  (`release-packages.yml:266`), uses `$ANDROID_NDK_LATEST_HOME`; `v1.0.0` came
+  out of NDK r30.
+- The MinGW SDKs are built with MSYS2 gcc 16.2 (MSVCRT) and record it in
+  `share/GGPO/TOOLCHAIN.txt`.
+- Frame Perfect's patch 7 sends type 8 as
+  `{ uint8 kind; uint16 id; uint16 len; uint8 data[640]; }` after the header,
+  through the normal sequenced send, only to endpoints in `Running`, and keeps
+  a queue of 15 messages per endpoint, dropping the oldest. Its packet size is
+  `header + 5 + len`, which passes an exact-size check.
+
+## Design
+
+### W1: delay increase
+
+Before sending the new local input, `AddLocalInput` sends the inputs for the
+frames between the last frame sent and the new one, read back from the queue
+that `AdvanceQueueHead` already filled:
+
+```cpp
+// p2p.cpp, after _sync.AddLocalInput succeeds
+const int prev = _local_connect_status[queue].last_frame;
+for (int f = prev + 1; prev >= 0 && f < input.frame; f++) {
+   GameInput padded;
+   if (!_sync.GetConfirmedLocalInput(queue, f, &padded)) {
+      break;
+   }
+   SendToEndpoints(padded);
+}
+SendToEndpoints(input);
+```
+
+`Sync::GetConfirmedLocalInput` wraps `InputQueue::GetConfirmedInput`. This is
+the same sequence Frame Perfect's patch 9 sends, so mixed sessions agree.
+
+### W2: disconnect before any input
+
+Planned and owned by [no_input_disconnect](../2026-11-26-no_input_disconnect/TECH_PLAN.md)
+(#43). This plan only requires it in the same release.
+
+### W3: diagnostic handler
+
+One process-wide handler, because assertions fire without a session:
+
+```c
+typedef enum {
+   GGPO_DIAGNOSTIC_ASSERTION,       /* fatal: the process exits after the handler */
+   GGPO_DIAGNOSTIC_SEND_FAILED,     /* a UDP send was dropped */
+   GGPO_DIAGNOSTIC_RECEIVE_FAILED,  /* recvfrom failed; the loop goes on (W8) */
+   GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH
+} GGPODiagnosticKind;
+
+typedef struct {
+   GGPODiagnosticKind kind;
+   const char        *message;  /* valid only during the call */
+} GGPODiagnostic;
+
+/* Returns non-zero to skip the default UI for an assertion (D1). */
+typedef int (GGPO_CALL *GGPODiagnosticHandler)(const GGPODiagnostic *d, void *user);
+
+GGPO_API void GGPO_CALL ggpo_set_diagnostic_handler(GGPODiagnosticHandler h, void *user);
+```
+
+- `ASSERT` builds its text as today, calls the handler, shows the default UI
+  unless the handler returned non-zero, then exits as today.
+- Non-fatal kinds are rate-limited per kind (the first few, then one in N), so
+  a dead network cannot flood the game's log.
+- The handler must not call back into the session.
+
+### W4: SyncTest results
+
+- `RaiseSyncError` counts the mismatch, records the first mismatching frame
+  and reports a `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH`. Whether it then ends the
+  process depends on D2.
+- `ggpo_get_synctest_result(session, GGPOSyncTestResult *out)` fills
+  `{ int mismatches; int first_mismatch_frame; }`; on a non-SyncTest session
+  it returns `GGPO_ERRORCODE_UNSUPPORTED`.
+- Per-frame logs (`BeginLog`) are written only when enabled (D3).
+
+### W5: graceful close
+
+`UdpProtocol::SayGoodbye()` moves a `Running` endpoint to `Disconnected` and
+sends three `Input` messages with `disconnect_requested` set, each with its own
+sequence number (so one loss does not lose the notice). The P2P backend calls
+it on every remote endpoint when the session closes (D4); other backends do
+nothing. The receiver already raises `DISCONNECTED_FROM_PEER` on that bit, so
+any peer, including GGPO without this change, reacts at once. This matches
+Frame Perfect's patch 5 byte for byte.
+
+### W6: application messages
+
+Wire: message type 8.
+
+```c
+struct {                 /* after the header, packed */
+   uint8   channel;
+   uint16  tag;
+   uint16  len;          /* 0..640 */
+   uint8   data[640];
+} app_message;
+```
+
+- `IsValidPacketSize` accepts type 8 when `len <= 640` and the packet is
+  exactly `header + 5 + len` bytes; the dispatch table gets `OnAppMessage`.
+- Sent through the normal sequenced send, only to endpoints in `Running`.
+  No acknowledgement or retransmission in the library: the game owns delivery,
+  as it would on any UDP side channel.
+- **Off by default, per player.** The library never puts type 8 on the wire
+  for a player the game has not enabled, and drops incoming type 8 from such a
+  player. Unpatched GGPO ends the process on an unknown type, so this is the
+  safety rule for mixed peers.
+- Each endpoint keeps a bounded receive queue (16 by default), dropping the
+  oldest when full.
+- `channel` and `tag` are opaque to the library. Frame Perfect maps its
+  `kind` and `id` onto them, which keeps its existing clients compatible.
+- Spectator and SyncTest backends return `GGPO_ERRORCODE_UNSUPPORTED`.
+
+```c
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_enable_app_messages(GGPOSession *, GGPOPlayerHandle player, int enabled);
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_send_app_message(GGPOSession *, GGPOPlayerHandle player,
+                                                       int channel, int tag, const void *data, int len);
+/* Returns 1 and fills the outputs when a message was waiting, 0 when none. */
+GGPO_API int GGPO_CALL ggpo_poll_app_message(GGPOSession *, GGPOPlayerHandle *player,
+                                             int *channel, int *tag, void *data, int *len);
+```
+
+`player` may be `GGPO_INVALID_HANDLE` in `ggpo_send_app_message` to mean every
+enabled remote player. Messages never enter the input queue, the saved state
+or the checksum, so they cannot cause a rollback.
+
+### W7: release packaging
+
+- Linux: build the release SDK in an image whose glibc is the floor (D6),
+  and add a symbol audit to the release job that fails on any `GLIBC_` version
+  above it, in both `libGGPO.a` (via a test link) and `libGGPO.so`. The
+  compatibility lane keeps testing on the current Ubuntu too.
+- Android: replace `$ANDROID_NDK_LATEST_HOME` with a pinned NDK (D7), record
+  it in the package as the MinGW SDKs do (`TOOLCHAIN.txt`), and add a
+  consumer build with the minimum supported NDK to the release checks.
+
+### W8: Windows receive loop
+
+Turn `SIO_UDP_CONNRESET` off when the socket is created, and treat any
+remaining `WSAECONNRESET` on receive as "nothing to read from that peer" and
+keep reading, with a `GGPO_DIAGNOSTIC_RECEIVE_FAILED`.
+
+## Public surface
+
+Additive only, recorded in `tests/baseline/*/exports*.txt` and the ABI checks:
+
+| Addition | Workstream |
+| --- | --- |
+| `GGPODiagnosticKind`, `GGPODiagnostic`, `GGPODiagnosticHandler`, `ggpo_set_diagnostic_handler` | W3 |
+| `GGPOSyncTestResult`, `ggpo_get_synctest_result`, the SyncTest options of D2 and D3 | W4 |
+| `ggpo_enable_app_messages`, `ggpo_send_app_message`, `ggpo_poll_app_message` | W6 |
+| A graceful-close call, only if D4 chooses one | W5 |
+
+The existing `GGPO_ERRORCODE_UNSUPPORTED` covers the unsupported cases. No
+existing struct, enum value or signature changes. The project
+version becomes `1.1.0`.
+
+## Tests
+
+Every new behavior gets a test that fails on `v1.0.0` first; existing tests
+are kept unchanged.
+
+| Workstream | Test |
+| --- | --- |
+| W1 | Two-peer contract: one peer raises its delay from 0 to 3 at frame 200; both reach the same checksum. Plus an input-queue unit contract for the padded frames. |
+| W3 | Negative contract: a forced `ASSERT` with a handler installed records the text and kind before exit; with the handler returning non-zero, no default UI (Windows: no `MessageBoxA`, checked through the platform seam). Send failures reach the handler and are rate-limited. |
+| W4 | SyncTest with a forced checksum mismatch: the count and first frame are reported; the D2 default holds; no `synclogs/` files unless enabled. |
+| W5 | Two-peer contract: closing one session makes the other report `DISCONNECTED_FROM_PEER` well before the disconnect timeout; three `Input` messages with the bit on the wire. |
+| W6 | Wire vectors for type 8 (exact bytes); loopback send/poll, both directions, with `player` reported; nothing on the wire while disabled (packet capture); disabled peer's type 8 dropped; malformed type 8 (`len > 640`, size mismatch) dropped; messages leave inputs, rollbacks and checksums unchanged. |
+| W7 | Release-job audits: glibc ceiling on Linux; recorded NDK and a minimum-NDK consumer build on Android. |
+| W8 | Windows contract: a peer closes its socket; the other keeps receiving from a third endpoint and reports `RECEIVE_FAILED` at most once per rate window. |
+| All | The cross-platform E2E matrix runs unchanged; the exports and ABI checks list the additions. |
+
+Mixed-version behavior against Frame Perfect's vendored GGPO is proven on the
+Frame Perfect side (its mixed-build session tests), since its patched sources
+cannot be brought into this repository; the W1, W5 and W6 wire vectors here pin
+the bytes that make it work.
+
+## Decisions
+
+Decided on 2026-12-14: every recommendation below was accepted.
+
+| # | Question | Decision |
+| --- | --- | --- |
+| D1 | May the handler skip the default assertion UI? Does the process still exit? | Yes to skipping the UI (a game shows its own message or none on a server). The exit stays as today; changing it is a separate, wider change. |
+| D2 | SyncTest default on mismatch | Keep ending the process by default; add `ggpo_set_synctest_continue_on_mismatch(session, 1)`. Existing users see no change. |
+| D3 | Per-frame SyncTest logs | Opt-in through `ggpo_set_synctest_logging(session, 1)`. A behavior change for current users, justified by the disk cost; noted in the release notes. |
+| D4 | Graceful close inside `ggpo_close_session` or a separate call | Inside `ggpo_close_session` for P2P sessions: every game benefits and needs no new call; the bit is already understood by all peers. |
+| D5 | Poll or event callback for application messages | Poll: the event union is too small for a 640-byte payload, and polling fits the frame loop. |
+| D6 | glibc ceiling of the Linux package | Lower the Linux support plan's 2.39 to 2.35 (Ubuntu 22.04 LTS base image). A widening: everything that runs `v1.0.0` still runs, and Ubuntu 22.04, Mint 21 and Debian 12 are added. Cost: the older image's compiler, and the audit set to 2.35. |
+| D7 | Pinned and minimum Android NDK | Not a floor change (API 21 stays): carry out the Android support plan's pin of the newest NDK LTS (r27), which the workflows never applied; the minimum consumer NDK is the same LTS. |
+
+## Rollout
+
+| Milestone | Depends | Deliverable |
+| --- | --- | --- |
+| M0 | — | Decisions D1–D7 recorded; failing tests for W1, W3, W4 and W5 on `master` |
+| M1 | M0 | W1 and W8 |
+| M2 | M0 | W3 and W4 |
+| M3 | M0 | W5 |
+| M4 | M0 | W6 |
+| M5 | M0 | W7 |
+| M6 | M1–M5, W2 (#43) | `v1.1.0` release: notes, packages, exports baselines; Frame Perfect informed |
+
+M1 to M5 are independent and can land in any order.
+
+## Risks
+
+- **Type 8 is reserved for good.** A later generic change must stay
+  compatible with this layout or take a new type.
+- **A game forgets to enable application messages.** Nothing is sent, and
+  sends return an error naming the reason, so the failure is visible.
+- **Graceful close changes timing for existing games.** Peers now see a
+  disconnect sooner; nothing they receive is new to them.
+- **Older build image for Linux.** The SDK build needs a CMake and compiler
+  that 22.04 provides; the compatibility lanes keep testing on newer systems.

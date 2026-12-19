@@ -1,0 +1,82 @@
+# PROGRESS — Embedder support
+
+Status: In progress
+
+[Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
+
+## Contents
+
+- [Milestones](#milestones)
+  - [M0: Decisions and reproduction](#m0-decisions-and-reproduction)
+  - [M1: Delay increase and Windows receive (depends: M0)](#m1-delay-increase-and-windows-receive-depends-m0)
+  - [M2: Diagnostics and SyncTest (depends: M0)](#m2-diagnostics-and-synctest-depends-m0)
+  - [M3: Graceful close (depends: M0)](#m3-graceful-close-depends-m0)
+  - [M4: Application messages (depends: M0)](#m4-application-messages-depends-m0)
+  - [M5: Release packaging (depends: M0)](#m5-release-packaging-depends-m0)
+  - [M6: Release 1.1.0 (depends: M1–M5 and #43)](#m6-release-110-depends-m1m5-and-43)
+- [Evidence ledger](#evidence-ledger)
+
+## Milestones
+
+### M0: Decisions and reproduction
+
+- [x] M0-T01: Record D1–D7 ([decisions](TECH_PLAN.md#decisions)): all
+  recommendations accepted on 2026-12-14.
+- [ ] M0-T02: Two-peer contract raising the delay mid-match; fails on
+  `master` with the `udp_proto.cpp` `ASSERT`.
+- [ ] M0-T03: SyncTest contract with a forced mismatch; documents that
+  `master` ends the process and writes a file per frame.
+- [ ] M0-T04: Two-peer close contract; documents that `master` waits for
+  the disconnect timeout.
+
+### M1: Delay increase and Windows receive (depends: M0)
+
+- [ ] M1-T01: W1: send the padded frames before the new input; M0-T02
+  passes; input-queue unit contract.
+- [ ] M1-T02: W8: `SIO_UDP_CONNRESET` off and the receive loop keeps reading;
+  Windows contract.
+
+### M2: Diagnostics and SyncTest (depends: M0)
+
+- [ ] M2-T01: W3: `ggpo_set_diagnostic_handler`, assertion and network
+  diagnostics, rate limit; negative contracts.
+- [ ] M2-T02: W4: mismatch count and first frame, `ggpo_get_synctest_result`,
+  the D2 option, opt-in per-frame logs; M0-T03 passes in its new form.
+
+### M3: Graceful close (depends: M0)
+
+- [ ] M3-T01: W5: `SayGoodbye` on every remote endpoint at close; M0-T04
+  passes; three `Input` messages with the bit on the wire.
+
+### M4: Application messages (depends: M0)
+
+- [ ] M4-T01: W6 wire: type 8 layout, validation, dispatch; wire vectors.
+- [ ] M4-T02: W6 API: enable per player, send, poll with the sender; off by
+  default; contracts for disabled peers, malformed messages and no effect on
+  inputs or checksums.
+
+### M5: Release packaging (depends: M0)
+
+- [ ] M5-T01: W7 Linux: release image at the D6 floor; glibc ceiling audit in
+  the release job.
+- [ ] M5-T02: W7 Android: pinned NDK (D7) recorded in the package; a
+  minimum-NDK consumer build in the release checks.
+
+### M6: Release 1.1.0 (depends: M1–M5 and #43)
+
+- [ ] M6-T01: Exports baselines and ABI checks list the additions; version
+  `1.1.0`.
+- [ ] M6-T02: Docs: `API.md`, `Networking.md` (type 8),
+  `Synchronization.md` (delay changes), `Testing.md`.
+- [ ] M6-T03: Release notes (D3 and D4 behavior changes called out); tag and
+  packages.
+- [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
+
+## Evidence ledger
+
+| Task | Commit / artifact | Command / method | Environment / input | Result |
+| --- | --- | --- | --- | --- |
+| Discovery | Frame Perfect `454a593`; ggpo-next `e5a8b79`, `v1.0.0` | Frame Perfect's ROM-free suite and its `LOCAL-PATCHES.md`, read against ggpo-next sources | Linux | Patches 1, 2, 6 (send), 8 and packet validation already in ggpo-next; 3, 4, 5, 7 and 9 missing; the disconnect-before-input crash is #43 |
+| Discovery | ggpo-next `v1.0.0` release assets, `SHA256SUMS` checked | `readelf`, `nm`, `objdump` on each package | Linux | Linux `libGGPO.a` references `__isoc23_strtol` and `libGGPO.so` needs `GLIBC_2.38`; Android built with NDK r30 at API 21; MinGW with MSYS2 gcc 16.2 (MSVCRT) |
+| Discovery | Frame Perfect vendored `udp_msg.h` against ggpo-next `udp_msg.h` | `diff` | — | Types 0–7 identical and packed; only type 8 (patch 7) differs |
+| Discovery | Frame Perfect run 49171465112 | `e2e-tailscale.yml` | GitHub runners, Tailscale | 13 cross-machine pairs (Linux, Windows x64/x86, Android) and the NAT lab pass on the vendored GGPO: the baseline to keep |
