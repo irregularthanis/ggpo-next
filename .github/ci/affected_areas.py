@@ -33,6 +33,8 @@ WORKFLOW_AREAS = {
     "public-multiplatform-game.yml": ("infra",),
     "sanitizer-qualification.yml": ("linux", "windows", "android"),
     "owner-approval.yml": (),
+    # Runs itself on every pull request; no build depends on it.
+    "repository-rules.yml": (),
 }
 
 WIN32_FRONTEND = ("win32_*", "gdi_*", "main.cpp", "ggpo_perfmon.*", "*.rc",
@@ -42,8 +44,13 @@ SDL_FRONTEND = ("sdl_*", "vw_sdl.h")
 RULES = (
     # Documentation never needs a build.
     (("doc/*", "docs/*", "*.md"), ()),
-    # The classifier itself and these rules: test everything.
-    ((".github/ci/*", ".github/workflows/classify-changes.yml"), ALL),
+    # The classifier itself and these rules: test everything, since a broken
+    # rule could silently skip a workflow.
+    ((".github/ci/affected_areas.py", ".github/ci/tests/test_affected_areas.py",
+      ".github/workflows/classify-changes.yml"), ALL),
+    # The other repository-rule tests need no build: repository-rules.yml
+    # runs all of .github/ci/tests on every pull request.
+    ((".github/ci/*",), ()),
     # One adapter per OS family.
     (("src/lib/ggpo/platform_posix.cpp",), ("linux", "android", "macos", "e2e", "nat")),
     (("src/lib/ggpo/platform_windows.cpp", "src/lib/ggpo/platform_windows.h"),

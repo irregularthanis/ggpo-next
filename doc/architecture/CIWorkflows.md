@@ -33,6 +33,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 - [Policy workflows](#policy-workflows)
   - [Classify changes](#classify-changes)
   - [Fork owner approval policy](#fork-owner-approval-policy)
+  - [Repository rules](#repository-rules)
 - [Runners, concurrency and cost](#runners-concurrency-and-cost)
 - [Running a workflow by hand](#running-a-workflow-by-hand)
 
@@ -54,6 +55,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 | [Extended sanitizer qualification](#extended-sanitizer-qualification) | [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml) | Mondays 06:17 UTC, manual | — |
 | [Classify changes](#classify-changes) | [`classify-changes.yml`](../../.github/workflows/classify-changes.yml) | Called by the others only | — |
 | [Fork owner approval policy](#fork-owner-approval-policy) | [`owner-approval.yml`](../../.github/workflows/owner-approval.yml) | PR events, PR reviews | `Fork owner approval` |
+| [Repository rules](#repository-rules) | [`repository-rules.yml`](../../.github/workflows/repository-rules.yml) | PR, push to `master`, manual | — (`Repository rules` reports, not required) |
 
 ## What starts what
 
@@ -75,6 +77,7 @@ flowchart LR
         NAT["NAT<br/>traversal"]
     end
     Owner["Fork owner<br/>approval policy"]
+    Rules["Repository<br/>rules"]
     Infra["Infrastructure"]
     Deploy["Deploy<br/>matchmaking<br/>server"]
     Game["Public<br/>multi-platform<br/>game"]
@@ -84,6 +87,8 @@ flowchart LR
     PR --> Gate
     Push --> Gate
     PR --> Owner
+    PR --> Rules
+    Push --> Rules
     PR -->|"server, infra or<br/>workflow paths"| Infra
     Push -->|"server, infra, library<br/>or Vector War paths"| Infra
     Infra -->|"PR: plan"| Deploy
@@ -139,7 +144,10 @@ flowchart TD
 
 The shared core, public header, build system, Vector War's portable core and
 `tests/` select every platform plus `e2e` and `nat`; a change to the classifier
-or its rules selects everything. Pushes to `master` and manual runs skip
+([`affected_areas.py`](../../.github/ci/affected_areas.py), its test, or
+`classify-changes.yml`) selects everything. The other files in
+[`.github/ci/tests`](../../.github/ci/tests) select no build: the
+[Repository rules](#repository-rules) workflow runs them on every PR. Pushes to `master` and manual runs skip
 routing and run everything. The rules are tested by
 [`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py).
 
@@ -502,6 +510,19 @@ runs. See [Change routing](#change-routing).
 Reports the required `Fork owner approval` check on every PR: pull requests by
 the fork owner pass at once; any other author's PR needs the owner's active
 approving review. It re-runs on review submission and dismissal.
+
+### Repository rules
+
+Runs every test in [`.github/ci/tests`](../../.github/ci/tests) on every PR,
+documentation-only ones included, with no change routing and no build: the CI
+area rules, the E2E matrix order, the planning-trio structure and
+[`AGENTS.md`](../../AGENTS.md). One job, `Repository rules`, takes seconds.
+The same tests also run in the platform builds as `ci_area_rules_contract`.
+
+```mermaid
+flowchart LR
+    PR(["Pull request<br/>or push"]) --> Job["Repository rules<br/>python3 -m unittest<br/>discover .github/ci/tests"]
+```
 
 ## Runners, concurrency and cost
 

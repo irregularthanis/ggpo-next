@@ -18,6 +18,20 @@ Status: In review
 | [`CLAUDE.md`](../../../CLAUDE.md) | `@AGENTS.md`, so Claude Code reads the same file |
 | [`test_planning_trios.py`](../../../.github/ci/tests/test_planning_trios.py) | Checks what can be checked mechanically |
 | [`Testing.md`](../../architecture/Testing.md) | Lists the test under `ci_area_rules_contract` |
+| [`repository-rules.yml`](../../../.github/workflows/repository-rules.yml) | Runs `.github/ci/tests` on every pull request, without a build |
+| [`affected_areas.py`](../../../.github/ci/affected_areas.py) | Only the classifier and its test run every area; other rule tests run no build |
+
+Routing of `.github/ci/` before and after:
+
+```python
+# before: any file under .github/ci/ ran every workflow
+((".github/ci/*", ".github/workflows/classify-changes.yml"), ALL),
+
+# after: the classifier runs everything; the other rule tests need no build
+((".github/ci/affected_areas.py", ".github/ci/tests/test_affected_areas.py",
+  ".github/workflows/classify-changes.yml"), ALL),
+((".github/ci/*",), ()),
+```
 
 What every change goes through:
 

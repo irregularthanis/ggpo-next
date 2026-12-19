@@ -88,7 +88,8 @@ Every change has tests that prove it:
   `GGPO_PORTABLE_TEST_TARGETS`.
 - New paths must be covered by the CI area rules in
   [`affected_areas.py`](.github/ci/affected_areas.py), so the right workflows
-  run.
+  run. Checks that need no build go in [`.github/ci/tests`](.github/ci/tests),
+  which the `Repository rules` workflow runs on every pull request.
 - Documentation-only changes need no test beyond what can be checked
   mechanically (links, anchors, the trio structure).
 

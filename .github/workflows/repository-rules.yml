@@ -1,0 +1,29 @@
+name: Repository rules
+
+# The checks in .github/ci/tests (CI area rules, E2E matrix order, planning
+# trios and AGENTS.md) need no build, so they run on every pull request,
+# documentation-only ones included, without change routing.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same pull request supersedes this run, so cancel it and
+# free the runners. Runs on master pushes and manual dispatches always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    name: Repository rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the repository-rule tests
+        run: python3 -m unittest discover -s .github/ci/tests -v
