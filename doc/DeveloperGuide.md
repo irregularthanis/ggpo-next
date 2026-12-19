@@ -2,6 +2,11 @@
 
 The GGPO Network Library Developer Guide is for developers who are integrating the GGPO Network Library into their applications.
 
+> **Versions:** GGPO NEXT 1.0.0 is the last version that keeps parity with
+> the original GGPO. From 1.1.0 on, behavior and the ABI can change; see
+> [Compatibility with the original GGPO](../README.md#compatibility-with-the-original-ggpo)
+> and each release's notes.
+
 ## Contents
 
 - [Platform overview](#platform-overview)
