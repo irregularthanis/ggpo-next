@@ -467,13 +467,23 @@ registers `qemu-arm` with `binfmt_misc`, so CTest and the Python harnesses run
 the same binaries under emulation unchanged. The job logs `mode=native` or
 `mode=qemu`, with an "armeabi-v7a under qemu" notice for the latter.
 
+On some of those machines qemu cannot help: qemu-arm passes bionic's startup
+`personality(PER_LINUX32)` call to a kernel without AArch32, which rejects it,
+so every binary aborts ("error setting PER_LINUX32 personality"). The probe
+therefore must not crash under qemu either; if it does, the probe step fails
+with that output instead of reporting `mode=qemu`, and a re-run (on another
+machine) is the remedy. Runs 50582817838, 50585498762, 50588801900 and
+50638656722 hit this before the check existed.
+
 ```mermaid
 flowchart LR
     Probe["Start one<br/>armeabi-v7a binary"] --> Q{"Exec format<br/>error?"}
     Q -->|no| Native(["mode=native:<br/>CTest as before"])
     Q -->|yes| Qemu["Install qemu-user-static,<br/>register qemu-arm"] --> Again{"Starts now?"}
-    Again -->|yes| Emu(["mode=qemu:<br/>CTest unchanged"])
-    Again -->|no| Fail(["Fail"])
+    Again -->|yes| Crash{"Crashes?"}
+    Crash -->|no| Emu(["mode=qemu:<br/>CTest unchanged"])
+    Crash -->|"yes (no AArch32)"| Fail
+    Again -->|no| Fail(["Fail: re-run"])
 ```
 
 The APK job also compiles the launcher's

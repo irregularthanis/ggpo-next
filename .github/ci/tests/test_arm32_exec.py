@@ -6,6 +6,7 @@ header (which an x86_64 or AArch32-less arm64 kernel will not execute), and
 installed and no binfmt entry is registered on the machine running the tests.
 """
 
+import errno
 import os
 import pathlib
 import platform
@@ -26,8 +27,27 @@ def executable(path, content):
     return path
 
 
-@unittest.skipUnless(sys.platform.startswith("linux") and platform.machine() == "x86_64",
-                     "needs a host that refuses 32-bit ARM executables")
+def host_refuses_arm32():
+    """True if this kernel refuses a 32-bit ARM executable (ENOEXEC).
+
+    Not the case once qemu-arm is registered with binfmt_misc, as in the
+    armeabi-v7a CI job after arm32_exec.sh ran, or on a machine with
+    qemu-user-binfmt installed: those cases cannot be reproduced there.
+    """
+    if not (sys.platform.startswith("linux") and platform.machine() == "x86_64"):
+        return False
+    with tempfile.TemporaryDirectory() as directory:
+        probe = executable(pathlib.Path(directory) / "probe", ARM32_ELF)
+        try:
+            subprocess.run([str(probe)], capture_output=True, timeout=10)
+        except OSError as error:
+            return error.errno == errno.ENOEXEC
+    return False
+
+
+@unittest.skipUnless(host_refuses_arm32(),
+                     "needs a host that refuses 32-bit ARM executables "
+                     "(x86_64 Linux without qemu-arm registered)")
 class Arm32Exec(unittest.TestCase):
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
@@ -39,9 +59,14 @@ class Arm32Exec(unittest.TestCase):
         stubs.mkdir()
         # The stub logs the command; `sudo tee FILE` still writes FILE so the
         # registration text can be checked.
+        # When AFTER_REGISTER names a file, registering stands in for the
+        # kernel: the stub copies that file over the probe, so the re-probe
+        # starts (and then behaves as that file does).
         executable(stubs / "sudo", (
             "#!/bin/sh\n"
             f'echo "$*" >> {self.log}\n'
+            'if [ "$1" = tee ] && [ -n "${AFTER_REGISTER:-}" ]; then\n'
+            '  cp "$AFTER_REGISTER" "$PROBE"; fi\n'
             'if [ "$1" = tee ]; then shift; exec tee "$@"; fi\n').encode())
         self.env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}",
                         BINFMT_DIR=str(self.binfmt), GITHUB_OUTPUT=str(self.dir / "out"))
@@ -88,6 +113,30 @@ class Arm32Exec(unittest.TestCase):
         probe = executable(self.dir / "probe", ARM32_ELF)
         self.run_script(probe)
         self.assertIn(f"mount -t binfmt_misc binfmt_misc {self.binfmt}", self.sudo_calls())
+
+
+    def qemu_case(self, after_register):
+        probe = executable(self.dir / "probe", ARM32_ELF)
+        replacement = executable(self.dir / "after", after_register)
+        self.env.update(AFTER_REGISTER=str(replacement), PROBE=str(probe))
+        return self.run_script(probe)
+
+    def test_a_probe_that_runs_under_qemu_reports_qemu(self):
+        result = self.qemu_case(b"#!/bin/sh\nexit 0\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("mode=qemu", result.stdout)
+        self.assertEqual((self.dir / "out").read_text(), "mode=qemu\n")
+
+    def test_a_probe_that_aborts_under_qemu_fails_clearly(self):
+        # What an arm64 host without AArch32 does: the binary starts under
+        # qemu-arm, bionic's personality(PER_LINUX32) is rejected, it aborts.
+        result = self.qemu_case(
+            b"#!/bin/sh\necho 'error setting PER_LINUX32 personality: Invalid argument' >&2\n"
+            b"kill -ABRT $$\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("start under qemu-arm but crash", result.stderr)
+        self.assertIn("PER_LINUX32", result.stderr)
+        self.assertNotIn("mode=qemu", result.stdout)
 
 
 class Workflow(unittest.TestCase):
