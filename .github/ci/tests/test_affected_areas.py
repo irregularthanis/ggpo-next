@@ -64,6 +64,9 @@ class Rules(unittest.TestCase):
     def test_classifier_tests_run_everything(self):
         self.check(".github/ci/tests/test_affected_areas.py", a.AREAS)
 
+    def test_stack_scope_runs_everything(self):
+        self.check(".github/ci/stack_scope.py", a.AREAS)
+
     def test_tested_merge_runs_everything(self):
         self.check(".github/ci/tested_merge.py", a.AREAS)
 

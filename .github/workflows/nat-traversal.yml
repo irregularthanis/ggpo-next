@@ -23,6 +23,8 @@ permissions:
   contents: read
   # The classifier reads the pull request's runs to skip a re-test on master.
   actions: read
+  # The classifier reads a stacked pull request's labels (ci-full).
+  pull-requests: read
 
 jobs:
   changes:

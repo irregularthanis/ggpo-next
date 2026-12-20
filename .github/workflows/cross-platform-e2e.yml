@@ -17,6 +17,8 @@ permissions:
   contents: read
   actions: read
   deployments: write
+  # The classifier reads a stacked pull request's labels (ci-full).
+  pull-requests: read
 
 jobs:
   changes:

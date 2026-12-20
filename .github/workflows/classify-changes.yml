@@ -46,6 +46,9 @@ jobs:
           FORCE: ${{ inputs.force }}
           AREA: ${{ inputs.area }}
           SKIP_TESTED_MERGE: ${{ inputs.skip-tested-merge }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           GITHUB_TOKEN: ${{ github.token }}
           # Only pull requests are narrowed; master pushes run everything, so
           # a wrong rule can never let a broken platform reach master unseen,
@@ -61,6 +64,16 @@ jobs:
             # The script answers false on any doubt; a crash also runs everything.
             tested=$(python3 .github/ci/tested_merge.py --sha "$GITHUB_SHA" || echo false)
             if [[ "$tested" = true ]]; then
+              echo "code=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          # A pull request stacked on another one (not next to merge) gets
+          # only the cheap checks; stack_scope.py says why in the summary.
+          if [[ "$EVENT" = pull_request ]]; then
+            scope=$(python3 .github/ci/stack_scope.py --base-ref "$BASE_REF" \
+              --default-branch "$DEFAULT_BRANCH" --pr "$PR_NUMBER" || echo full)
+            if [[ "$scope" = stacked ]]; then
               echo "code=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
