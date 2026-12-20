@@ -918,6 +918,9 @@ so 1.0.0 and 1.1.0 peers can play together.
 | Closing a session notifies the other players at once | Nothing; they get `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` within a round trip instead of after the timeout |
 | Raising the frame delay mid-session works | Nothing; 1.0.0 could stop in an assertion or desync |
 | A failed UDP receive no longer stops the receive loop; Windows ignores ICMP "port unreachable" | Nothing |
+| A failed assertion exits with status 1 (`EXIT_FAILURE`); 1.0.0 exited with 0 | Treat a non-zero exit as a crash in launchers and scripts; nothing to change in the game |
+| On Linux, macOS and Android, assertions and SyncTest mismatches always write their `stderr` line, even when the [diagnostic handler](#report-diagnostics) returns non-zero; it now skips only the Windows message box | Nothing; filter `GGPO assertion failed:` lines if your logs collect stderr |
+| New: `env ggpo.debugger.wait=1` stops a Linux, macOS or Android process for a debugger after an assertion | Optional, for debugging |
 | New: a [diagnostic handler](#report-diagnostics) | Optional |
 | New: [application messages](#send-application-messages) | Optional; enable them only for players on 1.1.0 or newer |
 | The Linux packages need glibc 2.35 or newer (1.0.0 needed 2.38) | Nothing; more systems are supported |

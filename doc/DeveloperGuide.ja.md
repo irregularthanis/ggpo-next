@@ -792,6 +792,9 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 | セッションを閉じると他のプレイヤーにすぐ通知します | 対応は不要です。タイムアウトを待たず、往復1回の時間内に`GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`が届きます |
 | セッションの途中でフレーム遅延を増やせます | 対応は不要です。1.0.0ではアサーションで停止したり同期がずれたりすることがありました |
 | UDPの受信に失敗しても受信ループは止まりません。WindowsはICMPの「ポート到達不能」を無視します | 対応は不要です |
+| アサーションが失敗すると、終了ステータス1（`EXIT_FAILURE`）で終了します。1.0.0では0でした | ランチャーやスクリプトでは0以外の終了をクラッシュとして扱ってください。ゲーム側の変更は不要です |
+| Linux、macOS、Androidでは、[診断ハンドラー](#report-diagnostics)が0以外を返しても、アサーションとSyncTestの不一致は常にstderrに1行を出力します。ハンドラーが抑止するのはWindowsのメッセージボックスだけになりました | 対応は不要です。stderrをログに集める場合は`GGPO assertion failed:`の行を除外してください |
+| 新機能: `env ggpo.debugger.wait=1`を付けると、Linux、macOS、Androidでアサーションの後にプロセスが停止し、デバッガーをアタッチできます | 任意。デバッグ用です |
 | 新機能: [診断ハンドラー](#report-diagnostics) | 任意 |
 | 新機能: [アプリケーションメッセージ](#send-application-messages) | 任意。有効にするのは1.1.0以降のプレイヤーに対してだけにしてください |
 | Linuxパッケージにはglibc 2.35以降が必要です（1.0.0は2.38が必要でした） | 対応は不要です。対応するシステムが増えました |
