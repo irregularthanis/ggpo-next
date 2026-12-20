@@ -53,6 +53,8 @@ RULES = (
     # Decides whether a master push skips the workflows its pull request
     # already ran in full on the same tree.
     ((".github/ci/tested_merge.py",), ALL),
+    # Decides whether a stacked pull request gets full CI.
+    ((".github/ci/stack_scope.py",), ALL),
     # Decides whether a missing macOS runner excuses a failed macOS job in
     # the macOS and native E2E aggregate checks.
     ((".github/ci/runner_availability.py",), ("macos", "e2e")),

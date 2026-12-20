@@ -43,6 +43,8 @@ concurrency:
 permissions:
   contents: read
   packages: read
+  # The classifier reads a stacked pull request's labels (ci-full).
+  pull-requests: read
 
 env:
   TERRAFORM_VERSION: "1.9.8"

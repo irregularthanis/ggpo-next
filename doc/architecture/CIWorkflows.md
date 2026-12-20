@@ -35,6 +35,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
   - [Classify changes](#classify-changes)
   - [Fork owner approval policy](#fork-owner-approval-policy)
   - [Repository rules](#repository-rules)
+- [Stacked pull requests](#stacked-pull-requests)
 - [Master runs after a tested merge](#master-runs-after-a-tested-merge)
 - [Missing macOS runners](#missing-macos-runners)
 - [Runners, concurrency and cost](#runners-concurrency-and-cost)
@@ -154,7 +155,9 @@ The shared core, public header, build system, Vector War's portable core and
 [Repository rules](#repository-rules) workflow runs them on every PR. Pushes to `master` and manual runs skip
 routing and run everything, except that a `master` push skips a workflow
 whose pull request already ran it in full on the same tree (see
-[Master runs after a tested merge](#master-runs-after-a-tested-merge)). The rules are tested by
+[Master runs after a tested merge](#master-runs-after-a-tested-merge)).
+A pull request stacked on another one gets only the cheap checks until it
+is next to merge (see [Stacked pull requests](#stacked-pull-requests)). The rules are tested by
 [`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py).
 
 ## Required checks
@@ -544,7 +547,8 @@ flowchart LR
 
 A reusable workflow (`workflow_call` only), so it has no runs of its own; it
 appears inside each caller as `changes / classify`. It outputs `code=true`
-when the caller's area is affected, always for manual runs, and for pushes to
+when the caller's area is affected and the pull request is not stacked on
+another one, always for manual runs, and for pushes to
 `master` unless the pull request already ran the caller in full on the same
 tree. See [Change routing](#change-routing) and
 [Master runs after a tested merge](#master-runs-after-a-tested-merge).
@@ -567,6 +571,45 @@ The same tests also run in the platform builds as `ci_area_rules_contract`.
 flowchart LR
     PR(["Pull request<br/>or push"]) --> Job["Repository rules<br/>python3 -m unittest<br/>discover .github/ci/tests"]
 ```
+
+## Stacked pull requests
+
+A stack (`gh stack`) bases each pull request on the branch of the one below
+it; only the bottom one is based on `master`. Every merge to `master` makes
+stack sync rebase every branch of the stack, so every pull request used to
+re-run every workflow, about 400 jobs and 70 macOS jobs for a stack of seven,
+although only the bottom one can merge next and the others are rebased and
+tested again after each lower merge anyway.
+
+[`stack_scope.py`](../../.github/ci/stack_scope.py), called by
+[Classify changes](#classify-changes) on every pull request, gives full CI
+only to a pull request that is next to merge:
+
+| Pull request | CI |
+| --- | --- |
+| Based on `master` | Full |
+| Based on a branch already merged into `master`, or deleted (the one below has just merged and GitHub has not retargeted it yet) | Full |
+| Labelled `ci-full` (read live, so add the label and press **Re-run**) | Full |
+| Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules), [Fork owner approval](#fork-owner-approval-policy) |
+| The check cannot be made (API error) | Full |
+
+```mermaid
+flowchart TD
+    PR(["pull request"]) --> Base{"base is master?"}
+    Base -->|yes| Full(["full CI"])
+    Base -->|no| Merged{"base branch merged<br/>into master or gone?"}
+    Merged -->|yes| Full
+    Merged -->|no| Label{"label ci-full?"}
+    Label -->|yes| Full
+    Label -->|no| Cheap(["cheap checks only:<br/>code=false"])
+```
+
+A skipped pull request's aggregate checks pass and the `changes / classify`
+step summary says why. The [Native cross-platform E2E](#native-cross-platform-e2e)
+matrix already starts only for pull requests based on `master`, so a label
+does not add it to a stacked one. NAT traversal, the E2E matrix and
+Infrastructure grant `pull-requests: read` for the label lookup. The rule is
+tested in [`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py).
 
 ## Master runs after a tested merge
 
@@ -664,6 +707,8 @@ out `tests/e2e` as well as `.github/ci`.
   E2E peers), `windows-2022`, `macos-15`, `macos-26`, `macos-15-intel`,
   `macos-26-intel`. The repository is public, so hosted minutes are free; the
   account runs at most 20 jobs at once, 5 of them macOS.
+- **Stacks:** only the pull request next to merge gets full CI (see
+  [Stacked pull requests](#stacked-pull-requests)).
 - **Duplicate runs:** a `master` push skips the testing workflows its pull
   request already ran in full on the same tree (see
   [Master runs after a tested merge](#master-runs-after-a-tested-merge)).
