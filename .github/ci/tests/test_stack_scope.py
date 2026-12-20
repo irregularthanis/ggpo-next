@@ -6,6 +6,7 @@ is based on master; #47 fix/embedder-delay-increase is based on #45's branch.
 
 import io
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -74,6 +75,9 @@ class Decide(unittest.TestCase):
         self.assertEqual(s.decide("", "master", "47", Labels(), git_stub())[0], "full")
 
 
+@unittest.skipIf(shutil.which("git") is None,
+                 "needs git (the MinGW CTest environment has none; Linux, macOS and "
+                 "Repository rules run it)")
 class BaseMergedWithRealGit(unittest.TestCase):
     """base_merged on a real repository with origin/* refs, as checkout makes them."""
 
