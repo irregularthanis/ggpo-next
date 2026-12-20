@@ -1,10 +1,10 @@
 name: Android compatibility
 
 # The NDK runs only on x86_64 hosts, so each ABI is built on ubuntu-24.04 and
-# its full CTest suite runs on a runner that executes that ABI natively:
-# arm64-v8a on ubuntu-24.04-arm, x86_64 on ubuntu-24.04. Test executables are
-# linked statically (bionic included), so they run on the runner's Linux
-# kernel without an emulator. GitHub checks out to the same path on every
+# its full CTest suite runs on a Linux runner: arm64-v8a natively on
+# ubuntu-24.04-arm, x86_64 natively on ubuntu-24.04, and armeabi-v7a on
+# ubuntu-24.04 under qemu-user (.github/ci/arm32_exec.sh). Test executables
+# are linked statically (bionic included), so they need no Android system. GitHub checks out to the same path on every
 # runner, so the build tree's absolute paths stay valid for ctest.
 
 on:
@@ -74,10 +74,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Some arm64 runner machines execute 32-bit ARM (EABI5) natively and
-          # some do not; .github/ci/arm32_exec.sh falls back to qemu-user there.
+          # armeabi-v7a runs under qemu-user on x86_64, every time: some arm64
+          # runner machines have no AArch32 support, and there qemu-arm
+          # aborts every binary at startup (bionic's PER_LINUX32 personality
+          # call is rejected by their kernel); x86_64 kernels accept it.
           - {abi: arm64-v8a, config: Release, runner: ubuntu-24.04-arm}
-          - {abi: armeabi-v7a, config: Release, runner: ubuntu-24.04-arm}
+          - {abi: armeabi-v7a, config: Release, runner: ubuntu-24.04}
           - {abi: x86_64, config: Release, runner: ubuntu-24.04}
           - {abi: arm64-v8a, config: Debug, runner: ubuntu-24.04-arm}
     steps:
@@ -89,7 +91,7 @@ jobs:
         run: |
           uname -m
           tar -xzf android-build.tar.gz
-      - name: Run 32-bit ARM natively, or under qemu where the runner cannot
+      - name: Run 32-bit ARM under qemu (natively where the host can)
         if: matrix.abi == 'armeabi-v7a'
         run: .github/ci/arm32_exec.sh build/android/bin/*/${{ matrix.config }}/ggpo_android_public_layout
       - name: Run the full CTest suite

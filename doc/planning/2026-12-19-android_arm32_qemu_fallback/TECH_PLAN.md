@@ -33,7 +33,7 @@ have no such filter.
 | [`arm32_exec.sh`](../../../.github/ci/arm32_exec.sh) | Starts a probe binary; on ENOEXEC installs `qemu-user-static`, registers `qemu-arm` (flag `F`) when the package did not, re-probes; reports `mode=native` or `mode=qemu` |
 | [`android-compatibility.yml`](../../../.github/workflows/android-compatibility.yml) | Test job: unpack, then the probe (armeabi-v7a only), then CTest |
 | [`affected_areas.py`](../../../.github/ci/affected_areas.py) | The script routes to `android` |
-| [Testing.md: Android CI lanes](../../architecture/Testing.md#android-ci-lanes), [CIWorkflows.md](../../architecture/CIWorkflows.md) | The fallback, with a diagram |
+| [Testing.md: Android CI lanes](../../architecture/Testing.md#android), [CIWorkflows.md](../../architecture/CIWorkflows.md) | The fallback, with a diagram |
 
 ```mermaid
 flowchart LR

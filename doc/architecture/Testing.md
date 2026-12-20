@@ -411,7 +411,7 @@ The Android contract separates CPU ABI, device API level, and NDK revision:
 | --- | --- | --- |
 | ABI | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Release libraries, installed consumers, exports, dependencies, ABI ceiling, and shared tests |
 | API level | API 21 and API 35 x86_64 emulators | API 21 remains the supported floor; API 35 represents a current Android runtime |
-| Native execution | 64-bit ARM, 32-bit ARM, and x86_64 runners | Static test fixtures execute for every packaged ABI without substituting a cross-compile-only result; armeabi-v7a falls back to qemu-user on arm64 machines without 32-bit ARM support |
+| Native execution | 64-bit ARM and x86_64 runners; 32-bit ARM under qemu-user on x86_64 | Static test fixtures execute for every packaged ABI without substituting a cross-compile-only result; armeabi-v7a runs under qemu-user on an x86_64 runner |
 | APK | One APK containing all three ABIs | Launcher, SDL frontend, native library loading, and frontend-ready marker on API 21 and API 35 |
 | NDK revision | Runner-provided `ANDROID_NDK_LATEST_HOME` | The exact revision is printed into CI evidence; no older-NDK matrix or promise exists |
 
@@ -458,20 +458,29 @@ builds all three ABIs, runs static fixtures natively on matching Linux runners,
 runs the full suite on API 21 and API 35 x86_64 emulators, and runs ASan+UBSan
 on an x86_64 emulator.
 
-armeabi-v7a runs on the `ubuntu-24.04-arm` label, but not every machine behind
-it executes 32-bit ARM: on those, every test fails at launch with "Exec format
-error". [`arm32_exec.sh`](../../.github/ci/arm32_exec.sh) first starts one test
-binary. If the kernel refuses it, the script installs `qemu-user-static` and
-registers `qemu-arm` with `binfmt_misc`, so CTest and the Python harnesses run
-the same binaries under emulation unchanged. The job logs `mode=native` or
-`mode=qemu`, with an "armeabi-v7a under qemu" notice for the latter.
+armeabi-v7a runs on an x86_64 runner (`ubuntu-24.04`) under qemu-user.
+[`arm32_exec.sh`](../../.github/ci/arm32_exec.sh) first starts one test
+binary. If the kernel refuses it ("Exec format error"), the script installs
+`qemu-user-static` and registers `qemu-arm` with `binfmt_misc`, so CTest and
+the Python harnesses run the same binaries under emulation unchanged. The
+probe must then also not crash. The job logs `mode=native` or `mode=qemu`,
+with an "armeabi-v7a under qemu" notice for the latter.
+
+It used to run on `ubuntu-24.04-arm`, where results depended on the machine:
+some execute 32-bit ARM natively, some do not at all. On the latter, qemu-arm
+passes bionic's startup `personality(PER_LINUX32)` call to the kernel, which
+rejects it, so every binary aborted ("error setting PER_LINUX32 personality")
+and the job failed on #62, #63, #45 and #47 until re-run. x86_64 kernels
+accept that call.
 
 ```mermaid
 flowchart LR
     Probe["Start one<br/>armeabi-v7a binary"] --> Q{"Exec format<br/>error?"}
     Q -->|no| Native(["mode=native:<br/>CTest as before"])
     Q -->|yes| Qemu["Install qemu-user-static,<br/>register qemu-arm"] --> Again{"Starts now?"}
-    Again -->|yes| Emu(["mode=qemu:<br/>CTest unchanged"])
+    Again -->|yes| Crash{"Crashes?"}
+    Crash -->|no| Emu(["mode=qemu:<br/>CTest unchanged"])
+    Crash -->|yes| Fail
     Again -->|no| Fail(["Fail"])
 ```
 

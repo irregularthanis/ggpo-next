@@ -39,9 +39,14 @@ class Arm32Exec(unittest.TestCase):
         stubs.mkdir()
         # The stub logs the command; `sudo tee FILE` still writes FILE so the
         # registration text can be checked.
+        # When AFTER_REGISTER names a file, registering stands in for the
+        # kernel: the stub copies that file over the probe, so the re-probe
+        # starts (and then behaves as that file does).
         executable(stubs / "sudo", (
             "#!/bin/sh\n"
             f'echo "$*" >> {self.log}\n'
+            'if [ "$1" = tee ] && [ -n "${AFTER_REGISTER:-}" ]; then\n'
+            '  cp "$AFTER_REGISTER" "$PROBE"; fi\n'
             'if [ "$1" = tee ]; then shift; exec tee "$@"; fi\n').encode())
         self.env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}",
                         BINFMT_DIR=str(self.binfmt), GITHUB_OUTPUT=str(self.dir / "out"))
@@ -90,6 +95,30 @@ class Arm32Exec(unittest.TestCase):
         self.assertIn(f"mount -t binfmt_misc binfmt_misc {self.binfmt}", self.sudo_calls())
 
 
+    def qemu_case(self, after_register):
+        probe = executable(self.dir / "probe", ARM32_ELF)
+        replacement = executable(self.dir / "after", after_register)
+        self.env.update(AFTER_REGISTER=str(replacement), PROBE=str(probe))
+        return self.run_script(probe)
+
+    def test_a_probe_that_runs_under_qemu_reports_qemu(self):
+        result = self.qemu_case(b"#!/bin/sh\nexit 0\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("mode=qemu", result.stdout)
+        self.assertEqual((self.dir / "out").read_text(), "mode=qemu\n")
+
+    def test_a_probe_that_aborts_under_qemu_fails_clearly(self):
+        # What an arm64 host without AArch32 does: the binary starts under
+        # qemu-arm, bionic's personality(PER_LINUX32) is rejected, it aborts.
+        result = self.qemu_case(
+            b"#!/bin/sh\necho 'error setting PER_LINUX32 personality: Invalid argument' >&2\n"
+            b"kill -ABRT $$\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("start under qemu-arm but crash", result.stderr)
+        self.assertIn("PER_LINUX32", result.stderr)
+        self.assertNotIn("mode=qemu", result.stdout)
+
+
 class Workflow(unittest.TestCase):
     def test_armeabi_tests_run_the_probe_before_ctest(self):
         text = (ROOT / ".github" / "workflows" / "android-compatibility.yml").read_text()
@@ -98,6 +127,12 @@ class Workflow(unittest.TestCase):
         ctest = test_job.index("ctest --test-dir build/android")
         self.assertLess(probe, ctest)
         self.assertIn("if: matrix.abi == 'armeabi-v7a'", test_job[:probe])
+
+    def test_armeabi_tests_run_on_an_x86_64_runner(self):
+        text = (ROOT / ".github" / "workflows" / "android-compatibility.yml").read_text()
+        test_job = text[text.index("name: Android tests"):]
+        self.assertIn("- {abi: armeabi-v7a, config: Release, runner: ubuntu-24.04}", test_job)
+        self.assertNotIn("abi: armeabi-v7a, config: Release, runner: ubuntu-24.04-arm", test_job)
 
 
 if __name__ == "__main__":

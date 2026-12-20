@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Make 32-bit ARM (armeabi-v7a) executables runnable on this arm64 runner.
+# Make 32-bit ARM (armeabi-v7a) executables runnable on this runner.
 #
-# Some machines behind GitHub's ubuntu-24.04-arm label run AArch32 code
-# natively and some do not: there every armeabi-v7a test fails at launch with
-# "Exec format error" (ENOEXEC). This script runs one test binary as a probe.
-# If the kernel refuses it, the script installs qemu-user-static and registers
-# it with binfmt_misc, so CTest and the Python harnesses that start the
-# binaries run them under emulation unchanged. The tests are statically
-# linked, so qemu needs no Android sysroot.
+# CI runs the armeabi-v7a tests on an x86_64 runner (ubuntu-24.04), whose
+# kernel refuses ARM executables with "Exec format error" (ENOEXEC). This
+# script runs one test binary as a probe. If the kernel refuses it, the script
+# installs qemu-user-static and registers it with binfmt_misc, so CTest and the
+# Python harnesses that start the binaries run them under emulation unchanged.
+# The tests are statically linked, so qemu needs no Android sysroot. A host
+# that runs AArch32 natively (some arm64 machines) is used as is.
+#
+# Why not an arm64 runner: some machines behind ubuntu-24.04-arm have no
+# AArch32 support at all. qemu-arm passes bionic's startup
+# personality(PER_LINUX32) call to the host kernel, which rejects it there, so
+# every binary aborts ("error setting PER_LINUX32 personality"). x86_64
+# kernels accept that call. The probe must therefore not just start under
+# qemu but also not crash.
 #
 # Usage: arm32_exec.sh <probe-executable>
 # Prints "mode=native" or "mode=qemu" (also to $GITHUB_OUTPUT when set) and
@@ -26,6 +33,18 @@ try:
                    stderr=subprocess.DEVNULL, timeout=60)
 except OSError as error:
     sys.exit(0 if error.errno == errno.ENOEXEC else 2)
+sys.exit(1)
+PY
+}
+
+# Exit 0 if the probe started but was killed by a signal (an abort at startup).
+crashed() {
+  python3 - "$1" <<'PY'
+import subprocess, sys
+result = subprocess.run([sys.argv[1]], capture_output=True, text=True, timeout=60)
+if result.returncode < 0:
+    sys.stderr.write(result.stdout + result.stderr)
+    sys.exit(0)
 sys.exit(1)
 PY
 }
@@ -63,6 +82,10 @@ head -n 2 "$binfmt/qemu-arm" || true
 
 if refused "$probe"; then
   echo "::error::32-bit ARM executables still cannot run after registering qemu-arm" >&2
+  exit 1
+fi
+if crashed "$probe"; then
+  echo "::error::32-bit ARM executables start under qemu-arm but crash; this host cannot run them even emulated (run the armeabi-v7a tests on an x86_64 runner)" >&2
   exit 1
 fi
 report qemu
