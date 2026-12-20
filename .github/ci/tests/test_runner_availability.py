@@ -219,5 +219,120 @@ class Workflows(unittest.TestCase):
             self.assertIn(needed, final)
 
 
+class UnannotatedCancellation(unittest.TestCase):
+    """Run 50642617324 (#48): GitHub cancelled two macOS roles with no runner,
+    no steps and no "not acquired" annotation; their Linux partners failed
+    after the 20-minute wait. The run itself was not cancelled."""
+
+    JOBS = [
+        job("Build native macOS peer", "success"),
+        job("macos / smoke / linux-macos / role 1", "failure", label="ubuntu-24.04"),
+        job("macos / smoke / linux-macos / role 2", "cancelled", runner=False),
+        job("macos / smoke / macos-linux / role 1", "cancelled", runner=False),
+        job("macos / smoke / macos-linux / role 2", "failure", label="ubuntu-24.04"),
+        job("macos / smoke / macos-macos / role 1", "success"),
+    ]
+
+    def test_excused_when_the_run_was_not_cancelled(self):
+        ok, excused, genuine, pairs = r.assess(self.JOBS, "e2e", run_cancelled=False)
+        self.assertTrue(ok, genuine)
+        self.assertEqual(pairs, [("smoke", "linux-macos"), ("smoke", "macos-linux")])
+        self.assertEqual(len(excused), 4)
+
+    def test_still_fails_when_the_run_was_cancelled(self):
+        ok, _, genuine, _ = r.assess(self.JOBS, "e2e", run_cancelled=True)
+        self.assertFalse(ok)
+        self.assertIn("macos / smoke / linux-macos / role 2: cancelled", genuine)
+
+    def test_default_keeps_requiring_the_annotation(self):
+        self.assertFalse(r.assess(self.JOBS, "e2e")[0])
+
+    def test_unannotated_failure_without_runner_is_not_excused(self):
+        # Only a cancellation by GitHub is excused without the annotation.
+        ok, _, genuine, _ = r.assess([
+            job("macOS universal build", "failure", runner=False),
+        ], "macos", run_cancelled=False)
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["macOS universal build: failure"])
+
+    def test_unannotated_non_macos_job_is_not_excused(self):
+        ok, _, _, _ = r.assess([
+            job("Linux build", "cancelled", label="ubuntu-24.04", runner=False),
+        ], "macos", run_cancelled=False)
+        self.assertFalse(ok)
+
+    def test_macos_scope_build_without_runner(self):
+        ok, excused, _, _ = r.assess([
+            job("macOS universal build", "cancelled", runner=False),
+            job("macOS tests (macos-15)", "skipped"),
+        ], "macos", run_cancelled=False)
+        self.assertTrue(ok)
+        self.assertEqual(excused, ["macOS tests (macos-15)", "macOS universal build"])
+
+
+class ShrinkingPages(unittest.TestCase):
+    """Run 50642617324: the jobs list answered 502 at 100 per page, every
+    time, while 50 and 30 worked."""
+
+    class Transport:
+        def __init__(self, failing_sizes, total=79):
+            self.failing, self.total, self.paths = set(failing_sizes), total, []
+
+        def request(self, method, path, payload=None, deadline=None):
+            self.paths.append(path)
+            size = int(path.split("per_page=")[1].split("&")[0])
+            page = int(path.rsplit("page=", 1)[1])
+            if size in self.failing:
+                raise r._ServerError(f"GitHub API GET {path} failed: 502")
+            start = (page - 1) * size
+            return {"jobs": [{"id": n} for n in range(start, min(start + size, self.total))]}
+
+    def test_a_page_size_that_keeps_failing_is_halved(self):
+        transport = self.Transport({100})
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            jobs = r.list_jobs(transport, "50642617324")
+        self.assertEqual([j["id"] for j in jobs], list(range(79)))
+        self.assertEqual(transport.paths[1:], [
+            "/actions/runs/50642617324/jobs?filter=latest&per_page=50&page=1",
+            "/actions/runs/50642617324/jobs?filter=latest&per_page=50&page=2"])
+        self.assertIn("listing again with 50 jobs per page", out.getvalue())
+
+    def test_every_size_failing_raises(self):
+        with mock.patch("sys.stdout", io.StringIO()), self.assertRaises(r._ServerError):
+            r.list_jobs(self.Transport({100, 50, 25}), "1")
+
+    def test_working_api_keeps_one_request_per_page_of_100(self):
+        transport = self.Transport(set(), total=150)
+        self.assertEqual(len(r.list_jobs(transport, "1")), 150)
+        self.assertEqual(len(transport.paths), 2)
+
+
+class RunCancelledFromTheWorkflow(unittest.TestCase):
+    def run_main(self, env_value):
+        env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_TOKEN": "x", "GITHUB_RUN_ID": "1"}
+        if env_value is not None:
+            env["RUN_CANCELLED"] = env_value
+        with mock.patch.dict("os.environ", env, clear=True), \
+                mock.patch.object(r, "fetch_jobs", return_value=UnannotatedCancellation.JOBS), \
+                mock.patch("sys.stdout", io.StringIO()):
+            return r.main(["--scope", "e2e"])
+
+    def test_false_relaxes_anything_else_stays_strict(self):
+        self.assertEqual(self.run_main("false"), 0)
+        for value in ("true", "", None):
+            with self.subTest(value=value):
+                self.assertEqual(self.run_main(value), 1)
+
+    def test_both_aggregates_pass_the_run_state(self):
+        # Status functions such as cancelled() are rejected outside `if:`,
+        # which made both workflow files invalid; job.status is allowed in env.
+        root = pathlib.Path(__file__).resolve().parents[2] / "workflows"
+        for name in ("macos-compatibility.yml", "cross-platform-e2e.yml"):
+            with self.subTest(workflow=name):
+                self.assertIn("RUN_CANCELLED: ${{ job.status == 'cancelled' }}",
+                              (root / name).read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
