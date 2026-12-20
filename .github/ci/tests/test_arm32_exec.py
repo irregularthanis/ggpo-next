@@ -6,6 +6,7 @@ header (which an x86_64 or AArch32-less arm64 kernel will not execute), and
 installed and no binfmt entry is registered on the machine running the tests.
 """
 
+import errno
 import os
 import pathlib
 import platform
@@ -26,8 +27,27 @@ def executable(path, content):
     return path
 
 
-@unittest.skipUnless(sys.platform.startswith("linux") and platform.machine() == "x86_64",
-                     "needs a host that refuses 32-bit ARM executables")
+def host_refuses_arm32():
+    """True if this kernel refuses a 32-bit ARM executable (ENOEXEC).
+
+    Not the case once qemu-arm is registered with binfmt_misc, as in the
+    armeabi-v7a CI job after arm32_exec.sh ran, or on a machine with
+    qemu-user-binfmt installed: those cases cannot be reproduced there.
+    """
+    if not (sys.platform.startswith("linux") and platform.machine() == "x86_64"):
+        return False
+    with tempfile.TemporaryDirectory() as directory:
+        probe = executable(pathlib.Path(directory) / "probe", ARM32_ELF)
+        try:
+            subprocess.run([str(probe)], capture_output=True, timeout=10)
+        except OSError as error:
+            return error.errno == errno.ENOEXEC
+    return False
+
+
+@unittest.skipUnless(host_refuses_arm32(),
+                     "needs a host that refuses 32-bit ARM executables "
+                     "(x86_64 Linux without qemu-arm registered)")
 class Arm32Exec(unittest.TestCase):
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
