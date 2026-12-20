@@ -290,7 +290,51 @@ struct {                 /* after the header, packed */
 ```
 
 - `IsValidPacketSize` accepts type 8 when `len <= 640` and the packet is
-  exactly `header + 5 + len` bytes; the dispatch table gets `OnAppMessage`.
+  exactly `header + 5 + len` bytes; the dispatch table gets `OnAppMessage`
+  ([`udp_msg.h`](../../../src/lib/ggpo/network/udp_msg.h)).
+
+```cpp
+// v1.0.0 (udp_msg.h): type 8 is not a message; the packet is dropped
+   enum MsgType { ..., KeepAlive = 6, InputAck = 7 };
+      if (len < header_size || hdr.type < SyncRequest || hdr.type > InputAck) {
+         return false;
+      }
+
+// 1.1.0
+   enum MsgType { ..., InputAck = 7,
+      AppMessage    = 8    /* off unless the game enables it per player */
+   };
+   enum { MAX_APP_MESSAGE_BYTES = 640 };
+      if (len < header_size || hdr.type < SyncRequest || hdr.type > AppMessage) {
+         return false;
+      }
+      if (hdr.type == AppMessage) {
+         const int prefix = (int)((char *)&u.app_message.data - (char *)&u.app_message);
+         if (len < header_size + prefix ||
+             u.app_message.len > MAX_APP_MESSAGE_BYTES) {
+            return false;
+         }
+      }
+```
+
+```mermaid
+sequenceDiagram
+    participant GA as Game A
+    participant A as Session A
+    participant B as Session B
+    participant GB as Game B
+    GA->>A: ggpo_enable_app_messages(B, 1)
+    GB->>B: ggpo_enable_app_messages(A, 1)
+    GA->>A: ggpo_send_app_message(B, channel, tag, data, len)
+    A->>B: type 8 (sequenced, not acknowledged)
+    Note over B: kept only if A is enabled,<br/>newest 16 per player
+    GB->>B: ggpo_poll_app_message(...)
+    B-->>GB: 1, sender A, channel, tag, data
+    Note over A,B: never in inputs, saved state or checksums
+```
+
+A disabled player gets nothing: `ggpo_send_app_message` returns
+`GGPO_ERRORCODE_INVALID_REQUEST`, and type 8 from that player is dropped.
 - Sent through the normal sequenced send, only to endpoints in `Running`.
   No acknowledgement or retransmission in the library: the game owns delivery,
   as it would on any UDP side channel.
