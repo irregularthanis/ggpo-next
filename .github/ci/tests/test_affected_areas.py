@@ -64,6 +64,9 @@ class Rules(unittest.TestCase):
     def test_classifier_tests_run_everything(self):
         self.check(".github/ci/tests/test_affected_areas.py", a.AREAS)
 
+    def test_tested_merge_runs_everything(self):
+        self.check(".github/ci/tested_merge.py", a.AREAS)
+
     def test_runner_availability_runs_the_workflows_it_decides(self):
         self.check(".github/ci/runner_availability.py", ("macos", "e2e"))
 
