@@ -157,10 +157,20 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
          return 1;
       }
       const unsigned int barrier_start = host->NowMs();
+      /* A matchmade player's ready file exists only while its own paths are
+       * settled (always after 10 s), and every player keeps pumping until
+       * the coordinator finalizes. A player whose direct paths fell back, or
+       * whose peers' did, therefore keeps everyone answering probes until it
+       * has recovered. A direct session is always settled. */
       while (!MarkerExists(finalize_path)) {
          VectorWar_Idle(1);
-         if (!WriteState(ready_path, VectorWar_FrameNumber(),
-                         VectorWar_StateChecksum())) return 1;
+         if (MatchmadePathsSettled(matchmade) ||
+             host->NowMs() - barrier_start > 10000) {
+            if (!WriteState(ready_path, VectorWar_FrameNumber(),
+                            VectorWar_StateChecksum())) return 1;
+         } else {
+            remove(ready_path);
+         }
          host->SleepMs(1);
          if (host->NowMs() - barrier_start > 15000) {
             fprintf(stderr, "timed out waiting for completion barrier\n");
