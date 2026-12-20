@@ -205,7 +205,9 @@ or the checksum, so they cannot cause a rollback.
 
 Turn `SIO_UDP_CONNRESET` off when the socket is created, and treat any
 remaining `WSAECONNRESET` on receive as "nothing to read from that peer" and
-keep reading, with a `GGPO_DIAGNOSTIC_RECEIVE_FAILED`.
+keep reading, with a `GGPO_DIAGNOSTIC_RECEIVE_FAILED` (from M2). A poll stops
+after 16 failed receives, so a socket that keeps failing cannot spin the
+loop; the rest is read on the next poll.
 
 ## Public surface
 

@@ -66,6 +66,10 @@ Udp::OnLoopPoll(void *cookie)
    uint8          recv_buf[MAX_UDP_PACKET_SIZE];
    ggpo_platform::UdpEndpoint source;
 
+   // A failed receive concerns one datagram (on Windows, typically an ICMP
+   // error for an earlier send), so keep reading. A socket that keeps failing
+   // is left for the next poll.
+   int errors = 0;
    for (;;) {
       int len = 0;
       const ggpo_platform::IoResult result =
@@ -74,8 +78,11 @@ Udp::OnLoopPoll(void *cookie)
          break;
       }
       if (result == ggpo_platform::IO_ERROR) {
-         Log("receive failed.\n");
-         break;
+         Log("receive failed (error %d).\n", _socket.LastError());
+         if (++errors >= MAX_RECEIVE_ERRORS_PER_POLL) {
+            break;
+         }
+         continue;
       }
       if (len > 0) {
          char formatted[64];

@@ -80,6 +80,14 @@ Sync::AddRemoteInput(int queue, GameInput &input)
    _input_queues[queue].AddInput(input);
 }
 
+// Read back one frame of a local queue, including the padding frames that
+// InputQueue::AdvanceQueueHead adds when the frame delay goes up.
+bool
+Sync::GetConfirmedLocalInput(int queue, int frame, GameInput *input)
+{
+   return _input_queues[queue].GetConfirmedInput(frame, input);
+}
+
 int
 Sync::GetConfirmedInputs(void *values, int size, int frame)
 {
