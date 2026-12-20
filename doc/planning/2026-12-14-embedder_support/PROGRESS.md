@@ -48,11 +48,24 @@ modal dialog there.
 
 ### M2: Diagnostics and SyncTest (depends: M0)
 
-- [ ] M2-T01: W3: `ggpo_set_diagnostic_handler`, assertion and network
-  diagnostics, rate limit; negative contracts; the native Windows W8
-  contract (moved from M1-T02).
-- [ ] M2-T02: W4: mismatch count and first frame, `ggpo_get_synctest_result`,
-  opt-in per-frame logs; M0-T03 passes.
+- [x] M2-T01: W3: `ggpo_set_diagnostic_handler`; assertions, failed sends,
+  failed receives and SyncTest mismatches reported; network kinds
+  rate-limited (first 10, then every 100th). Contracts:
+  `diagnostics_contract`, `diagnostics_assert_suppressed_contract`,
+  `diagnostics_assert_default_contract`. The native W8 contract
+  (`*_native_receive_contract`, moved from M1-T02) checks the fix itself: a
+  send to a closed port must not fail the next receive. With
+  `SIO_UDP_CONNRESET` off, Windows no longer raises the error that
+  `RECEIVE_FAILED` would report, so the planned check could not be met.
+- [x] M2-T02: W4: `ggpo_get_synctest_result`, `ggpo_set_synctest_logging`
+  (off by default, D3); M0-T03 passes on every platform, with the result
+  checked; `*_synctest_logging_opt_in` proves the logs still work when on.
+- [x] M2-T03: D1 revised (2026-12-20): the POSIX `stderr` line is written
+  even when the handler suppresses the UI; a failed `ASSERT` exits with
+  `EXIT_FAILURE`; `ggpo.debugger.wait` stops a POSIX process for a debugger.
+  Contracts: `diagnostics_assert_{suppressed,default}_exit`,
+  `*_native_assert_{suppressed,default,debugger_wait}`,
+  `*_synctest_mismatch_trace`.
 
 ### M3: Graceful close (depends: M0)
 
@@ -79,8 +92,9 @@ modal dialog there.
   `1.1.0`.
 - [ ] M6-T02: Docs: `API.md`, `Networking.md` (type 8),
   `Synchronization.md` (delay changes), `Testing.md`.
-- [ ] M6-T03: Release notes (D3 and D4 behavior changes called out); tag and
-  packages.
+- [ ] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
+  assertion exit status 1, POSIX `stderr` line under a handler,
+  `ggpo.debugger.wait`); tag and packages.
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
 
 ## Evidence ledger
@@ -91,10 +105,14 @@ modal dialog there.
 | Discovery | ggpo-next `v1.0.0` release assets, `SHA256SUMS` checked | `readelf`, `nm`, `objdump` on each package | Linux | Linux `libGGPO.a` references `__isoc23_strtol` and `libGGPO.so` needs `GLIBC_2.38`; Android built with NDK r30 at API 21; MinGW with MSYS2 gcc 16.2 (MSVCRT) |
 | Discovery | Frame Perfect vendored `udp_msg.h` against ggpo-next `udp_msg.h` | `diff` | — | Types 0–7 identical and packed; only type 8 (patch 7) differs |
 | M0-T02 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py delay-increase`, 10 runs | Linux, GCC 16, loopback | `master-failure` every run: 8 sender `ASSERT`, 2 desyncs; the same pair without the delay change passes |
-| M0-T03 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py synctest-mismatch` | Linux, GCC 16 | 30 mismatches reported (frames 30–59), all 60 frames run, 120 files in `synclogs/` |
+| M0-T03 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py synctest-mismatch` | Linux, GCC 16 | 31 mismatches reported (frames 30–60), all 60 frames run, 120 files in `synclogs/` |
 | M0-T04 | `test/embedder-support-m0` on `7555dba` | `embedder_contracts.py close-notice`, disconnect timeout 5000 ms | Linux, GCC 16, loopback | Disconnect reported 4903–4905 ms after close |
 | M1-T01 | `fix/embedder-delay-increase` | `embedder_contracts.py delay-increase --expect pass`, 20 runs; delay 0→7 at frame 200 and 0→2 at frame 50 on both peers | Linux, GCC 16, loopback | 20 of 20 pass; both extra cases finish with equal checksums |
 | M1-T02 | `fix/embedder-delay-increase` | `udp_receive_contract`, against the new loop and against `master`'s | Linux, GCC 16, fake platform | Passes; against `master`'s loop it fails 4 checks (a datagram behind an error waits for the next poll) |
+| M2-T01 | `feat/embedder-diagnostics` | `diagnostics_*` contracts | Linux, GCC 16, fake platform | 250 failed sends and 250 failed receives each reach the handler 12 times; ASSERT reaches the handler once, then the default UI only when not suppressed, then exits |
+| M2-T02 | `feat/embedder-diagnostics` | `embedder_contracts.py synctest-mismatch --expect pass`; opt-in run | Linux, GCC 16 | Result `mismatches=31 first=30`, handler called 31 times, 0 files by default; 120 files with logging on |
+| M2-T03 | `feat/embedder-diagnostics` | `ctest` (full) | Linux, GCC 16 | 56 of 56 pass. With `exit(0)` and a suppressible `stderr` line restored, the 6 new cases fail and the 2 existing assertion cases still pass |
+| M2 | `feat/embedder-diagnostics` | `ctest` | Linux, GCC 16 | 43 of 43 pass, exports and public layout included |
 | M1 | `fix/embedder-delay-increase` | `ctest` | Linux, GCC 16 | 38 of 38 pass |
 | M0 | `test/embedder-support-m0` on `7555dba` | `ctest` | Linux, GCC 16 | 37 of 37 pass; `--expect pass` exits 1 for each contract |
 | Discovery | Frame Perfect run 49171465112 | `e2e-tailscale.yml` | GitHub runners, Tailscale | 13 cross-machine pairs (Linux, Windows x64/x86, Android) and the NAT lab pass on the vendored GGPO: the baseline to keep |

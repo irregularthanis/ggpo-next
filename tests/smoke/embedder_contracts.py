@@ -115,6 +115,12 @@ def synctest_mismatch(executable, timeout_seconds):
         return "unexpected", "the mismatch at frame 30 was not reported"
     if frames != 60:
         return "unexpected", f"session stopped at frame {frames}"
+    # From M2 the fixture also reports ggpo_get_synctest_result and how often
+    # the diagnostic handler saw a mismatch: frames 30-60, first 30.
+    result = re.search(r"synctest-result: mismatches=(\d+) first=(-?\d+) "
+                       r"handler=(\d+)", output)
+    if result and tuple(int(value) for value in result.groups()) != (31, 30, 31):
+        return "unexpected", f"wrong SyncTest result: {result.group(0)}"
     detail = f"mismatch reported, 60 frames run, {files} synclog files"
     return ("pass" if files == 0 else "master-failure"), detail
 

@@ -6,6 +6,7 @@
  */
 
 #include "synctest.h"
+#include "diagnostics.h"
 
 SyncTestBackend::SyncTestBackend(GGPOSessionCallbacks *cb,
                                  char *gamename,
@@ -20,6 +21,9 @@ SyncTestBackend::SyncTestBackend(GGPOSessionCallbacks *cb,
    _rollingback = false;
    _running = false;
    _logfp = NULL;
+   _logging = false;
+   _mismatches = 0;
+   _first_mismatch_frame = GameInput::NullFrame;
    _current_input.erase();
    snprintf(_game, ARRAY_SIZE(_game), "%s", gamename);
 
@@ -140,12 +144,12 @@ SyncTestBackend::IncrementFrame(void)
          _saved_frames.pop();
 
          if (info.frame != _sync.GetFrameCount()) {
-            RaiseSyncError("Frame number %d does not match saved frame number %d", info.frame, frame);
+            RaiseSyncError(info.frame, "Frame number %d does not match saved frame number %d", info.frame, frame);
          }
          int checksum = _sync.GetLastSavedFrame().checksum;
          if (info.checksum != checksum) {
             LogSaveStates(info);
-            RaiseSyncError("Checksum for frame %d does not match saved (%d != %d)", frame, checksum, info.checksum);
+            RaiseSyncError(info.frame, "Checksum for frame %d does not match saved (%d != %d)", frame, checksum, info.checksum);
          }
          printf("Checksum %08d for frame %d matches.\n", checksum, info.frame);
          free(info.buf);
@@ -158,7 +162,7 @@ SyncTestBackend::IncrementFrame(void)
 }
 
 void
-SyncTestBackend::RaiseSyncError(const char *fmt, ...)
+SyncTestBackend::RaiseSyncError(int frame, const char *fmt, ...)
 {
    char buf[1024];
    va_list args;
@@ -166,9 +170,33 @@ SyncTestBackend::RaiseSyncError(const char *fmt, ...)
    vsnprintf(buf, ARRAY_SIZE(buf), fmt, args);
    va_end(args);
 
+   if (_mismatches++ == 0) {
+      _first_mismatch_frame = frame;
+   }
    puts(buf);
    EndLog();
-   ggpo_platform::AssertFailed(buf);
+   // The session continues either way (D2); the handler may skip the UI,
+   // but not the platform's trace.
+   ggpo_platform::AssertFailed(
+      buf, ggpo_diagnostics::Report(GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH, buf));
+}
+
+GGPOErrorCode
+SyncTestBackend::GetSyncTestResult(GGPOSyncTestResult *result)
+{
+   result->mismatches = _mismatches;
+   result->first_mismatch_frame = _first_mismatch_frame;
+   return GGPO_OK;
+}
+
+GGPOErrorCode
+SyncTestBackend::SetSyncTestLogging(bool enabled)
+{
+   if (!enabled) {
+      EndLog();
+   }
+   _logging = enabled;
+   return GGPO_OK;
 }
 
 GGPOErrorCode
@@ -184,6 +212,10 @@ void
 SyncTestBackend::BeginLog(int saving)
 {
    EndLog();
+   // Two files per frame add up quickly, so they are opt-in (D3).
+   if (!_logging) {
+      return;
+   }
 
    char filename[1024];
    ggpo_platform::EnsureDirectory("synclogs");
@@ -207,6 +239,9 @@ SyncTestBackend::EndLog()
 void
 SyncTestBackend::LogSaveStates(SavedInfo &info)
 {
+   if (!_logging) {
+      return;
+   }
    char filename[1024];
    snprintf(filename, ARRAY_SIZE(filename), "synclogs/state-%04d-original.log", _sync.GetFrameCount());
    _callbacks.log_game_state(filename, (unsigned char *)info.buf, info.cbuf);

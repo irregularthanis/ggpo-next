@@ -7,6 +7,7 @@
 
 #include "types.h"
 #include "udp.h"
+#include "diagnostics.h"
 
 Udp::Udp() :
    _network_started(false),
@@ -51,10 +52,14 @@ Udp::SendTo(char *buffer, int len,
       // UDP may drop any datagram, and the protocol already retransmits sync
       // requests, inputs and acks. A full send buffer or a transient error is
       // therefore a lost packet, not a fatal condition.
-      Log("send of %d bytes to %s failed (%s, native error %d); dropping packet.\n",
-          len, formatted,
-          result == ggpo_platform::IO_WOULD_BLOCK ? "would block" : "error",
-          _socket.LastError());
+      char message[160];
+      snprintf(message, ARRAY_SIZE(message),
+               "send of %d bytes to %s failed (%s, native error %d); dropping packet",
+               len, formatted,
+               result == ggpo_platform::IO_WOULD_BLOCK ? "would block" : "error",
+               _socket.LastError());
+      Log("%s.\n", message);
+      ggpo_diagnostics::Report(GGPO_DIAGNOSTIC_SEND_FAILED, message);
       return;
    }
    Log("sent packet length %d to %s.\n", len, formatted);
@@ -78,7 +83,12 @@ Udp::OnLoopPoll(void *cookie)
          break;
       }
       if (result == ggpo_platform::IO_ERROR) {
-         Log("receive failed (error %d).\n", _socket.LastError());
+         char message[96];
+         snprintf(message, ARRAY_SIZE(message),
+                  "receive failed (native error %d); reading on",
+                  _socket.LastError());
+         Log("%s.\n", message);
+         ggpo_diagnostics::Report(GGPO_DIAGNOSTIC_RECEIVE_FAILED, message);
          if (++errors >= MAX_RECEIVE_ERRORS_PER_POLL) {
             break;
          }

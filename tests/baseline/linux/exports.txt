@@ -4,12 +4,15 @@ ggpo_advance_frame
 ggpo_close_session
 ggpo_disconnect_player
 ggpo_get_network_stats
+ggpo_get_synctest_result
 ggpo_idle
 ggpo_log
 ggpo_logv
+ggpo_set_diagnostic_handler
 ggpo_set_disconnect_notify_start
 ggpo_set_disconnect_timeout
 ggpo_set_frame_delay
+ggpo_set_synctest_logging
 ggpo_start_session
 ggpo_start_spectating
 ggpo_start_synctest

@@ -39,13 +39,27 @@ if ($LASTEXITCODE -ne 0) { throw "Frozen Windows baseline qualification failed" 
     -EvidenceDirectory $candidateEvidence
 if ($LASTEXITCODE -ne 0) { throw "Candidate qualification failed" }
 
+# The wire must not change at all. The public surface may grow: every frozen
+# export and layout line must still be present unchanged, and new lines (added
+# exports, types and enum values) are allowed and recorded in the evidence.
+$additions = @()
 foreach ($artifact in @("exports.txt", "public-layout.txt", "packet-layout.txt")) {
     $difference = Compare-Object `
         (Get-Content (Join-Path $baselineEvidence $artifact)) `
         (Get-Content (Join-Path $candidateEvidence $artifact))
-    if ($difference) {
-        $difference | Format-Table | Out-String | Write-Error
+    $removed = @($difference | Where-Object { $_.SideIndicator -eq "<=" })
+    $added = @($difference | Where-Object { $_.SideIndicator -eq "=>" })
+    if ($artifact -eq "packet-layout.txt" -and $difference) {
+        $difference | Format-Table | Out-String | Write-Host
         throw "Windows baseline and candidate $artifact evidence differs"
+    }
+    if ($removed.Count -gt 0) {
+        $difference | Format-Table | Out-String | Write-Host
+        throw "Candidate $artifact drops or changes frozen entries"
+    }
+    foreach ($line in $added) {
+        Write-Host "addition in ${artifact}: $($line.InputObject)"
+        $additions += "${artifact}: $($line.InputObject)"
     }
 }
 
@@ -81,10 +95,11 @@ if ($checksums[0] -ne $checksums[1]) {
     baseline_source = (git -C $baseline rev-parse HEAD)
     candidate_source = (git -C $repo rev-parse HEAD)
     compared = @("exports", "public layout", "packet layout")
+    additions = $additions
     cross_revision = @("baseline executable with candidate DLL", "candidate executable with baseline DLL")
     frames = 180
     checksum = $checksums[0]
 } | ConvertTo-Json | Set-Content -Encoding ascii `
     (Join-Path $EvidenceRoot "final-comparison.json")
 
-Write-Host "Windows baseline and candidate contracts and cross-revision runtime behavior match."
+Write-Host "Windows candidate keeps every frozen contract ($($additions.Count) additions) and cross-revision runtime behavior matches."

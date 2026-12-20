@@ -225,10 +225,12 @@ checks as Release; the scheduled MSVC AddressSanitizer lane below covers memory
 errors more thoroughly than the debug runtime.
 
 The final [Windows compatibility verifier](../../scripts/ci/verify_windows_compatibility.ps1)
-builds the frozen Windows baseline and the current candidate. It compares
-exports and layouts, then runs both cross-revision directions: the baseline
-executable with the candidate DLL and the candidate executable with the
-baseline DLL.
+builds the frozen Windows baseline and the current candidate. The packet
+layout must be identical. Exports and the public layout may only grow: every
+frozen line must still be present unchanged, and the new lines are listed in
+the evidence (`final-comparison.json`, `additions`). It then runs both
+cross-revision directions: the baseline executable with the candidate DLL and
+the candidate executable with the baseline DLL.
 
 [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml)
 also builds static GGPO with MSVC `/fsanitize=address` on x64 and runs the full
@@ -527,7 +529,13 @@ libraries, which is the default.
 | `embedder_contract_harness` | [`test_embedder_contracts.py`](../../tests/smoke/test_embedder_contracts.py) | The [embedder contracts](#embedder-contracts) harness prints each run's output and results whenever an outcome differs from the expected one, and only then (peers stubbed) |
 | `<platform>_embedder_close-notice` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer closes its session; how soon the other one reports the disconnect ([embedder contracts](#embedder-contracts)) |
 | `<platform>_embedder_delay-increase` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
-| `<platform>_embedder_synctest-mismatch` ³ | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
+| `<platform>_embedder_synctest-mismatch` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
+| `<platform>_synctest_logging_opt_in` | [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | With `ggpo_set_synctest_logging` on (`GGPO_SMOKE_SYNCTEST_LOGS=1`), SyncTest still writes its `synclogs/` files |
+| `<platform>_native_receive_contract` | [`native_receive_test.cpp`](../../tests/platform/native_receive_test.cpp) | A send to a closed port does not fail the next receive on the native adapter |
+| `<platform>_native_assert_suppressed` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | A failed `ASSERT` on the native adapter with a handler that takes over: exit status 1; the stderr line on POSIX, none on Windows |
+| `<platform>_native_assert_default` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | POSIX only (on Windows it would open the message box): no handler, the stderr line, exit status 1 |
+| `<platform>_native_assert_debugger_wait` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | POSIX only: with `ggpo.debugger.wait=1` the process stops itself (`SIGSTOP`) after the stderr line even though the handler took over, and exits with status 1 after `SIGCONT`. Skipped under the Android device launcher |
+| `<platform>_synctest_mismatch_trace` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | Mismatches with a handler that takes over: the stderr line on POSIX, none on Windows; the run completes with status 0 |
 | `<platform>_static_synctest_smoke` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp) | SyncTest again, linked to the static library |
 | `<platform>_static_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py) | Peer loopback again, linked to the static library |
 | `<platform>_platform_conformance` | [`platform_conformance_test.cpp`](../../tests/platform/conformance/platform_conformance_test.cpp) | The native OS adapter: clock, waits, config, endpoints, UDP lifecycle |
@@ -549,9 +557,13 @@ libraries, which is the default.
 | `timesync_contract` | [`timesync_test.cpp`](../../tests/unit/timesync_test.cpp) | Frame-advantage estimation and recommended waits |
 | `core_utilities_contract` | [`core_utilities_test.cpp`](../../tests/unit/core_utilities_test.cpp) | Ring buffer, static buffer and bit-vector encoding |
 | `protocol_contract` | [`protocol_test.cpp`](../../tests/unit/protocol_test.cpp) | Packet validation: exact sizes, truncated, trailing or unknown messages |
+| `diagnostics_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | Send and receive failures reach the diagnostic handler, rate-limited per kind |
+| `diagnostics_assert_suppressed_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a non-zero return skips the default UI |
+| `diagnostics_assert_default_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a zero return keeps the default UI |
+| `diagnostics_assert_suppressed_exit`, `diagnostics_assert_default_exit` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | The same two cases: the platform reports the assertion once either way, and the process exits with status 1 |
 | `udp_receive_contract` | [`udp_receive_test.cpp`](../../tests/unit/udp_receive_test.cpp) | A failed receive skips one datagram and the loop keeps reading, bounded per poll |
 | `udp_send_contract` | [`udp_send_test.cpp`](../../tests/unit/udp_send_test.cpp) | A failed UDP send (would block or error) is logged and dropped, never an assertion |
-| `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 public entry points: construction, lifecycle, null guards, config, logging |
+| `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 original public entry points: construction, lifecycle, null guards, config, logging |
 | `fake_platform_conformance` | [`platform_conformance_test.cpp`](../../tests/platform/conformance/platform_conformance_test.cpp) | The shared adapter conformance contract against the fake adapter |
 | `vectorwar_state_contract` | [`gamestate_contract_test.cpp`](../../tests/vectorwar/gamestate_contract_test.cpp) | Vector War simulation hits the canonical checkpoints over 180 frames |
 | `vectorwar_gameplay_contract` | [`gameplay_determinism_test.cpp`](../../tests/vectorwar/gameplay_determinism_test.cpp) | Vector War starts and initialization are identical on every platform |
@@ -568,8 +580,6 @@ libraries, which is the default.
 ¹ Needs the headless Vector War app, which MinGW does not build.
 ² Native builds only (Linux, Windows MSVC, MinGW, macOS): a cross-compiled Android test
 cannot reach the build host's loopback server.
-³ Not on Windows yet: on the unfixed code the failure stops in a modal
-assertion dialog. Each joins the Windows lanes with its fix.
 
 ### Coverage map
 
@@ -627,7 +637,9 @@ MinGW uses the Windows runtime adapter but remains a separate compiler, ABI,
 packaging and interoperability lane.
 
 [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp)
-calls all 16 exports declared by [`ggponet.h`](../../src/include/ggponet.h).
+calls the 16 original exports declared by [`ggponet.h`](../../src/include/ggponet.h);
+the entry points added since 1.1.0 have their own contracts
+(`diagnostics_contract` and the embedder contracts).
 It shares one fake-platform production core across every platform build, so
 null-session, construction, backend lifecycle, configuration, logging, and
 cleanup expectations do not diverge by host or toolchain.
@@ -646,8 +658,9 @@ is the single assertion source compiled against the fake, Windows, Linux,
 Android and macOS adapters. It exercises clocks, waits, process identity, configuration
 defaults, directory handling, endpoints, network lifetime, and UDP lifecycle. All 16
 callable platform operations plus socket construction/destruction are linked.
-`AssertFailed` is link-checked but not invoked because the Windows contract
-opens a modal diagnostic; platform setup and system-library linkage remain
+`AssertFailed` is link-checked and invoked only without its UI
+(`show_ui` false), because with it the Windows contract opens a modal
+diagnostic; platform setup and system-library linkage remain
 adapter-specific.
 
 ### Validation flow
@@ -870,8 +883,10 @@ error: none
 | `close-notice` | Player 1 closes its session; player 2 must report `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` well before the 5000 ms disconnect timeout | Player 2 sees the disconnect only when the timeout expires (about 4.9 s) |
 | `synctest-mismatch` | A SyncTest session whose checksum is salted from frame 30 | The mismatch is reported and the session runs on, but two log files per frame land in `synclogs/` |
 
-Registered as `pass` (fixed): `delay-increase` (M1, on every platform
-including Windows).
+Registered as `pass` (fixed): `delay-increase` (M1) and
+`synctest-mismatch` (M2: the mismatches are counted by
+`ggpo_get_synctest_result` and no `synclogs/` files are written by default),
+on every platform including Windows.
 
 The peer fixture takes these options from the environment; ordinary runs set
 none of them:

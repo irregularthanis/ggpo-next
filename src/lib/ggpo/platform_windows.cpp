@@ -51,10 +51,15 @@ ggpo_platform::ProcessId()
    return (uint32)GetCurrentProcessId();
 }
 
+// The message box blocks until dismissed, which leaves time to attach a
+// debugger (the message carries the pid). The embedder's diagnostic handler
+// may suppress it (show_ui false).
 void
-ggpo_platform::AssertFailed(const char *message)
+ggpo_platform::AssertFailed(const char *message, bool show_ui)
 {
-   MessageBoxA(NULL, message, "GGPO Assertion Failed", MB_OK | MB_ICONEXCLAMATION);
+   if (show_ui) {
+      MessageBoxA(NULL, message, "GGPO Assertion Failed", MB_OK | MB_ICONEXCLAMATION);
+   }
 }
 
 bool

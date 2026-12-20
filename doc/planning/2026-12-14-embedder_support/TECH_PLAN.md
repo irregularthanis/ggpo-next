@@ -124,17 +124,26 @@ typedef int (GGPO_CALL *GGPODiagnosticHandler)(const GGPODiagnostic *d, void *us
 GGPO_API void GGPO_CALL ggpo_set_diagnostic_handler(GGPODiagnosticHandler h, void *user);
 ```
 
-- `ASSERT` builds its text as today, calls the handler, shows the default UI
-  unless the handler returned non-zero, then exits as today.
-- Non-fatal kinds are rate-limited per kind (the first few, then one in N), so
-  a dead network cannot flood the game's log.
+- `ASSERT` builds its text as today, calls the handler, then
+  `ggpo_platform::AssertFailed(message, show_ui)` with `show_ui` false when
+  the handler returned non-zero, then exits with `EXIT_FAILURE` (D1, revised
+  2026-12-20).
+- `AssertFailed` on POSIX writes its `stderr` line whatever `show_ui` is: it
+  blocks nothing and may be the only trace. With `ggpo.debugger.wait` set it
+  then prints the pid and stops the process with `SIGSTOP` until a debugger
+  attaches or `SIGCONT` arrives. On Windows it shows `MessageBoxA` only when
+  `show_ui` is true.
+- Network kinds (`SEND_FAILED`, `RECEIVE_FAILED`) are rate-limited per kind:
+  the first 10, then every 100th, so a dead network cannot flood the game's
+  log. Assertions and SyncTest mismatches always go through, so a handler can
+  count them exactly.
 - The handler must not call back into the session.
 
 ### W4: SyncTest results
 
 - `RaiseSyncError` counts the mismatch, records the first mismatching frame
-  and reports a `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH`, whose default UI is
-  today's `AssertFailed`. The session then continues, as on `master` (D2).
+  and reports a `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH`, then calls
+  `AssertFailed` as `ASSERT` does (the handler decides only `show_ui`). The session then continues, as on `master` (D2).
 - `ggpo_get_synctest_result(session, GGPOSyncTestResult *out)` fills
   `{ int mismatches; int first_mismatch_frame; }`; on a non-SyncTest session
   it returns `GGPO_ERRORCODE_UNSUPPORTED`.
@@ -233,11 +242,12 @@ are kept unchanged.
 | --- | --- |
 | W1 | Two-peer contract: one peer raises its delay from 0 to 3 at frame 200; both reach the same checksum. Plus an input-queue unit contract for the padded frames. |
 | W3 | Negative contract: a forced `ASSERT` with a handler installed records the text and kind before exit; with the handler returning non-zero, no default UI (Windows: no `MessageBoxA`, checked through the platform seam). Send failures reach the handler and are rate-limited. |
+| W3 (D1 revised) | Native adapter: exit status 1 with and without a handler; POSIX `stderr` line even when suppressed, none on Windows; `ggpo.debugger.wait` stops the process (`SIGSTOP`) and it exits after `SIGCONT`; SyncTest mismatches keep their `stderr` line under a suppressing handler. Fake adapter: the platform is reached once whether or not the UI is shown |
 | W4 | SyncTest with a forced checksum mismatch: the count and first frame are reported; the session continues (D2); no `synclogs/` files unless enabled. |
 | W5 | Two-peer contract: closing one session makes the other report `DISCONNECTED_FROM_PEER` well before the disconnect timeout; three `Input` messages with the bit on the wire. |
 | W6 | Wire vectors for type 8 (exact bytes); loopback send/poll, both directions, with `player` reported; nothing on the wire while disabled (packet capture); disabled peer's type 8 dropped; malformed type 8 (`len > 640`, size mismatch) dropped; messages leave inputs, rollbacks and checksums unchanged. |
 | W7 | Release-job audits: glibc ceiling on Linux; recorded NDK and a minimum-NDK consumer build on Android. |
-| W8 | Windows contract: a peer closes its socket; the other keeps receiving from a third endpoint and reports `RECEIVE_FAILED` at most once per rate window. |
+| W8 | Native contract on every platform: after a send to a closed port, the next receive returns a live peer's datagram, not an error. Portable contract: a failed receive does not stop the loop, and a socket that keeps failing stops after 16 per poll. |
 | All | The cross-platform E2E matrix runs unchanged; the exports and ABI checks list the additions. |
 
 Mixed-version behavior against Frame Perfect's vendored GGPO is proven on the
@@ -252,6 +262,7 @@ Decided on 2026-12-14: every recommendation below was accepted.
 | # | Question | Decision |
 | --- | --- | --- |
 | D1 | May the handler skip the default assertion UI? Does the process still exit? | Yes to skipping the UI (a game shows its own message or none on a server). The exit stays as today; changing it is a separate, wider change. |
+| D1 (revised 2026-12-20) | Same questions, after review of #48 on non-Windows platforms | The handler suppresses only blocking UI: the POSIX `stderr` line is always written. A failed assertion exits with `EXIT_FAILURE`, not 0 (owner's choice: an assertion must not look like a clean exit); `exit` rather than `abort` keeps atexit hooks and avoids a second Windows debug-runtime dialog. No dialogs on POSIX (no portable API; headless hosts would block); instead `ggpo.debugger.wait` stops the process for a debugger. Behavior changes for the release notes; no ABI or API change |
 | D2 | SyncTest default on mismatch | Revised on 2026-12-14. The first decision (keep ending the process, add an opt-in to continue) assumed `master` exits; M0-T03 showed it reports and continues. Decision: keep that default, reported through the diagnostic handler; no option. Existing users see no change. |
 | D3 | Per-frame SyncTest logs | Opt-in through `ggpo_set_synctest_logging(session, 1)`. A behavior change for current users, justified by the disk cost; noted in the release notes. |
 | D4 | Graceful close inside `ggpo_close_session` or a separate call | Inside `ggpo_close_session` for P2P sessions: every game benefits and needs no new call; the bit is already understood by all peers. |
