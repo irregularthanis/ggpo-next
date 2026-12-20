@@ -35,6 +35,8 @@ WORKFLOW_AREAS = {
     "owner-approval.yml": (),
     # Runs itself on every pull request; no build depends on it.
     "repository-rules.yml": (),
+    # Manual only; editing it needs no build.
+    "macos-network-diagnostics.yml": (),
 }
 
 WIN32_FRONTEND = ("win32_*", "gdi_*", "main.cpp", "ggpo_perfmon.*", "*.rc",
@@ -48,6 +50,9 @@ RULES = (
     # rule could silently skip a workflow.
     ((".github/ci/affected_areas.py", ".github/ci/tests/test_affected_areas.py",
       ".github/workflows/classify-changes.yml"), ALL),
+    # Decides whether a master push skips the workflows its pull request
+    # already ran in full on the same tree.
+    ((".github/ci/tested_merge.py",), ALL),
     # Decides whether a missing macOS runner excuses a failed macOS job in
     # the macOS and native E2E aggregate checks.
     ((".github/ci/runner_availability.py",), ("macos", "e2e")),

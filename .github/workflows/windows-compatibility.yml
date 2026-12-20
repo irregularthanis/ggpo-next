@@ -19,6 +19,7 @@ jobs:
       base: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
       force: ${{ github.event_name == 'workflow_dispatch' }}
       area: windows
+      skip-tested-merge: true
 
   baseline:
     needs: changes

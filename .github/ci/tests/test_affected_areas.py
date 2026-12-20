@@ -64,11 +64,19 @@ class Rules(unittest.TestCase):
     def test_classifier_tests_run_everything(self):
         self.check(".github/ci/tests/test_affected_areas.py", a.AREAS)
 
+    def test_tested_merge_runs_everything(self):
+        self.check(".github/ci/tested_merge.py", a.AREAS)
+
     def test_runner_availability_runs_the_workflows_it_decides(self):
         self.check(".github/ci/runner_availability.py", ("macos", "e2e"))
 
     def test_arm32_exec_runs_the_android_workflow(self):
         self.check(".github/ci/arm32_exec.sh", ("android",))
+
+    def test_macos_network_diagnostics_run_no_build(self):
+        for path in (".github/workflows/macos-network-diagnostics.yml",
+                     ".github/ci/macos_network_repeat.sh"):
+            self.check(path, ())
 
     def test_other_repository_rules_run_no_build(self):
         # repository-rules.yml runs these on every pull request instead.
