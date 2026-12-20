@@ -939,7 +939,7 @@ static int GGPO_CALL on_ggpo_diagnostic(const GGPODiagnostic *d, void *user)
 ggpo_set_diagnostic_handler(on_ggpo_diagnostic, NULL);
 ```
 
-0以外を返すと、アサーションとSyncTestの不一致について標準のUI（Windowsではメッセージボックス、それ以外ではstderr）を表示しません。アサーションが失敗した場合、その後プロセスは終了します。ネットワークの失敗は回数が制限されます。ハンドラーからセッションを呼び出してはいけません。[`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler)（英語）を参照してください。
+0以外を返すと、アサーションとSyncTestの不一致についてWindowsのメッセージボックスを表示しません。Linux、macOS、Androidでの標準の出力はstderrへの1行で、ハンドラーの戻り値にかかわらず出力されます。アサーションが失敗した場合、その後プロセスは終了します。1.1.0以降の終了ステータスは`EXIT_FAILURE`です（以前は0でした）。これらのプラットフォームでアサーションをデバッグするには、`env ggpo.debugger.wait=1`を付けてゲームを実行します。プロセスはstderrの行を出力した後に停止し、その行に`gdb -p`または`lldb -p`でアタッチするためのpidが表示されます（`SIGCONT`で再開します）。ネットワークの失敗は回数が制限されます。ハンドラーからセッションを呼び出してはいけません。[`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler)（英語）を参照してください。
 
 <a id="tuning-your-application-frame-delay-vs-speculative-execution"></a>
 ## アプリケーションのチューニング: フレーム遅延 vs 投機的実行

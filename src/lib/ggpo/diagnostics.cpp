@@ -45,9 +45,8 @@ ggpo_diagnostics::Report(GGPODiagnosticKind kind, const char *message)
 void
 ggpo_diagnostics::AssertionFailed(const char *message)
 {
-   if (Report(GGPO_DIAGNOSTIC_ASSERTION, message)) {
-      ggpo_platform::AssertFailed(message);
-   }
+   // The platform always writes its trace; the handler only decides the UI.
+   ggpo_platform::AssertFailed(message, Report(GGPO_DIAGNOSTIC_ASSERTION, message));
 }
 
 void

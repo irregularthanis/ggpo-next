@@ -175,10 +175,10 @@ SyncTestBackend::RaiseSyncError(int frame, const char *fmt, ...)
    }
    puts(buf);
    EndLog();
-   // The session continues either way (D2); the handler may skip the UI.
-   if (ggpo_diagnostics::Report(GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH, buf)) {
-      ggpo_platform::AssertFailed(buf);
-   }
+   // The session continues either way (D2); the handler may skip the UI,
+   // but not the platform's trace.
+   ggpo_platform::AssertFailed(
+      buf, ggpo_diagnostics::Report(GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH, buf));
 }
 
 GGPOErrorCode

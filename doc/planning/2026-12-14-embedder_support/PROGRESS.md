@@ -60,6 +60,12 @@ modal dialog there.
 - [x] M2-T02: W4: `ggpo_get_synctest_result`, `ggpo_set_synctest_logging`
   (off by default, D3); M0-T03 passes on every platform, with the result
   checked; `*_synctest_logging_opt_in` proves the logs still work when on.
+- [x] M2-T03: D1 revised (2026-12-20): the POSIX `stderr` line is written
+  even when the handler suppresses the UI; a failed `ASSERT` exits with
+  `EXIT_FAILURE`; `ggpo.debugger.wait` stops a POSIX process for a debugger.
+  Contracts: `diagnostics_assert_{suppressed,default}_exit`,
+  `*_native_assert_{suppressed,default,debugger_wait}`,
+  `*_synctest_mismatch_trace`.
 
 ### M3: Graceful close (depends: M0)
 
@@ -94,8 +100,9 @@ modal dialog there.
   `1.1.0`.
 - [ ] M6-T02: Docs: `API.md`, `Networking.md` (type 8),
   `Synchronization.md` (delay changes), `Testing.md`.
-- [ ] M6-T03: Release notes (D3 and D4 behavior changes called out); tag and
-  packages.
+- [ ] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
+  assertion exit status 1, POSIX `stderr` line under a handler,
+  `ggpo.debugger.wait`); tag and packages.
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
 
 ## Evidence ledger
@@ -112,6 +119,7 @@ modal dialog there.
 | M1-T02 | `fix/embedder-delay-increase` | `udp_receive_contract`, against the new loop and against `master`'s | Linux, GCC 16, fake platform | Passes; against `master`'s loop it fails 4 checks (a datagram behind an error waits for the next poll) |
 | M2-T01 | `feat/embedder-diagnostics` | `diagnostics_*` contracts | Linux, GCC 16, fake platform | 250 failed sends and 250 failed receives each reach the handler 12 times; ASSERT reaches the handler once, then the default UI only when not suppressed, then exits |
 | M2-T02 | `feat/embedder-diagnostics` | `embedder_contracts.py synctest-mismatch --expect pass`; opt-in run | Linux, GCC 16 | Result `mismatches=31 first=30`, handler called 31 times, 0 files by default; 120 files with logging on |
+| M2-T03 | `feat/embedder-diagnostics` | `ctest` (full) | Linux, GCC 16 | 56 of 56 pass. With `exit(0)` and a suppressible `stderr` line restored, the 6 new cases fail and the 2 existing assertion cases still pass |
 | M3-T01 | `feat/embedder-graceful-close` | `embedder_contracts.py close-notice --expect pass`; `goodbye_contract` | Linux, GCC 16, loopback and fake platform | Disconnect reported 1–2 ms after close (`master`: about 4900 ms); three goodbye packets with consecutive sequence numbers |
 | M3-T02 | `feat/embedder-graceful-close` | `close-notice` with the harness fix removed, then restored | Linux, GCC 16 | Without it the observer counts the goodbye as unexpected and the contract fails; with it, 0 |
 | M3 | `feat/embedder-graceful-close` | `ctest`, Vector War headless included | Linux, GCC 16 | 47 of 47 pass |

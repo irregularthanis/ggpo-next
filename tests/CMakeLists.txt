@@ -447,8 +447,9 @@ target_link_libraries(ggpo_public_api_contract PRIVATE ggpo_fake_core)
 add_test(NAME public_api_contract COMMAND ggpo_public_api_contract)
 set_tests_properties(public_api_contract PROPERTIES LABELS "portable;api")
 
-# Diagnostic handler and SyncTest results (embedder plan W3, W4). ASSERT
-# exits with status 0, so every case requires its explicit result line.
+# Diagnostic handler and SyncTest results (embedder plan W3, W4). A failed
+# ASSERT exits with EXIT_FAILURE; the cases below that predate that require
+# their explicit result line, and the *_exit cases add the exit status.
 add_executable(ggpo_diagnostics_contract contract/diagnostics_contract_test.cpp)
 ggpo_configure_static_test(ggpo_diagnostics_contract)
 target_include_directories(ggpo_diagnostics_contract PRIVATE
@@ -471,6 +472,21 @@ set_tests_properties(diagnostics_assert_default_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "assertion: handler_calls=1 kind=0 default_ui=1 message_ok=1"
     FAIL_REGULAR_EXPRESSION "unreachable"
     LABELS "portable;api")
+# The platform's trace is reported whether or not the handler took over, and
+# the process exits with EXIT_FAILURE (1) in both cases.
+set(GGPO_ASSERTION_PROCESS ${CMAKE_CURRENT_SOURCE_DIR}/contract/assertion_process.py)
+add_test(NAME diagnostics_assert_suppressed_exit
+    COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+            --expect "handler_calls=1 kind=0 default_ui=0 message_ok=1 reports=1"
+            --reject "unreachable"
+            -- $<TARGET_FILE:ggpo_diagnostics_contract> assert-suppress)
+add_test(NAME diagnostics_assert_default_exit
+    COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+            --expect "handler_calls=1 kind=0 default_ui=1 message_ok=1 reports=1"
+            --reject "unreachable"
+            -- $<TARGET_FILE:ggpo_diagnostics_contract> assert-default)
+set_tests_properties(diagnostics_assert_suppressed_exit diagnostics_assert_default_exit
+    PROPERTIES LABELS "portable;api")
 
 # Compile one assertion source against both the fake and selected native
 # adapters so platform drift cannot hide behind OS-specific test logic.
@@ -501,6 +517,76 @@ set_tests_properties(${GGPO_SMOKE_PREFIX}_native_receive_contract PROPERTIES
     LABELS "native;platform;network")
 set_tests_properties(${GGPO_SMOKE_PREFIX}_platform_conformance
     PROPERTIES LABELS "native;platform")
+
+# A failed ASSERT on the real adapter (W3, D1): exit status 1, and on POSIX
+# the stderr trace even when the handler took over. Windows runs only the
+# handler case, since the default opens a modal message box.
+add_executable(ggpo_native_assert_contract
+    platform/native_assert_test.cpp
+    ${PROJECT_SOURCE_DIR}/src/lib/ggpo/diagnostics.cpp
+    ${PROJECT_SOURCE_DIR}/src/lib/ggpo/log.cpp)
+ggpo_configure_test(ggpo_native_assert_contract)
+ggpo_configure_platform(ggpo_native_assert_contract)
+set(GGPO_ASSERT_TRACE "GGPO assertion failed: Assertion: 1 == 2")
+if(WIN32)
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --expect "native assertion: handler_calls=1"
+                --reject "unreachable" --reject "${GGPO_ASSERT_TRACE}"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> suppress)
+    set_tests_properties(${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        PROPERTIES LABELS "native;platform;api")
+else()
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --expect "native assertion: handler_calls=1"
+                --expect "${GGPO_ASSERT_TRACE}"
+                --reject "unreachable" --reject "stopped for a debugger"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> suppress)
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_default
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --expect "native assertion: handler_calls=0"
+                --expect "${GGPO_ASSERT_TRACE}"
+                --reject "unreachable" --reject "stopped for a debugger"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> default)
+    # ggpo.debugger.wait stops the process (SIGSTOP) after the trace, even
+    # when the handler took over; SIGCONT lets it exit. Skipped (77) under
+    # the Android device launcher, which cannot stop a remote process.
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_debugger_wait
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --debugger-wait
+                --expect "native assertion: handler_calls=1"
+                --expect "${GGPO_ASSERT_TRACE}"
+                --expect "process [0-9]+ stopped for a debugger"
+                --reject "unreachable"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> suppress)
+    set_tests_properties(
+        ${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        ${GGPO_SMOKE_PREFIX}_native_assert_default
+        ${GGPO_SMOKE_PREFIX}_native_assert_debugger_wait
+        PROPERTIES LABELS "native;platform;api")
+    set_tests_properties(${GGPO_SMOKE_PREFIX}_native_assert_debugger_wait
+        PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endif()
+
+# SyncTest mismatches take the same path: the fixture's handler takes over,
+# so Windows shows no message box, while POSIX still writes each mismatch to
+# stderr. The session runs on and the fixture exits 0.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-trace)
+if(WIN32)
+    set(GGPO_MISMATCH_TRACE_CHECK --reject "GGPO assertion failed: Checksum for frame")
+else()
+    set(GGPO_MISMATCH_TRACE_CHECK --expect "GGPO assertion failed: Checksum for frame 30 ")
+endif()
+add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_mismatch_trace
+    COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 0
+            --expect "synctest-mismatch: frames=60"
+            ${GGPO_MISMATCH_TRACE_CHECK}
+            -- $<TARGET_FILE:${GGPO_SYNCTEST_MISMATCH_TARGET}>)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_mismatch_trace PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-trace
+    TIMEOUT 60
+    LABELS "native;embedder")
 
 # Exercise the sample's real deterministic simulation without a window. This
 # freezes the state path before the interactive host is made portable.
@@ -774,6 +860,7 @@ set(GGPO_PORTABLE_TEST_TARGETS
     ggpo_public_api_contract
     ggpo_diagnostics_contract
     ggpo_native_receive_contract
+    ggpo_native_assert_contract
     ggpo_fake_platform_conformance
     ggpo_native_platform_conformance
 )

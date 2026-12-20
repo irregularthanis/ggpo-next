@@ -10,6 +10,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <signal.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <stdio.h>
@@ -59,11 +60,25 @@ ggpo_platform::WaitMs(int timeout_ms)
 // Identify the process for platform-neutral logging and diagnostics.
 uint32 ggpo_platform::ProcessId() { return (uint32)getpid(); }
 
-// Report a failed internal invariant without changing the public ABI.
+// Report a failed internal invariant without changing the public ABI. The
+// stderr line blocks nothing, so it is printed even when the diagnostic
+// handler suppressed the default UI (show_ui false): it may be the only trace.
+// POSIX has no portable dialog; the counterpart of the Windows message box,
+// a pause for a debugger, is opt-in through ggpo.debugger.wait.
 void
-ggpo_platform::AssertFailed(const char *message)
+ggpo_platform::AssertFailed(const char *message, bool show_ui)
 {
+   (void)show_ui;
    fprintf(stderr, "GGPO assertion failed: %s\n", message ? message : "");
+   if (GetConfigBool("ggpo.debugger.wait", false)) {
+      const unsigned pid = (unsigned)ProcessId();
+      fprintf(stderr, "GGPO: process %u stopped for a debugger (ggpo.debugger.wait); "
+                      "attach with gdb -p %u or lldb -p %u, or send SIGCONT to go on\n",
+              pid, pid, pid);
+      fflush(stderr);
+      raise(SIGSTOP);
+   }
+   fflush(stderr);
 }
 
 // Create a directory or accept one that already exists.
