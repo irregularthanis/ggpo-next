@@ -320,6 +320,7 @@ uses the same callbacks with `ggpo_start_spectating()`.
 | Function | Phase | Result |
 | --- | --- | --- |
 | `ggpo_add_player()` | Setup | Registers one local, remote, or spectator participant and returns its handle |
+| `ggpo_set_confirmed_input_callback()` | Peer setup | Optional ordered composite input copy for an application stream |
 | `ggpo_set_frame_delay()` | Before frame synchronization | Delays a local player's input by the requested frame count |
 | `ggpo_add_local_input()` | Start of each frame | Queues and transmits one local player's raw input bytes |
 | `ggpo_synchronize_input()` | Before simulation step | Returns one input value per player, confirmed or predicted |
@@ -530,6 +531,24 @@ synchronization. The current implementation does not validate `player->size`.
 
 Sources: [`Peer2PeerBackend::AddPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L242-L261)
 and [`SyncTestBackend::AddPlayer()`](../../src/lib/ggpo/backends/synctest.cpp#L57-L65).
+
+#### `ggpo_set_confirmed_input_callback`
+
+```cpp
+GGPOErrorCode ggpo_set_confirmed_input_callback(
+    GGPOSession* session, GGPOConfirmedInputCallback callback, void* context);
+```
+
+Unreleased, additive since 1.0.0. Register or clear (null callback) before synchronization
+finishes at frame zero. A null session returns `GGPO_ERRORCODE_INVALID_SESSION`.
+Late replacement or invalid enabled dimensions return `GGPO_ERRORCODE_INVALID_REQUEST`.
+Other backends return `GGPO_ERRORCODE_UNSUPPORTED`. Success returns `GGPO_OK`.
+
+The callback receives the borrowed context, zero-based frame, borrowed concatenated
+player inputs in player order, total byte count and disconnect bitmask. The application
+owns the context through session close. Copy the bytes before returning. Do not block,
+throw, retain the pointer or call GGPO from this callback. Multiple frames can arrive in
+one poll. See [confirmed frames](Synchronization.md#confirmed-frames).
 
 #### `ggpo_set_frame_delay`
 

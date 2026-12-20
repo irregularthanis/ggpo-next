@@ -30,6 +30,7 @@ public:
    virtual GGPOErrorCode DisconnectPlayer(GGPOPlayerHandle handle);
    virtual GGPOErrorCode GetNetworkStats(GGPONetworkStats *stats, GGPOPlayerHandle handle);
    virtual GGPOErrorCode SetFrameDelay(GGPOPlayerHandle player, int delay);
+   virtual GGPOErrorCode SetConfirmedInputCallback(GGPOConfirmedInputCallback callback, void *context);
    virtual GGPOErrorCode SetDisconnectTimeout(int timeout);
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout);
 
@@ -69,6 +70,9 @@ protected:
    int                   _next_recommended_sleep;
 
    int                   _next_spectator_frame;
+   GGPOConfirmedInputCallback _confirmed_callback;
+   void                 *_confirmed_context;
+   int                   _next_confirmed_output;
    int                   _disconnect_timeout;
    int                   _disconnect_notify_start;
 

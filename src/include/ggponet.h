@@ -445,6 +445,17 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_frame_delay(GGPOSession *,
                                                     int frame_delay);
 
 /*
+ * A read-only tap of confirmed inputs. Register it before a peer
+ * session starts. Frames are delivered once in order on the session's polling
+ * thread. The input pointer is valid only for the duration of this call.
+ * With frame delay, an input can become confirmed before its frame runs.
+ * Copy bounded data and return immediately. Do not re-enter GGPO from the tap.
+ */
+#define GGPO_HAS_CONFIRMED_INPUT_CALLBACK 1
+typedef void (GGPO_CALL *GGPOConfirmedInputCallback)(void *context, int frame, const void *inputs, int size, int disconnect_flags);
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_confirmed_input_callback(GGPOSession *, GGPOConfirmedInputCallback, void *context);
+
+/*
  * ggpo_idle --
  * Should be called periodically by your application to give GGPO.net
  * a chance to do some work.  Most packet transmissions and rollbacks occur

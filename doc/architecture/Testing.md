@@ -521,6 +521,7 @@ libraries, which is the default.
 | `<platform>_public_layout` | [`public_layout.cpp`](../../tests/baseline/windows/public_layout.cpp) | Public struct sizes, offsets, enum values and callback order match the frozen ABI |
 | `<platform>_packet_layout` | [`packet_layout.cpp`](../../tests/baseline/windows/packet_layout.cpp) | Packed `UdpMsg` wire layout and packet sizes are byte-identical |
 | `<platform>_synctest_smoke` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp) | Local rollback: save, load and replay converge to the reference state |
+| `confirmed_input_contract` | [confirmed_input.cpp](../../tests/smoke/confirmed_input.cpp) | Two real loopback sessions, forced rollback, exact confirmed inputs, simulated late readers and recovery |
 | `<platform>_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two processes play 180 frames over real UDP and finish with equal checksums |
 | `<platform>_peer_schema2_loopback` | [`run_schema2_loopback.py`](../../tests/e2e/run_schema2_loopback.py) | The cross-platform result schema and completion barrier, run locally |
 | `<platform>_peer_negative_contracts` | [`peer_runner_negative.py`](../../tests/smoke/peer_runner_negative.py) | The peer runner rejects startup failure, timeout, divergence and dirty shutdown |
@@ -836,6 +837,12 @@ from ordinary peer environments, so these cases cannot weaken positive smoke
 tests.
 
 ### Embedder contracts
+
+Unreleased. Run `ctest --test-dir build -R confirmed_input_contract -V` with UDP
+ports 54826 and 54827 available. The pass marker requires 3,000 confirmed pairs and
+final agreement. The test reproduces rejection of a native late spectator and
+checks a separate application replay. Its local readers do not model a network.
+Run `ggpo_confirmed_input 54826 off` as a no-listener control.
 
 [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py) states, as
 tests, the behaviors the
