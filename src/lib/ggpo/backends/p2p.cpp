@@ -24,7 +24,10 @@ Peer2PeerBackend::Peer2PeerBackend(GGPOSessionCallbacks *cb,
     _disconnect_timeout(DEFAULT_DISCONNECT_TIMEOUT),
     _disconnect_notify_start(DEFAULT_DISCONNECT_NOTIFY_START),
     _num_spectators(0),
-    _next_spectator_frame(0)
+    _next_spectator_frame(0),
+    _confirmed_callback(NULL),
+    _confirmed_context(NULL),
+    _next_confirmed_output(0)
 {
    _callbacks = *cb;
    _synchronizing = true;
@@ -101,6 +104,21 @@ GGPOErrorCode Peer2PeerBackend::AddSpectator(char *ip,
 }
 
 GGPOErrorCode
+Peer2PeerBackend::SetConfirmedInputCallback(GGPOConfirmedInputCallback callback, void *context)
+{
+   if (!_synchronizing || _sync.GetFrameCount() != 0) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
+   if (callback && (_input_size <= 0 || _input_size > GAMEINPUT_MAX_BYTES ||
+                    _num_players <= 0 || _num_players > GGPO_MAX_PLAYERS)) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
+   _confirmed_callback = callback;
+   _confirmed_context = context;
+   return GGPO_OK;
+}
+
+GGPOErrorCode
 Peer2PeerBackend::DoPoll(int timeout)
 {
    if (!_sync.InRollback()) {
@@ -128,6 +146,15 @@ Peer2PeerBackend::DoPoll(int timeout)
          Log("last confirmed frame in p2p backend is %d.\n", total_min_confirmed);
          if (total_min_confirmed >= 0) {
             ASSERT(total_min_confirmed != INT_MAX);
+            if (_confirmed_callback) {
+               while (_next_confirmed_output <= total_min_confirmed) {
+                  char inputs[GGPO_MAX_PLAYERS * GAMEINPUT_MAX_BYTES];
+                  const int size = _input_size * _num_players;
+                  const int disconnected = _sync.GetConfirmedInputs(inputs, size, _next_confirmed_output);
+                  _confirmed_callback(_confirmed_context, _next_confirmed_output, inputs, size, disconnected);
+                  ++_next_confirmed_output;
+               }
+            }
             if (_num_spectators > 0) {
                while (_next_spectator_frame <= total_min_confirmed) {
                   Log("pushing frame %d to spectators.\n", _next_spectator_frame);
