@@ -19,6 +19,14 @@ add_test(NAME matchmaking_server_contract
 )
 set_tests_properties(matchmaking_server_contract PROPERTIES LABELS "portable;matchmaking")
 
+# The loopback tests' server helper: free contiguous ports, waits until the
+# server listens, restarts it if a port was taken, reports its output.
+add_test(NAME vectorwar_matchmaking_server_start
+    COMMAND ${PYTHON_EXECUTABLE} -m unittest discover -s tests/vectorwar -p test_matchmaking_server.py
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+)
+set_tests_properties(vectorwar_matchmaking_server_start PROPERTIES LABELS "portable;matchmaking")
+
 # CI area rules: which workflows a changed path must run.
 add_test(NAME ci_area_rules_contract
     COMMAND ${PYTHON_EXECUTABLE} -m unittest discover -s .github/ci/tests
