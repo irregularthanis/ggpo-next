@@ -151,6 +151,12 @@ modal dialog there.
   follow [`AGENTS.md`](../../../AGENTS.md): diagrams, before-and-after code,
   recommendations in the Decisions table, CI run links, an "ABI and API"
   section in every description.
+- [x] U-T02 (#52): README and Developer Guide (English and Japanese) say
+  that 1.0.0 is the last version with parity with the original GGPO; the
+  README lists the 1.1.0 embedder features; the Developer Guide gains
+  "Upgrading from 1.0.0", with one row per 1.1.0 change (M1–M5 and the D1
+  revision); the README's ABI bullet matches the gate as changed in #48.
+  Feeds M6-T03's release notes.
 
 ## Evidence ledger
 
@@ -178,6 +184,7 @@ modal dialog there.
 | M1 | `fix/embedder-delay-increase` | `ctest` | Linux, GCC 16 | 38 of 38 pass |
 | M0 | `test/embedder-support-m0` on `7555dba` | `ctest` | Linux, GCC 16 | 37 of 37 pass; `--expect pass` exits 1 for each contract |
 | Discovery | Frame Perfect run 49171465112 | `e2e-tailscale.yml` | GitHub runners, Tailscale | 13 cross-machine pairs (Linux, Windows x64/x86, Android) and the NAT lab pass on the vendored GGPO: the baseline to keep |
+| U-T02 | `docs/upstream-parity-notice` | GitHub contents API on the branch; link check | — | Anchors `compatibility-with-the-original-ggpo`, `オリジナルのggpoとの互換性` and `upgrading-from-100` render and match their links |
 
 ## CI runs
 
