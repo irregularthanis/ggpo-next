@@ -46,6 +46,14 @@ add_test(NAME cross_host_rendezvous_cleanup_contract
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_rendezvous_cleanup.py
 )
 
+# The embedder-contract harness prints each run's output and results whenever
+# an outcome differs from the expected one (peers stubbed, no build needed).
+add_test(NAME embedder_contract_harness
+    COMMAND ${PYTHON_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/smoke/test_embedder_contracts.py
+)
+set_tests_properties(embedder_contract_harness PROPERTIES LABELS "portable;embedder")
+
 # Public multi-platform game harness: server parsing, peer command line and
 # the validator that decides whether the live match converged.
 add_test(NAME public_multiplatform_game_contract
@@ -238,6 +246,42 @@ set_tests_properties(${GGPO_SMOKE_PREFIX}_peer_negative_contracts PROPERTIES
     TIMEOUT 45
     LABELS "native;negative"
 )
+
+# Embedder-support contracts (doc/planning/2026-12-14-embedder_support).
+# "master-failure" passes only on the failure measured on master; the
+# milestone that fixes a contract switches it to "pass".
+set(GGPO_SYNCTEST_MISMATCH_TARGET ggpo_${GGPO_SMOKE_PREFIX}_synctest_mismatch)
+add_executable(${GGPO_SYNCTEST_MISMATCH_TARGET}
+    smoke/synctest_mismatch.cpp
+    ${GGPO_SMOKE_COMMON}
+)
+ggpo_configure_test(${GGPO_SYNCTEST_MISMATCH_TARGET})
+target_link_libraries(${GGPO_SYNCTEST_MISMATCH_TARGET} PRIVATE GGPO::GGPO)
+
+function(ggpo_add_embedder_contract contract executable expect)
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_embedder_${contract}
+        COMMAND ${PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/smoke/embedder_contracts.py
+                ${contract} $<TARGET_FILE:${executable}>
+                --expect ${expect}
+                --timeout ${GGPO_PEER_PROCESS_TIMEOUT}
+    )
+    set_tests_properties(${GGPO_SMOKE_PREFIX}_embedder_${contract} PROPERTIES
+        TIMEOUT ${GGPO_PEER_CTEST_TIMEOUT}
+        LABELS "native;embedder"
+    )
+endfunction()
+
+# M3 (graceful close) switches this to "pass".
+ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} master-failure)
+if(NOT WIN32)
+    # On Windows the master failures stop in a modal assertion dialog, so
+    # these join the Windows lanes with their fixes: M1 (delay increase) and
+    # M2 (SyncTest), when each switches to "pass".
+    ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} master-failure)
+    ggpo_add_embedder_contract(synctest-mismatch
+        ${GGPO_SYNCTEST_MISMATCH_TARGET} master-failure)
+endif()
 
 # When both flavors are built, GGPO::GGPO is the shared library.  Run the
 # runtime smokes against the static library too so each lane covers both.

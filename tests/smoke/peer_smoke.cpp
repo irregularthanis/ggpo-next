@@ -32,6 +32,35 @@ FaultEnabled(const char *expected)
    return fault && strcmp(fault, expected) == 0;
 }
 
+// Parse the optional GGPO_SMOKE_DELAY_AT=FRAME:DELAY setting, which raises
+// this peer's frame delay when it reaches FRAME (embedder contract M0-T02).
+static bool
+DelayChange(int *frame, int *delay)
+{
+   const char *value = getenv("GGPO_SMOKE_DELAY_AT");
+   if (!value || !*value) {
+      return false;
+   }
+   if (sscanf(value, "%d:%d", frame, delay) != 2 || *frame < 0 ||
+       *delay < 0) {
+      fprintf(stderr, "invalid GGPO_SMOKE_DELAY_AT\n");
+      return false;
+   }
+   return true;
+}
+
+// Read the optional close-contract role: "close" ends the session after the
+// frames, "observe" keeps idling until the peer is reported disconnected.
+static const char *
+CloseRole()
+{
+   const char *role = getenv("GGPO_SMOKE_CLOSE_ROLE");
+   if (role && (strcmp(role, "close") == 0 || strcmp(role, "observe") == 0)) {
+      return role;
+   }
+   return NULL;
+}
+
 // Read a monotonic test deadline without depending on a GGPO adapter revision.
 static uint32
 TestTimeMs()
@@ -140,6 +169,15 @@ MarkerExists(const char *path)
    return true;
 }
 
+// Times recorded by the close contract, from the same monotonic clock in both
+// loopback peers so the runner can measure close-to-disconnect latency.
+struct CloseContract {
+   uint32 closed_at_ms;
+   bool disconnect_seen;
+   uint32 disconnect_at_ms;
+};
+static CloseContract g_close_contract = { 0, false, 0 };
+
 // Persist the final peer state for independent cross-host comparison.
 static bool
 WriteResult(const char *path, int player, bool session_closed)
@@ -180,6 +218,24 @@ WriteResult(const char *path, int player, bool session_closed)
               g_smoke_metrics.running_events,
               g_smoke_metrics.unexpected_disconnects,
               session_closed ? "true" : "false");
+   } else if (CloseRole()) {
+      fprintf(output,
+              "{\"player\":%d,\"frame\":%d,\"checksum\":%u,"
+              "\"saves\":%d,\"loads\":%d,\"replay_frames\":%d,"
+              "\"running_events\":%d,\"close_role\":\"%s\","
+              "\"closed_at_ms\":%u,\"disconnect_seen\":%s,"
+              "\"disconnect_at_ms\":%u}\n",
+              player,
+              g_smoke_state.frame,
+              SmokeChecksum(&g_smoke_state),
+              g_smoke_metrics.saves,
+              g_smoke_metrics.loads,
+              g_smoke_metrics.replay_frames,
+              g_smoke_metrics.running_events,
+              CloseRole(),
+              g_close_contract.closed_at_ms,
+              g_close_contract.disconnect_seen ? "true" : "false",
+              g_close_contract.disconnect_at_ms);
    } else {
       fprintf(output,
               "{\"player\":%d,\"frame\":%d,\"checksum\":%u,"
@@ -304,6 +360,18 @@ main(int argc, char **argv)
       }
    }
 
+   // The close contract pins the disconnect timeout it measures against.
+   const char *timeout_value = getenv("GGPO_SMOKE_DISCONNECT_TIMEOUT_MS");
+   if (timeout_value && *timeout_value &&
+       !CheckResult(ggpo_set_disconnect_timeout(g_smoke_session,
+                                                atoi(timeout_value)),
+                    "ggpo_set_disconnect_timeout")) {
+      return 1;
+   }
+   int delay_frame = -1;
+   int delay_value = 0;
+   bool delay_change = DelayChange(&delay_frame, &delay_value);
+
    // Do not submit inputs until both GGPO peers complete their handshake.
    start_time = TestTimeMs();
    while (g_smoke_metrics.running_events == 0) {
@@ -319,6 +387,15 @@ main(int argc, char **argv)
    // remote process catches up; pump GGPO and retry the same logical frame.
    start_time = TestTimeMs();
    while (g_smoke_state.frame < target_frames) {
+      if (delay_change && g_smoke_state.frame == delay_frame) {
+         if (!CheckResult(ggpo_set_frame_delay(g_smoke_session,
+                                               local_handle,
+                                               delay_value),
+                          "ggpo_set_frame_delay")) {
+            return 1;
+         }
+         delay_change = false;
+      }
       int local_input = InputForPlayer(local_player, g_smoke_state.frame);
       int synchronized_inputs[2] = { 0, 0 };
       int disconnect_flags = 0;
@@ -359,7 +436,26 @@ main(int argc, char **argv)
    // drain to preserve existing invocations.
    const char *ready_path = getenv("GGPO_SMOKE_READY_FILE");
    const char *finalize_path = getenv("GGPO_SMOKE_FINALIZE_FILE");
-   if (ready_path || finalize_path) {
+   const char *close_role = CloseRole();
+   if (close_role && strcmp(close_role, "observe") == 0) {
+      // Idle until GGPO reports the closed peer, bounded well past the
+      // pinned disconnect timeout so a missing notice is also recorded.
+      int baseline_disconnects = g_smoke_metrics.unexpected_disconnects;
+      uint32 wait_ms = TestDeadlineMs();
+      if (timeout_value && atoi(timeout_value) > 0) {
+         wait_ms += (uint32)atoi(timeout_value);
+      }
+      start_time = TestTimeMs();
+      while (TestTimeMs() - start_time <= wait_ms) {
+         ggpo_idle(g_smoke_session, 1);
+         if (g_smoke_metrics.unexpected_disconnects > baseline_disconnects) {
+            g_close_contract.disconnect_seen = true;
+            g_close_contract.disconnect_at_ms = TestTimeMs();
+            break;
+         }
+         TestWaitMs(1);
+      }
+   } else if (ready_path || finalize_path) {
       if (!ready_path || !finalize_path || !WriteReadyState(ready_path)) {
          fprintf(stderr, "incomplete completion-barrier configuration\n");
          return 1;
@@ -383,6 +479,7 @@ main(int argc, char **argv)
       }
    }
 
+   g_close_contract.closed_at_ms = TestTimeMs();
    if (!CheckResult(ggpo_close_session(g_smoke_session),
                     "ggpo_close_session")) {
       return 1;
