@@ -159,7 +159,7 @@ flowchart TD
     UI --> P["ggpo_platform::AssertFailed(message, show_ui)"]
     NoUI --> P
     P --> Win["Windows: MessageBoxA only if show_ui"]
-    P --> Posix["POSIX: stderr line always;<br/>ggpo.debugger.wait set: SIGSTOP"]
+    P --> Posix["POSIX: stderr line always,<br/>ggpo.debugger.wait set: SIGSTOP"]
     Win --> X{"ASSERT?"}
     Posix --> X
     X -->|yes| E["exit(EXIT_FAILURE)<br/>(v1.0.0: exit(0))"]
