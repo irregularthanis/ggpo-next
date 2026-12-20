@@ -28,6 +28,8 @@ struct GGPOSession {
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout) { return GGPO_ERRORCODE_UNSUPPORTED; }
    virtual GGPOErrorCode GetSyncTestResult(GGPOSyncTestResult *result) { return GGPO_ERRORCODE_UNSUPPORTED; }
    virtual GGPOErrorCode SetSyncTestLogging(bool enabled) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   // Called by ggpo_close_session just before the session is deleted.
+   virtual void OnClose() { }
 };
 
 typedef struct GGPOSession Quark, IQuarkBackend; /* XXX: nuke this */

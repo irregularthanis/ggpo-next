@@ -148,6 +148,10 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
       VectorWar_Exit();
       return 1;
    }
+   /* Only a disconnect during play is unexpected. Once a peer has played its
+    * frames it may close, and closing tells the others at once (graceful
+    * close), so the barrier and settle phases below may see it. */
+   const int unexpected_disconnects = VectorWar_UnexpectedDisconnectCount();
 
    const char *ready_path = getenv("GGPO_SMOKE_READY_FILE");
    const char *finalize_path = getenv("GGPO_SMOKE_FINALIZE_FILE");
@@ -202,7 +206,6 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
    const int loads = VectorWar_LoadCount();
    int replay_frames = VectorWar_ReplayFrameCount();
    const int running_events = VectorWar_RunningEventCount();
-   const int unexpected_disconnects = VectorWar_UnexpectedDisconnectCount();
    VectorWar_Exit();
    MatchmadeReportPaths(matchmade);
    if (!WriteResult(result_path, local_player, frame, checksum, saves, loads,

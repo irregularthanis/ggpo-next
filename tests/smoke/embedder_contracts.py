@@ -85,6 +85,10 @@ def close_notice(executable, timeout_seconds):
     # Both loopback peers read the same monotonic clock (32-bit milliseconds).
     latency = (observer["disconnect_at_ms"] - closer["closed_at_ms"]) % 2**32
     detail = f"disconnect reported {latency} ms after close"
+    # The disconnect came after play, so the harness must not count it as
+    # unexpected (older results lack the field).
+    if observer.get("unexpected_disconnects", 0) != 0:
+        return "unexpected", detail + ", but counted as an unexpected disconnect"
     if latency < DISCONNECT_TIMEOUT_MS // 4:
         return "pass", detail
     if latency >= DISCONNECT_TIMEOUT_MS * 4 // 5:

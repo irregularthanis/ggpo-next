@@ -14,9 +14,25 @@ Status: In progress
   - [M4: Application messages (depends: M0)](#m4-application-messages-depends-m0)
   - [M5: Release packaging (depends: M0)](#m5-release-packaging-depends-m0)
   - [M6: Release 1.1.0 (depends: M1–M5 and #43)](#m6-release-110-depends-m1m5-and-43)
+  - [Upkeep](#upkeep)
 - [Evidence ledger](#evidence-ledger)
+- [CI runs](#ci-runs)
 
 ## Milestones
+
+```mermaid
+flowchart LR
+    M0["M0 #45"] --> M1["M1 #47"] --> M2["M2 #48"] --> M3["M3 #49"]
+    M3 --> M4["M4 #50"] --> M5["M5 #51"] --> D["docs #52"] --> M6["M6 v1.1.0"]
+    W2["W2 #43"] --> M6
+    classDef merged fill:#d4edda,stroke:#28a745
+    classDef review fill:#fff3cd,stroke:#d39e00
+    class M0,M1,M2 merged
+    class M3,M4,M5,D review
+```
+
+Green: merged. Yellow: in review. M1 to M5 are independent; the stack only
+fixes the order in which they land.
 
 ### M0: Decisions and reproduction
 
@@ -69,8 +85,16 @@ modal dialog there.
 
 ### M3: Graceful close (depends: M0)
 
-- [ ] M3-T01: W5: `SayGoodbye` on every remote endpoint at close; M0-T04
-  passes; three `Input` messages with the bit on the wire.
+- [x] M3-T01: W5: `SayGoodbye` on every running player endpoint when
+  `ggpo_close_session` runs (spectator endpoints unchanged, as in patch 5);
+  M0-T04 passes; `goodbye_contract` checks three `Input` messages with the
+  bit and consecutive sequence numbers on the wire.
+- [x] M3-T02: Harness consequence (decided 2026-12-15): a disconnect after a
+  peer has played its frames is no longer "unexpected". The peer smoke and
+  Vector War headless count `unexpected_disconnects` only until the target
+  frame, since a peer that closes first now notifies the others at once;
+  `result_schema.py` is unchanged. The close contract checks that the
+  observer's count stays 0.
 
 ### M4: Application messages (depends: M0)
 
@@ -97,6 +121,13 @@ modal dialog there.
   `ggpo.debugger.wait`); tag and packages.
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
 
+### Upkeep
+
+- [x] U-T01 (2026-12-20): the trio and the stack's pull request descriptions
+  follow [`AGENTS.md`](../../../AGENTS.md): diagrams, before-and-after code,
+  recommendations in the Decisions table, CI run links, an "ABI and API"
+  section in every description.
+
 ## Evidence ledger
 
 | Task | Commit / artifact | Command / method | Environment / input | Result |
@@ -112,7 +143,23 @@ modal dialog there.
 | M2-T01 | `feat/embedder-diagnostics` | `diagnostics_*` contracts | Linux, GCC 16, fake platform | 250 failed sends and 250 failed receives each reach the handler 12 times; ASSERT reaches the handler once, then the default UI only when not suppressed, then exits |
 | M2-T02 | `feat/embedder-diagnostics` | `embedder_contracts.py synctest-mismatch --expect pass`; opt-in run | Linux, GCC 16 | Result `mismatches=31 first=30`, handler called 31 times, 0 files by default; 120 files with logging on |
 | M2-T03 | `feat/embedder-diagnostics` | `ctest` (full) | Linux, GCC 16 | 56 of 56 pass. With `exit(0)` and a suppressible `stderr` line restored, the 6 new cases fail and the 2 existing assertion cases still pass |
+| M3-T01 | `feat/embedder-graceful-close` | `embedder_contracts.py close-notice --expect pass`; `goodbye_contract` | Linux, GCC 16, loopback and fake platform | Disconnect reported 1–2 ms after close (`master`: about 4900 ms); three goodbye packets with consecutive sequence numbers |
+| M3-T02 | `feat/embedder-graceful-close` | `close-notice` with the harness fix removed, then restored | Linux, GCC 16 | Without it the observer counts the goodbye as unexpected and the contract fails; with it, 0 |
+| M3 | `feat/embedder-graceful-close` | `ctest`, Vector War headless included | Linux, GCC 16 | 47 of 47 pass |
+| M2-gate | `feat/embedder-diagnostics` `ae7b1ec` | `verify_windows_compatibility.ps1` | — | Decided 2026-12-15: the frozen Windows gate allows additions to exports and public layout; the packet layout stays identical |
 | M2 | `feat/embedder-diagnostics` | `ctest` | Linux, GCC 16 | 43 of 43 pass, exports and public layout included |
 | M1 | `fix/embedder-delay-increase` | `ctest` | Linux, GCC 16 | 38 of 38 pass |
 | M0 | `test/embedder-support-m0` on `7555dba` | `ctest` | Linux, GCC 16 | 37 of 37 pass; `--expect pass` exits 1 for each contract |
 | Discovery | Frame Perfect run 49171465112 | `e2e-tailscale.yml` | GitHub runners, Tailscale | 13 cross-machine pairs (Linux, Windows x64/x86, Android) and the NAT lab pass on the vendored GGPO: the baseline to keep |
+
+## CI runs
+
+The last pull-request run of each milestone's final head, every required check
+passing.
+
+| Milestone | Pull request, head | Linux | Windows | MinGW | macOS | Android | E2E | NAT |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| M0 | #45, `c7a44b8` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801867) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801889) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801913) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801886) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801900) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801966) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801875) |
+| M1 | #47, `ca52a56` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656668) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656634) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656723) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656496) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656722) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656764) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656544) |
+| M2 | #48, `29e897c` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794032) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794004) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794037) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794039) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676793978) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794017) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676793994) |
+| M3 | #49, `dccdd08` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156934) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156882) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156977) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156953) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156903) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156944) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680157022) |

@@ -62,6 +62,18 @@ Peer2PeerBackend::~Peer2PeerBackend()
    delete [] _endpoints;
 }
 
+// Graceful close (embedder plan W5, D4): every remote player still running
+// hears at once that this side is leaving.
+void
+Peer2PeerBackend::OnClose()
+{
+   for (int i = 0; i < _num_players; i++) {
+      if (_endpoints[i].IsInitialized()) {
+         _endpoints[i].SayGoodbye();
+      }
+   }
+}
+
 void
 Peer2PeerBackend::AddRemotePlayer(char *ip,
                                   uint16 port,

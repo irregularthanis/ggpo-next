@@ -11,6 +11,10 @@ static bool fail_next_socket_open = false;
 static ggpo_platform::IoResult next_send_result = ggpo_platform::IO_OK;
 static int failed_receives_left = 0;
 static int receive_calls = 0;
+static const int kSentLogSize = 32;
+static char sent_data[kSentLogSize][256];
+static int sent_bytes[kSentLogSize];
+static int sent_count = 0;
 static int assert_failures = 0;
 static int assert_reports = 0;
 static int network_startups = 0;
@@ -118,6 +122,11 @@ ggpo_platform::IoResult ggpo_platform::UdpSocket::Send(
    memcpy(_impl->data, data, bytes);
    _impl->bytes = bytes;
    _impl->from = to;
+   if (sent_count < kSentLogSize) {
+      memcpy(sent_data[sent_count], data, bytes);
+      sent_bytes[sent_count] = bytes;
+   }
+   ++sent_count;
    return IO_OK;
 }
 ggpo_platform::IoResult ggpo_platform::UdpSocket::Receive(
@@ -158,6 +167,7 @@ void ggpo_test::ResetFakePlatform()
    next_send_result = ggpo_platform::IO_OK;
    failed_receives_left = 0;
    receive_calls = 0;
+   sent_count = 0;
    assert_failures = 0;
    assert_reports = 0;
    network_startups = 0;
@@ -167,6 +177,16 @@ void ggpo_test::FailNextSocketOpen() { fail_next_socket_open = true; }
 void ggpo_test::FailNextSocketSend(ggpo_platform::IoResult result) { next_send_result = result; }
 void ggpo_test::FailNextSocketReceives(int count) { failed_receives_left = count; }
 int ggpo_test::SocketReceiveCount() { return receive_calls; }
+int ggpo_test::SentPacketCount() { return sent_count; }
+int ggpo_test::SentPacket(int index, void *buffer, int capacity)
+{
+   if (index < 0 || index >= sent_count || index >= kSentLogSize ||
+       sent_bytes[index] > capacity) {
+      return -1;
+   }
+   memcpy(buffer, sent_data[index], sent_bytes[index]);
+   return sent_bytes[index];
+}
 int ggpo_test::AssertFailureCount() { return assert_failures; }
 int ggpo_test::AssertReportCount() { return assert_reports; }
 int ggpo_test::NetworkStartupCount() { return network_startups; }

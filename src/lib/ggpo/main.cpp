@@ -158,6 +158,7 @@ ggpo_close_session(GGPOSession *ggpo)
    if (!ggpo) {
       return GGPO_ERRORCODE_INVALID_SESSION;
    }
+   ggpo->OnClose();
    delete ggpo;
    return GGPO_OK;
 }
