@@ -324,11 +324,13 @@ class RunCancelledFromTheWorkflow(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.run_main(value), 1)
 
-    def test_both_aggregates_pass_cancelled(self):
+    def test_both_aggregates_pass_the_run_state(self):
+        # Status functions such as cancelled() are rejected outside `if:`,
+        # which made both workflow files invalid; job.status is allowed in env.
         root = pathlib.Path(__file__).resolve().parents[2] / "workflows"
         for name in ("macos-compatibility.yml", "cross-platform-e2e.yml"):
             with self.subTest(workflow=name):
-                self.assertIn("RUN_CANCELLED: ${{ cancelled() }}",
+                self.assertIn("RUN_CANCELLED: ${{ job.status == 'cancelled' }}",
                               (root / name).read_text(encoding="utf-8"))
 
 

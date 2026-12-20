@@ -561,10 +561,11 @@ jobs:
           EXECUTE: ${{ needs.execute.result }}
           EXECUTE_MACOS: ${{ needs.execute-macos.result }}
           GITHUB_TOKEN: ${{ github.token }}
-          # true only if the run was cancelled. While false, a macOS job
+          # true only if the run was cancelled (status functions such as
+          # cancelled() are allowed only in `if:`). While false, a macOS job
           # GitHub cancelled without a runner counts as missing even
           # without its "not acquired" annotation.
-          RUN_CANCELLED: ${{ cancelled() }}
+          RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$BUILD_LINUX" = success
           test "$BUILD_WINDOWS" = success

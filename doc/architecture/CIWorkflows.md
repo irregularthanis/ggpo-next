@@ -678,7 +678,8 @@ run's jobs and pass only if every unsuccessful macOS job is one of:
 
 Everything else still fails: a macOS job that got a runner and then failed
 or was cancelled, a run someone cancelled, and a runner shortage on any other
-platform. The aggregate jobs pass `RUN_CANCELLED: ${{ cancelled() }}`: a
+platform. The aggregate jobs pass `RUN_CANCELLED: ${{ job.status == 'cancelled' }}`
+(status functions such as `cancelled()` are allowed only in `if:`): a
 person cancels the whole run, so a job GitHub cancelled without a runner and
 without the annotation counts as missing only while that is `false` (run
 50642617324 had two such macOS roles). A run that passes

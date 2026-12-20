@@ -46,7 +46,7 @@ def never_acquired(job, run_cancelled=True):
     always (run 50642617324: two macOS roles cancelled with no runner, no
     steps and no annotation). Without the annotation a job cancelled by a
     person looks the same, but a person cancels the whole run; so when the run
-    was not cancelled (run_cancelled=False, from the workflow's cancelled()),
+    was not cancelled (run_cancelled=False, from the workflow's job.status),
     a cancelled macOS job with no runner and no steps counts too. The default
     keeps requiring the annotation.
     """
@@ -144,7 +144,7 @@ def main(argv=None):
                         help="job name to ignore (the calling aggregate job)")
     parser.add_argument("--pairs-out", help="write excused E2E pairs, one fixture:scenario per line")
     args = parser.parse_args(argv)
-    # "false" only when the workflow passes cancelled() and the run was not
+    # "false" only when the workflow passes job.status == 'cancelled' and the run was not
     # cancelled; anything else keeps the strict rule.
     run_cancelled = os.environ.get("RUN_CANCELLED", "true").strip().lower() != "false"
 
