@@ -393,6 +393,11 @@ runs the same executable for Linux↔Linux, Windows↔Windows, Linux↔Windows, 
 Windows↔Linux. It adds run/scenario/platform identity and a completion barrier:
 both peers continue pumping GGPO until their corrected frame-180 checksums match
 the frozen Vector War oracle, then the coordinator permits clean shutdown.
+`GGPO_SMOKE_READY_FILE` is the peer's "ready" signal and
+`GGPO_SMOKE_FINALIZE_FILE` the coordinator's release. In a matchmade session
+the ready file exists only while the player's own paths are settled (every
+peer on direct, or relay-only), and always after 10 s; a direct session is
+always settled.
 Runner address discovery (ephemeral Tailscale nodes and a run-scoped GitHub
 Deployment record) is described in
 [Native cross-platform qualification](CrossPlatformTesting.md#address-discovery).
@@ -437,7 +442,11 @@ same session loop as the direct form, and prints one `vectorwar-path:` line per
 peer with its route and round-trip times. `vectorwar_matchmaking_loopback`
 plays 2, 3 and 4 players this way (every pair direct) and 2 players relay-only.
 Every peer in a group must agree; the portable two-player frame-180 oracle is
-the frozen checksum `b3381958`.
+the frozen checksum `b3381958`. Its players run under the completion barrier
+and leave together once all are settled: without it, players that finished
+first left while another was still recovering from a fallback, which then
+could only report the relay (macOS, 2026-12-20). A stall round freezes one of
+3 players for 1.5 s to cause exactly that, and every pair must recover.
 
 ### Start screen
 
