@@ -53,6 +53,9 @@ void AssertionFailed(const char *message);
 /*
  * Macros
  */
+// A failed ASSERT exits with EXIT_FAILURE, so launchers and CI never read it
+// as a clean exit (it used to be exit(0)). exit() rather than abort() keeps
+// atexit hooks running and avoids a second dialog in Windows debug runtimes.
 #define ASSERT(x)                                           \
    do {                                                     \
       if (!(x)) {                                           \
@@ -63,7 +66,7 @@ void AssertionFailed(const char *message);
          Log("\n");                                         \
          Log("\n");                                         \
          ggpo_diagnostics::AssertionFailed(assert_buf);     \
-         exit(0);                                           \
+         exit(EXIT_FAILURE);                                \
       }                                                     \
    } while (false)
 

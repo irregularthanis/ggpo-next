@@ -148,10 +148,12 @@ static void NetworkAndResults()
 
 static void PrintAfterExit()
 {
-   printf("assertion: handler_calls=%d kind=%d default_ui=%d message_ok=%d\n",
+   // reports counts the platform's trace, written even when the UI is not.
+   printf("assertion: handler_calls=%d kind=%d default_ui=%d message_ok=%d reports=%d\n",
           g_seen.calls[GGPO_DIAGNOSTIC_ASSERTION], g_seen.last_kind,
           ggpo_test::AssertFailureCount(),
-          strstr(g_seen.last_message, "Assertion: 1 == 2") != NULL ? 1 : 0);
+          strstr(g_seen.last_message, "Assertion: 1 == 2") != NULL ? 1 : 0,
+          ggpo_test::AssertReportCount());
    fflush(stdout);
 }
 

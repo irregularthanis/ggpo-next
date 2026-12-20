@@ -751,14 +751,27 @@ call back into a session. `message` is valid only during the call.
 
 | Kind | Reported when | After the handler returns |
 | --- | --- | --- |
-| `GGPO_DIAGNOSTIC_ASSERTION` | An internal invariant failed | The default UI (a message box on Windows, stderr elsewhere) unless the handler returned non-zero; then the process exits |
+| `GGPO_DIAGNOSTIC_ASSERTION` | An internal invariant failed | On POSIX, a `GGPO assertion failed:` line on stderr in every case; on Windows, a message box unless the handler returned non-zero. Then the process exits with `EXIT_FAILURE` |
 | `GGPO_DIAGNOSTIC_SEND_FAILED` | A UDP send failed; the packet was dropped | Nothing more |
 | `GGPO_DIAGNOSTIC_RECEIVE_FAILED` | A UDP receive failed; the receive loop goes on | Nothing more |
-| `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH` | A SyncTest replay differed from the original | The default UI unless the handler returned non-zero; the session continues |
+| `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH` | A SyncTest replay differed from the original | As for an assertion (stderr line on POSIX, message box on Windows unless suppressed); the session continues |
 
 The two network kinds are rate-limited per kind: the first 10, then every
 100th. Without a handler, GGPO behaves as before: network failures go only
 to its log, and assertions and SyncTest mismatches show the default UI.
+
+The handler's return value controls only the blocking UI. On POSIX the
+default is a stderr line, which blocks nothing, so it is written whatever the
+handler returns: it may be the only trace a crash leaves. Since 1.1.0 a failed
+assertion exits with `EXIT_FAILURE` (1.0.0 and the original GGPO exited with
+0, which launchers and CI read as a clean exit).
+
+On POSIX, setting `ggpo.debugger.wait=1` in the environment (for example
+`env ggpo.debugger.wait=1 ./game`) stops the process with `SIGSTOP` after the
+stderr line of an assertion or SyncTest mismatch, whatever the handler
+returned. The line names the pid; attach with `gdb -p <pid>` or
+`lldb -p <pid>`, or send `SIGCONT` to go on. This takes the place of the
+Windows message box, which waits for a click and so leaves time to attach.
 
 Source: [`diagnostics.cpp`](../../src/lib/ggpo/diagnostics.cpp).
 

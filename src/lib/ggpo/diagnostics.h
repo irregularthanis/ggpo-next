@@ -22,8 +22,8 @@ static const int kRateLimitInterval = 100;
 // A rate-limited network report reaches nobody and returns false.
 bool Report(GGPODiagnosticKind kind, const char *message);
 
-// The ASSERT path: report, then the platform's default UI unless the
-// handler suppressed it. The caller exits afterwards.
+// The ASSERT path: report, then the platform's trace (always) and default UI
+// (unless the handler suppressed it). The caller exits with EXIT_FAILURE.
 void AssertionFailed(const char *message);
 
 // Clears the per-kind occurrence counters (tests only).

@@ -12,6 +12,7 @@ static ggpo_platform::IoResult next_send_result = ggpo_platform::IO_OK;
 static int failed_receives_left = 0;
 static int receive_calls = 0;
 static int assert_failures = 0;
+static int assert_reports = 0;
 static int network_startups = 0;
 static int network_shutdowns = 0;
 
@@ -34,7 +35,15 @@ void ggpo_platform::WaitMs(int timeout_ms)
 uint32 ggpo_platform::ProcessId() { return 1; }
 int ggpo_platform::GetConfigInt(const char *, int fallback) { return fallback; }
 bool ggpo_platform::GetConfigBool(const char *, bool fallback) { return fallback; }
-void ggpo_platform::AssertFailed(const char *) { ++assert_failures; }
+// assert_failures counts the default UI being shown; assert_reports counts
+// every report, including those whose UI the diagnostic handler suppressed.
+void ggpo_platform::AssertFailed(const char *, bool show_ui)
+{
+   ++assert_reports;
+   if (show_ui) {
+      ++assert_failures;
+   }
+}
 bool ggpo_platform::EnsureDirectory(const char *) { return true; }
 bool ggpo_platform::NetworkStartup()
 {
@@ -150,6 +159,7 @@ void ggpo_test::ResetFakePlatform()
    failed_receives_left = 0;
    receive_calls = 0;
    assert_failures = 0;
+   assert_reports = 0;
    network_startups = 0;
    network_shutdowns = 0;
 }
@@ -158,5 +168,6 @@ void ggpo_test::FailNextSocketSend(ggpo_platform::IoResult result) { next_send_r
 void ggpo_test::FailNextSocketReceives(int count) { failed_receives_left = count; }
 int ggpo_test::SocketReceiveCount() { return receive_calls; }
 int ggpo_test::AssertFailureCount() { return assert_failures; }
+int ggpo_test::AssertReportCount() { return assert_reports; }
 int ggpo_test::NetworkStartupCount() { return network_startups; }
 int ggpo_test::NetworkShutdownCount() { return network_shutdowns; }

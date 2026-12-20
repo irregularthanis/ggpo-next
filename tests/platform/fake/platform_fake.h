@@ -15,6 +15,8 @@ void FailNextSocketReceives(int count);
 int SocketReceiveCount();
 // Number of GGPO ASSERT failures reported to the fake adapter.
 int AssertFailureCount();
+// Number of assertion reports, including those whose UI was suppressed.
+int AssertReportCount();
 int NetworkStartupCount();
 int NetworkShutdownCount();
 

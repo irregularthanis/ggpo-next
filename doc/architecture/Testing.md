@@ -532,6 +532,10 @@ libraries, which is the default.
 | `<platform>_embedder_synctest-mismatch` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
 | `<platform>_synctest_logging_opt_in` | [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | With `ggpo_set_synctest_logging` on (`GGPO_SMOKE_SYNCTEST_LOGS=1`), SyncTest still writes its `synclogs/` files |
 | `<platform>_native_receive_contract` | [`native_receive_test.cpp`](../../tests/platform/native_receive_test.cpp) | A send to a closed port does not fail the next receive on the native adapter |
+| `<platform>_native_assert_suppressed` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | A failed `ASSERT` on the native adapter with a handler that takes over: exit status 1; the stderr line on POSIX, none on Windows |
+| `<platform>_native_assert_default` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | POSIX only (on Windows it would open the message box): no handler, the stderr line, exit status 1 |
+| `<platform>_native_assert_debugger_wait` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | POSIX only: with `ggpo.debugger.wait=1` the process stops itself (`SIGSTOP`) after the stderr line even though the handler took over, and exits with status 1 after `SIGCONT`. Skipped under the Android device launcher |
+| `<platform>_synctest_mismatch_trace` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | Mismatches with a handler that takes over: the stderr line on POSIX, none on Windows; the run completes with status 0 |
 | `<platform>_static_synctest_smoke` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp) | SyncTest again, linked to the static library |
 | `<platform>_static_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py) | Peer loopback again, linked to the static library |
 | `<platform>_platform_conformance` | [`platform_conformance_test.cpp`](../../tests/platform/conformance/platform_conformance_test.cpp) | The native OS adapter: clock, waits, config, endpoints, UDP lifecycle |
@@ -556,6 +560,7 @@ libraries, which is the default.
 | `diagnostics_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | Send and receive failures reach the diagnostic handler, rate-limited per kind |
 | `diagnostics_assert_suppressed_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a non-zero return skips the default UI |
 | `diagnostics_assert_default_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a zero return keeps the default UI |
+| `diagnostics_assert_suppressed_exit`, `diagnostics_assert_default_exit` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | The same two cases: the platform reports the assertion once either way, and the process exits with status 1 |
 | `udp_receive_contract` | [`udp_receive_test.cpp`](../../tests/unit/udp_receive_test.cpp) | A failed receive skips one datagram and the loop keeps reading, bounded per poll |
 | `udp_send_contract` | [`udp_send_test.cpp`](../../tests/unit/udp_send_test.cpp) | A failed UDP send (would block or error) is logged and dropped, never an assertion |
 | `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 original public entry points: construction, lifecycle, null guards, config, logging |
@@ -653,8 +658,9 @@ is the single assertion source compiled against the fake, Windows, Linux,
 Android and macOS adapters. It exercises clocks, waits, process identity, configuration
 defaults, directory handling, endpoints, network lifetime, and UDP lifecycle. All 16
 callable platform operations plus socket construction/destruction are linked.
-`AssertFailed` is link-checked but not invoked because the Windows contract
-opens a modal diagnostic; platform setup and system-library linkage remain
+`AssertFailed` is link-checked and invoked only without its UI
+(`show_ui` false), because with it the Windows contract opens a modal
+diagnostic; platform setup and system-library linkage remain
 adapter-specific.
 
 ### Validation flow

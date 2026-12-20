@@ -85,7 +85,7 @@ package for each platform and delete its patched copy.
 | Contract | Baseline (`v1.0.0`) | Target | Validation |
 | --- | --- | --- | --- |
 | Delay increase mid-match | `ASSERT` in `udp_proto.cpp` on the sender, or the peers desynchronize | Session continues, same checksums | Two-peer contract raising the delay at a fixed frame |
-| Assertion reporting | `MessageBoxA` (Windows) or `stderr`, then `exit(0)` | The handler gets the text first and may skip the default UI | Negative contract with an installed handler |
+| Assertion reporting | `MessageBoxA` (Windows) or `stderr`, then `exit(0)` | The handler gets the text first and may skip the Windows message box; the POSIX `stderr` line is always written; the process exits with `EXIT_FAILURE`; `ggpo.debugger.wait` stops a POSIX process for a debugger | Negative contract with an installed handler; native contracts checking exit status, `stderr` and the stop |
 | Non-fatal diagnostics | `Log` only | Dropped sends reach the handler, rate-limited | Contract with a failing socket |
 | SyncTest mismatch | Reported through `AssertFailed` (a blocking `MessageBoxA` on Windows, `stderr` elsewhere); the session continues | Reported through the diagnostic handler, counted and queryable; the session continues | SyncTest contract with a forced mismatch |
 | SyncTest logs | Two files per frame, always | Off unless enabled | File-count check |
@@ -121,7 +121,9 @@ Decided on 2026-12-14, each as recommended in the
 [technical plan](TECH_PLAN.md#decisions).
 
 - D1: may the diagnostic handler suppress the default assertion UI, and does
-  the process still exit after an assertion?
+  the process still exit after an assertion? Revised on 2026-12-20: the
+  handler suppresses only blocking UI, the exit status becomes
+  `EXIT_FAILURE`, and POSIX gets an opt-in debugger stop.
 - D2: SyncTest default on mismatch. Revised on 2026-12-14: `master` does not
   end the process (M0-T03), so the default stays "report and continue" and no
   option is added.

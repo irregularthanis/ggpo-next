@@ -1071,10 +1071,15 @@ static int GGPO_CALL on_ggpo_diagnostic(const GGPODiagnostic *d, void *user)
 ggpo_set_diagnostic_handler(on_ggpo_diagnostic, NULL);
 ```
 
-Returning non-zero skips the default UI (a message box on Windows, stderr
-elsewhere) for assertions and SyncTest mismatches; a failed assertion still
-ends the process afterwards. Network failures are rate-limited. The handler
-must not call back into a session. See
+Returning non-zero skips the Windows message box for assertions and SyncTest
+mismatches. On Linux, macOS and Android the default is a line on stderr,
+which is written whatever the handler returns. A failed assertion still ends
+the process afterwards, with exit status `EXIT_FAILURE` since 1.1.0 (it was
+0). To debug an assertion on those platforms, run the game with
+`env ggpo.debugger.wait=1`: the process stops after the stderr line, which
+names the pid to attach `gdb -p` or `lldb -p` to (`SIGCONT` resumes it).
+Network failures are rate-limited. The handler must not call back into a
+session. See
 [`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler).
 
 ## Tuning Your Application: Frame Delay vs. Speculative Execution
