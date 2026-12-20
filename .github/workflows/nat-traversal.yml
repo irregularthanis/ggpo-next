@@ -21,6 +21,8 @@ concurrency:
 
 permissions:
   contents: read
+  # The classifier reads the pull request's runs to skip a re-test on master.
+  actions: read
 
 jobs:
   changes:
@@ -29,6 +31,7 @@ jobs:
       base: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
       force: ${{ github.event_name == 'workflow_dispatch' }}
       area: nat
+      skip-tested-merge: true
 
   nat:
     needs: changes
