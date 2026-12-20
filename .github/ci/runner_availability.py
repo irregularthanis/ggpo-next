@@ -27,33 +27,54 @@ import sys
 # rate limit, which is most likely spent exactly when this script runs: when
 # the queue is congested and macOS jobs did not succeed.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests" / "e2e"))
-from rendezvous import GitHubTransport  # noqa: E402
+from rendezvous import GitHubTransport, _ServerError  # noqa: E402
 
 NOT_ACQUIRED = "was not acquired by Runner"
 E2E_MACOS_JOB = re.compile(r"^macos / (?P<fixture>[\w-]+) / (?P<scenario>[\w-]+) / role \d$")
 
 
-def never_acquired(job):
-    """True for a macOS job that GitHub could not give a runner."""
-    return (job.get("conclusion") in ("cancelled", "failure")
+# Pages of jobs to try. GitHub sometimes answers 502 for a whole run's jobs at
+# 100 per page while smaller pages work (run 50642617324: 79 jobs, 100 always
+# 502, 50 and 30 fine), so a page size that keeps failing is halved.
+PAGE_SIZES = (100, 50, 25)
+
+
+def never_acquired(job, run_cancelled=True):
+    """True for a macOS job that GitHub could not give a runner.
+
+    GitHub usually annotates such a job "was not acquired by Runner", but not
+    always (run 50642617324: two macOS roles cancelled with no runner, no
+    steps and no annotation). Without the annotation a job cancelled by a
+    person looks the same, but a person cancels the whole run; so when the run
+    was not cancelled (run_cancelled=False, from the workflow's cancelled()),
+    a cancelled macOS job with no runner and no steps counts too. The default
+    keeps requiring the annotation.
+    """
+    if not (job.get("conclusion") in ("cancelled", "failure")
             and not job.get("runner_id")
             and not job.get("steps")
-            and any(label.startswith("macos") for label in job.get("labels", ()))
-            and any(NOT_ACQUIRED in message for message in job.get("annotations", ())))
+            and any(label.startswith("macos") for label in job.get("labels", ()))):
+        return False
+    if any(NOT_ACQUIRED in message for message in job.get("annotations", ())):
+        return True
+    return not run_cancelled and job.get("conclusion") == "cancelled"
 
 
-def assess(jobs, scope):
+def assess(jobs, scope, run_cancelled=True):
     """Decide whether the non-successful jobs in scope are all excused.
 
     jobs: dicts with name, conclusion, runner_id, steps, labels, annotations.
     scope: "macos" (macOS compatibility: every job) or "e2e" (the macOS build
     and the `macos / ...` pairs of the native E2E matrix).
+    run_cancelled: False only when the workflow says the run was not
+    cancelled; then an unannotated cancelled macOS job without a runner is
+    excused too (see never_acquired).
     Returns (ok, excused job names, genuine failures, excused E2E pairs).
     """
     if scope == "e2e":
         jobs = [j for j in jobs
                 if j["name"] == "Build native macOS peer" or E2E_MACOS_JOB.match(j["name"])]
-    unavailable = {j["name"] for j in jobs if never_acquired(j)}
+    unavailable = {j["name"] for j in jobs if never_acquired(j, run_cancelled)}
     pairs = set()
     for name in unavailable:
         match = E2E_MACOS_JOB.match(name)
@@ -86,16 +107,28 @@ def assess(jobs, scope):
     return not genuine, sorted(excused), sorted(genuine), sorted(pairs)
 
 
+def list_jobs(transport, run_id, page_sizes=PAGE_SIZES):
+    """Every job of the run (latest attempt), retrying with smaller pages on 5xx."""
+    for size in page_sizes:
+        jobs, page = [], 1
+        try:
+            while True:
+                data = transport.request(
+                    "GET", f"/actions/runs/{run_id}/jobs?filter=latest&per_page={size}&page={page}")
+                jobs.extend(data["jobs"])
+                if len(data["jobs"]) < size:
+                    return jobs
+                page += 1
+        except _ServerError as error:
+            if size == page_sizes[-1]:
+                raise
+            print(f"{error}; listing again with {page_sizes[page_sizes.index(size) + 1]} jobs per page",
+                  flush=True)
+
+
 def fetch_jobs(transport, run_id):
     """Every job of the run, with the annotations of jobs that got no runner."""
-    jobs, page = [], 1
-    while True:
-        data = transport.request(
-            "GET", f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
-        jobs.extend(data["jobs"])
-        if len(data["jobs"]) < 100:
-            break
-        page += 1
+    jobs = list_jobs(transport, run_id)
     for job in jobs:
         job["annotations"] = []
         if job.get("conclusion") in ("cancelled", "failure") and not job.get("runner_id"):
@@ -111,13 +144,16 @@ def main(argv=None):
                         help="job name to ignore (the calling aggregate job)")
     parser.add_argument("--pairs-out", help="write excused E2E pairs, one fixture:scenario per line")
     args = parser.parse_args(argv)
+    # "false" only when the workflow passes cancelled() and the run was not
+    # cancelled; anything else keeps the strict rule.
+    run_cancelled = os.environ.get("RUN_CANCELLED", "true").strip().lower() != "false"
 
     transport = GitHubTransport(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"],
                                 os.environ.get("GITHUB_API_URL", "https://api.github.com"),
                                 timeout=30)
     jobs = fetch_jobs(transport, os.environ["GITHUB_RUN_ID"])
     jobs = [j for j in jobs if j["name"] not in args.exclude]
-    ok, excused, genuine, pairs = assess(jobs, args.scope)
+    ok, excused, genuine, pairs = assess(jobs, args.scope, run_cancelled)
     for name in excused:
         print(f"excused (no macOS runner): {name}")
     for line in genuine:

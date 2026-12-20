@@ -672,12 +672,16 @@ run's jobs and pass only if every unsuccessful macOS job is one of:
 
 | Job | Excused when |
 | --- | --- |
-| Any job on a `macos-*` runner | It was never acquired: no runner, no steps, and the "not acquired" annotation |
+| Any job on a `macos-*` runner | It was never acquired: no runner, no steps, and the "not acquired" annotation; or, while the run itself was not cancelled, cancelled with no runner and no steps but no annotation (GitHub does not always add it) |
 | A job that needs it | It was skipped because that job was never acquired |
 | The other role of a native E2E pair | Its macOS partner was never acquired, so it failed or timed out waiting |
 
-Everything else still fails: a macOS job that ran and failed, a job someone
-cancelled, and a runner shortage on any other platform. A run that passes
+Everything else still fails: a macOS job that got a runner and then failed
+or was cancelled, a run someone cancelled, and a runner shortage on any other
+platform. The aggregate jobs pass `RUN_CANCELLED: ${{ cancelled() }}`: a
+person cancels the whole run, so a job GitHub cancelled without a runner and
+without the annotation counts as missing only while that is `false` (run
+50642617324 had two such macOS roles). A run that passes
 this way shows a "macOS not qualified" warning, and the E2E manifest lists the
 pairs that did not run under `excused_no_macos_runner`.
 
@@ -699,7 +703,9 @@ The script reads the API through the E2E transport in
 and waits out the repository's shared API rate limit (up to 5 minutes)
 instead of failing the check: it runs when the queue is congested, which is
 when that limit is most likely spent. The macOS aggregate therefore checks
-out `tests/e2e` as well as `.github/ci`.
+out `tests/e2e` as well as `.github/ci`. If listing the run's jobs still
+fails with a 5xx at 100 per page, the script lists them again at 50, then 25:
+run 50642617324 answered 502 at 100 every time and worked at 50.
 
 ## Runners, concurrency and cost
 

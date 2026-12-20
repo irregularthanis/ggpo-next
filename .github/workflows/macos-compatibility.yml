@@ -173,6 +173,10 @@ jobs:
           BUILD: ${{ needs.build.result }}
           TEST: ${{ needs.test.result }}
           GITHUB_TOKEN: ${{ github.token }}
+          # true only if the run was cancelled. While false, a macOS job
+          # GitHub cancelled without a runner counts as missing even
+          # without its "not acquired" annotation.
+          RUN_CANCELLED: ${{ cancelled() }}
         run: |
           test "$CHANGES" = success
           if test "$CODE_CHANGED" != true; then
