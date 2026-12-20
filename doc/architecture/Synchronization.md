@@ -107,6 +107,12 @@ rejects new device input with `GGPO_ERRORCODE_IN_ROLLBACK`.
 
 ## Confirmed frames
 
+Unreleased. With an optional listener, `Peer2PeerBackend::DoPoll` reads
+`Sync::GetConfirmedInputs` before discarding history. Its independent cursor emits each
+confirmed frame once, including after a rollback. With no listener it skips the copy.
+This path introduces no spectator endpoints, ACK dependencies or new packets. The
+application must distinguish input confirmation from completion of simulation.
+
 The peer backend calculates a minimum frame confirmed by all connected peers in
 [`Poll2Players`](../../src/lib/ggpo/backends/p2p.cpp) or
 [`PollNPlayers`](../../src/lib/ggpo/backends/p2p.cpp). It passes that value to
