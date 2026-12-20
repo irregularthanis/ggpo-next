@@ -30,6 +30,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 - [Release and scheduled workflows](#release-and-scheduled-workflows)
   - [Package release SDK](#package-release-sdk)
   - [Extended sanitizer qualification](#extended-sanitizer-qualification)
+  - [macOS network diagnostics](#macos-network-diagnostics)
 - [Policy workflows](#policy-workflows)
   - [Classify changes](#classify-changes)
   - [Fork owner approval policy](#fork-owner-approval-policy)
@@ -54,6 +55,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 | [Public multi-platform game](#public-multi-platform-game) | [`public-multiplatform-game.yml`](../../.github/workflows/public-multiplatform-game.yml) | Called by Infrastructure, manual | — |
 | [Package release SDK](#package-release-sdk) | [`release-packages.yml`](../../.github/workflows/release-packages.yml) | Tag `v*`, manual (dry run) | — |
 | [Extended sanitizer qualification](#extended-sanitizer-qualification) | [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml) | Mondays 06:17 UTC, manual | — |
+| [macOS network diagnostics](#macos-network-diagnostics) | [`macos-network-diagnostics.yml`](../../.github/workflows/macos-network-diagnostics.yml) | Manual only | — |
 | [Classify changes](#classify-changes) | [`classify-changes.yml`](../../.github/workflows/classify-changes.yml) | Called by the others only | — |
 | [Fork owner approval policy](#fork-owner-approval-policy) | [`owner-approval.yml`](../../.github/workflows/owner-approval.yml) | PR events, PR reviews | `Fork owner approval` |
 | [Repository rules](#repository-rules) | [`repository-rules.yml`](../../.github/workflows/repository-rules.yml) | PR, push to `master`, manual | — (`Repository rules` reports, not required) |
@@ -499,6 +501,38 @@ flowchart LR
     L["Linux ASan<br/>and UBSan"]
     W["Windows MSVC<br/>AddressSanitizer (x64)"]
     A["Android ASan and UBSan<br/>(x86_64 emulator)"]
+```
+
+### macOS network diagnostics
+
+Manual only, for investigating the intermittent macOS loopback failures
+(peers that never connect, a disconnect that never arrives). One universal
+build, then the `network` and `embedder` CTest labels repeated (input
+`iterations`, default 25) on every macOS runner type, with CTest running one
+test at a time and three at a time: if failures appear only with three, the
+tests interfere with each other. Four jobs run at once, so one of the five
+macOS runners stays free.
+
+[`macos_network_repeat.sh`](../../.github/ci/macos_network_repeat.sh) runs
+every iteration with GGPO's log on (`ggpo.log=1`: every bind, send and
+receive, per process) and samples `lsof -iUDP` once a second. Each job
+uploads `diag/`:
+
+| File | Contents |
+| --- | --- |
+| `ctest-<n>.txt` | CTest output of iteration `n` |
+| `fail-<n>/` | For a failing iteration: GGPO's `log-<pid>.log` files and CTest's `LastTest.log` |
+| `udp-sockets.txt` | Which process held which UDP port, each second |
+| `failures.txt` | One line per failed test |
+
+The job summary counts the failures per test. The job itself succeeds
+whatever the tests do: its result is the evidence.
+
+```mermaid
+flowchart LR
+    B["Universal build<br/>(macos-15)"] --> M["4 runner types<br/>x 1 or 3 at a time"]
+    M --> L["iterations x<br/>ctest -L network|embedder<br/>with ggpo.log=1"]
+    L --> E(["diag/: logs of each failure,<br/>UDP sockets, summary"])
 ```
 
 ## Policy workflows
