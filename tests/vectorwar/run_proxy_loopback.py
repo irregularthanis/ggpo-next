@@ -17,6 +17,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from matchmaking_server import running_server
+
 
 def free_ports(count):
     sockets = []
@@ -32,27 +34,26 @@ def free_ports(count):
 
 
 def run(tool, services, players, mode, seconds=4):
-    lobby_port, *relay = free_ports(1 + players)
-    server = subprocess.Popen(
-        [sys.executable, "-m", "matchmaking", "--host", "127.0.0.1", "--port", str(lobby_port),
-         "--relay-ports", f"{min(relay)}-{min(relay) + players - 1}"],
-        cwd=services, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    time.sleep(0.5)
-    try:
-        with tempfile.TemporaryDirectory(prefix="vw-proxy-") as directory:
-            results = [Path(directory) / f"player{i}.json" for i in range(players)]
-            tools = [subprocess.Popen([str(tool), str(lobby_port), str(players), "-", mode,
-                                       str(seconds), str(result)],
-                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                     for result in results]
-            outputs = [t.communicate(timeout=60)[0] for t in tools]
-            for t, output in zip(tools, outputs):
-                if t.returncode != 0:
-                    raise SystemExit(f"{mode}/{players}: tool failed ({t.returncode}): {output}")
-            return [json.loads(r.read_text(encoding="utf-8")) for r in results]
-    finally:
-        server.terminate()
-        server.wait(timeout=10)
+    with running_server(services, players) as server:
+        try:
+            return _run_tools(tool, server.port, players, mode, seconds)
+        except BaseException:
+            print(f"--- matchmaking server output ---\n{server.output()}", end="", flush=True)
+            raise
+
+
+def _run_tools(tool, lobby_port, players, mode, seconds):
+    with tempfile.TemporaryDirectory(prefix="vw-proxy-") as directory:
+        results = [Path(directory) / f"player{i}.json" for i in range(players)]
+        tools = [subprocess.Popen([str(tool), str(lobby_port), str(players), "-", mode,
+                                   str(seconds), str(result)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                 for result in results]
+        outputs = [t.communicate(timeout=60)[0] for t in tools]
+        for t, output in zip(tools, outputs):
+            if t.returncode != 0:
+                raise SystemExit(f"{mode}/{players}: tool failed ({t.returncode}): {output}")
+        return [json.loads(r.read_text(encoding="utf-8")) for r in results]
 
 
 def check(name, reports, players, expect_direct):

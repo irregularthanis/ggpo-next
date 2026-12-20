@@ -21,28 +21,16 @@ import json
 import os
 import signal
 import re
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+from matchmaking_server import running_server
+
 FROZEN_TWO_PLAYER_CHECKSUM = 0xB3381958
 PATH_LINE = re.compile(r"vectorwar-path: player=(\d+) peer=(\d+) route=(\w+)")
-
-
-def free_ports(count):
-    sockets = []
-    try:
-        for _ in range(count):
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.bind(("127.0.0.1", 0))
-            sockets.append(s)
-        return [s.getsockname()[1] for s in sockets]
-    finally:
-        for s in sockets:
-            s.close()
 
 
 BARRIER_DEADLINE_S = 30
@@ -82,56 +70,54 @@ def release_when_ready(processes, ready_files, finalize, stall=None,
 
 def session(headless, services, players, relay_only, frames=180, stall=None):
     """Play one matchmade session; stall is the index of a player to freeze."""
-    lobby_port, *relay = free_ports(1 + players)
-    first = min(relay)
-    server = subprocess.Popen(
-        [sys.executable, "-m", "matchmaking", "--host", "127.0.0.1", "--port", str(lobby_port),
-         "--relay-ports", f"{first}-{first + players - 1}"],
-        cwd=services, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    time.sleep(0.5)
-    try:
-        with tempfile.TemporaryDirectory(prefix="vw-mm-") as directory:
-            root = Path(directory)
-            results = [root / f"player{i}.json" for i in range(players)]
-            ready_files = [root / f"player{i}.ready" for i in range(players)]
-            finalize = root / "finalize"
-            command = lambda result: ([str(headless), "--matchmaking", f"127.0.0.1:{lobby_port}",
-                                       str(players), "-", str(frames), str(result)]
-                                      + (["--relay-only"] if relay_only else []))
+    with running_server(services, players) as server:
+        try:
+            return _play(headless, server.port, players, relay_only, frames, stall)
+        except BaseException:
+            print(f"--- matchmaking server output ---\n{server.output()}", end="", flush=True)
+            raise
 
-            def environment(index):
-                return dict(os.environ, GGPO_SMOKE_READY_FILE=str(ready_files[index]),
-                            GGPO_SMOKE_FINALIZE_FILE=str(finalize))
 
-            # Output goes to files: the barrier keeps players running while
-            # the harness polls, and a full pipe would block them.
-            logs = [root / f"player{i}.log" for i in range(players)]
-            handles = [log.open("w", encoding="utf-8") for log in logs]
-            processes = [subprocess.Popen(command(result), stdout=handle,
-                                          stderr=subprocess.STDOUT, text=True,
-                                          env=environment(index))
-                         for index, (result, handle) in enumerate(zip(results, handles))]
-            try:
-                release_when_ready(processes, ready_files, finalize, stall)
-                for process in processes:
-                    process.wait(timeout=120)
-            finally:
-                for process in processes:
-                    if process.poll() is None:
-                        process.kill()
-                for handle in handles:
-                    handle.close()
-            outputs = [log.read_text(encoding="utf-8") for log in logs]
-            for process, output in zip(processes, outputs):
-                print(output, end="")
-                if process.returncode != 0:
-                    raise SystemExit(f"{players} players: a session failed ({process.returncode})")
-            reports = [json.loads(r.read_text(encoding="utf-8")) for r in results]
-            routes = [m.groups() for output in outputs for m in PATH_LINE.finditer(output)]
-            return reports, routes
-    finally:
-        server.terminate()
-        server.wait(timeout=10)
+def _play(headless, lobby_port, players, relay_only, frames, stall):
+    with tempfile.TemporaryDirectory(prefix="vw-mm-") as directory:
+        root = Path(directory)
+        results = [root / f"player{i}.json" for i in range(players)]
+        ready_files = [root / f"player{i}.ready" for i in range(players)]
+        finalize = root / "finalize"
+        command = lambda result: ([str(headless), "--matchmaking", f"127.0.0.1:{lobby_port}",
+                                   str(players), "-", str(frames), str(result)]
+                                  + (["--relay-only"] if relay_only else []))
+
+        def environment(index):
+            return dict(os.environ, GGPO_SMOKE_READY_FILE=str(ready_files[index]),
+                        GGPO_SMOKE_FINALIZE_FILE=str(finalize))
+
+        # Output goes to files: the barrier keeps players running while
+        # the harness polls, and a full pipe would block them.
+        logs = [root / f"player{i}.log" for i in range(players)]
+        handles = [log.open("w", encoding="utf-8") for log in logs]
+        processes = [subprocess.Popen(command(result), stdout=handle,
+                                      stderr=subprocess.STDOUT, text=True,
+                                      env=environment(index))
+                     for index, (result, handle) in enumerate(zip(results, handles))]
+        try:
+            release_when_ready(processes, ready_files, finalize, stall)
+            for process in processes:
+                process.wait(timeout=120)
+        finally:
+            for process in processes:
+                if process.poll() is None:
+                    process.kill()
+            for handle in handles:
+                handle.close()
+        outputs = [log.read_text(encoding="utf-8") for log in logs]
+        for process, output in zip(processes, outputs):
+            print(output, end="")
+            if process.returncode != 0:
+                raise SystemExit(f"{players} players: a session failed ({process.returncode})")
+        reports = [json.loads(r.read_text(encoding="utf-8")) for r in results]
+        routes = [m.groups() for output in outputs for m in PATH_LINE.finditer(output)]
+        return reports, routes
 
 
 def check(name, reports, routes, players, expect_route):

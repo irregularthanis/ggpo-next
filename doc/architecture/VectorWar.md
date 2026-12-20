@@ -447,6 +447,10 @@ and leave together once all are settled: without it, players that finished
 first left while another was still recovering from a fallback, which then
 could only report the relay (macOS, 2026-12-20). A stall round freezes one of
 3 players for 1.5 s to cause exactly that, and every pair must recover.
+The test starts its server only on checked free ports and lets players in
+once the server listens; before, a taken relay port could stop the server and
+players failed with "matchmaking server unreachable" (macOS Intel,
+2026-12-20).
 
 ### Start screen
 
