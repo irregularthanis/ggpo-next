@@ -83,9 +83,13 @@ Every change has tests that prove it:
   tests, two-process behavior in the smoke and embedder contracts
   ([`tests/smoke`](tests/smoke)), packaging in the release checks.
 - Register every test in [`tests/CMakeLists.txt`](tests/CMakeLists.txt).
-  `ASSERT` exits with status 0, so contracts also require an explicit pass
-  line (`PASS_REGULAR_EXPRESSION`). Add new test executables to
-  `GGPO_PORTABLE_TEST_TARGETS`.
+  Contracts also require an explicit pass line (`PASS_REGULAR_EXPRESSION`),
+  so a pass is never inferred from an exit status alone (before 1.1.0 a
+  failed `ASSERT` exited with status 0; it now exits with `EXIT_FAILURE`).
+  With a pass line set, CTest ignores the exit status, so a test that must
+  also check it runs through
+  [`assertion_process.py`](tests/contract/assertion_process.py). Add new test
+  executables to `GGPO_PORTABLE_TEST_TARGETS`.
 - New paths must be covered by the CI area rules in
   [`affected_areas.py`](.github/ci/affected_areas.py), so the right workflows
   run. Checks that need no build go in [`.github/ci/tests`](.github/ci/tests),

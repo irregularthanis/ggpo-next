@@ -1,6 +1,6 @@
 # PRD — Embedder support
 
-Status: Draft
+Status: Approved 2026-12-14 (D1 revised 2026-12-20)
 
 Source: `e5a8b79` (`master`), release `v1.0.0`
 
@@ -49,6 +49,18 @@ ggpo-next `v1.0.0` shows:
 
 Closing these gaps lets Frame Perfect, and any similar game, take the released
 package for each platform and delete its patched copy.
+
+```mermaid
+flowchart LR
+    subgraph today["Today"]
+        G1["Game"] --> V["Vendored GGPO<br/>+ 9 local patches"]
+    end
+    subgraph after["After v1.1.0"]
+        G2["Game"] --> R["Released ggpo-next package<br/>(Linux, Windows, Android)"]
+        G2 -. "diagnostic handler,<br/>SyncTest result,<br/>app messages" .-> R
+    end
+    today ==>|"W1–W8"| after
+```
 
 ## Outcomes
 
@@ -115,10 +127,21 @@ Frame Perfect clients in players' hands run the vendored GGPO with patches 5,
   type 8 to a peer unless the game enabled it for that player; Frame Perfect
   enables it when its lobby says both sides support chat, as it does today.
 
+```mermaid
+flowchart LR
+    New["v1.1.0 client"] <-->|"types 0–7: identical bytes"| Old["Frame Perfect client<br/>(vendored, patches 5, 7, 9)"]
+    New -->|"W1 padded inputs = patch 9"| Old
+    New -->|"W5 disconnect_requested = patch 5"| Old
+    New -->|"W6 type 8 = patch 7,<br/>only once enabled for that player"| Old
+```
+
 ## Decisions
 
 Decided on 2026-12-14, each as recommended in the
 [technical plan](TECH_PLAN.md#decisions).
+
+The questions are listed here; each recommendation and the owner's decision
+are in the [technical plan](TECH_PLAN.md#decisions).
 
 - D1: may the diagnostic handler suppress the default assertion UI, and does
   the process still exit after an assertion? Revised on 2026-12-20: the

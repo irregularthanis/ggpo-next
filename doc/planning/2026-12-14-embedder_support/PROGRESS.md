@@ -14,9 +14,25 @@ Status: In progress
   - [M4: Application messages (depends: M0)](#m4-application-messages-depends-m0)
   - [M5: Release packaging (depends: M0)](#m5-release-packaging-depends-m0)
   - [M6: Release 1.1.0 (depends: M1–M5 and #43)](#m6-release-110-depends-m1m5-and-43)
+  - [Upkeep](#upkeep)
 - [Evidence ledger](#evidence-ledger)
+- [CI runs](#ci-runs)
 
 ## Milestones
+
+```mermaid
+flowchart LR
+    M0["M0 #45"] --> M1["M1 #47"] --> M2["M2 #48"] --> M3["M3 #49"]
+    M3 --> M4["M4 #50"] --> M5["M5 #51"] --> D["docs #52"] --> M6["M6 v1.1.0"]
+    W2["W2 #43"] --> M6
+    classDef merged fill:#d4edda,stroke:#28a745
+    classDef review fill:#fff3cd,stroke:#d39e00
+    class M0,M1,M2 merged
+    class M3,M4,M5,D review
+```
+
+Green: merged. Yellow: in review. M1 to M5 are independent; the stack only
+fixes the order in which they land.
 
 ### M0: Decisions and reproduction
 
@@ -105,6 +121,13 @@ modal dialog there.
   `ggpo.debugger.wait`); tag and packages.
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
 
+### Upkeep
+
+- [x] U-T01 (2026-12-20): the trio and the stack's pull request descriptions
+  follow [`AGENTS.md`](../../../AGENTS.md): diagrams, before-and-after code,
+  recommendations in the Decisions table, CI run links, an "ABI and API"
+  section in every description.
+
 ## Evidence ledger
 
 | Task | Commit / artifact | Command / method | Environment / input | Result |
@@ -128,3 +151,15 @@ modal dialog there.
 | M1 | `fix/embedder-delay-increase` | `ctest` | Linux, GCC 16 | 38 of 38 pass |
 | M0 | `test/embedder-support-m0` on `7555dba` | `ctest` | Linux, GCC 16 | 37 of 37 pass; `--expect pass` exits 1 for each contract |
 | Discovery | Frame Perfect run 49171465112 | `e2e-tailscale.yml` | GitHub runners, Tailscale | 13 cross-machine pairs (Linux, Windows x64/x86, Android) and the NAT lab pass on the vendored GGPO: the baseline to keep |
+
+## CI runs
+
+The last pull-request run of each milestone's final head, every required check
+passing.
+
+| Milestone | Pull request, head | Linux | Windows | MinGW | macOS | Android | E2E | NAT |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| M0 | #45, `c7a44b8` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801867) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801889) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801913) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801886) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801900) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801966) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50588801875) |
+| M1 | #47, `ca52a56` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656668) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656634) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656723) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656496) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656722) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656764) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50638656544) |
+| M2 | #48, `29e897c` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794032) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794004) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794037) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794039) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676793978) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676794017) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50676793994) |
+| M3 | #49, `dccdd08` | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156934) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156882) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156977) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156953) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156903) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680156944) | [run](https://github.com/irregularthanis/ggpo-next/actions/runs/50680157022) |
