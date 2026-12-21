@@ -31,7 +31,7 @@ def reserve_udp_port():
 # Run one peer pair and validate its frames, events, and final checksum.
 def run_pair(executable_a, executable_b, frames, run_number,
              timeout_seconds=45, fault_a=None, fault_b=None,
-             env_a=None, env_b=None):
+             env_a=None, env_b=None, check_states=True):
     port_a = reserve_udp_port()
     port_b = reserve_udp_port()
     while port_b == port_a:
@@ -94,6 +94,11 @@ def run_pair(executable_a, executable_b, frames, run_number,
             json.loads(result_a.read_text(encoding="utf-8")),
             json.loads(result_b.read_text(encoding="utf-8")),
         ]
+        # Contracts where one peer leaves early check the states themselves.
+        if not check_states:
+            return {"run": run_number, "frames": frames,
+                    "elapsed_ms": elapsed_ms,
+                    "peer_a": states[0], "peer_b": states[1]}
         if states[0]["frame"] != frames or states[1]["frame"] != frames:
             raise RuntimeError(f"incomplete frames: {states}")
         if states[0]["checksum"] != states[1]["checksum"]:

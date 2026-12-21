@@ -61,6 +61,31 @@ CloseRole()
    return NULL;
 }
 
+// Read the optional no-input-disconnect role
+// (doc/planning/2026-11-26-no_input_disconnect): "leave" exits once the
+// session runs, before its first input, without closing (a crash or a lost
+// network); "quit" closes the session there instead (the goodbye path);
+// "stay" plays its frames alone once the peer is gone; "drop" plays too, but
+// disconnects the peer itself with ggpo_disconnect_player as soon as the
+// prediction window is full.
+static const char *
+NoInputRole()
+{
+   const char *role = getenv("GGPO_SMOKE_NO_INPUT_ROLE");
+   if (role && (strcmp(role, "leave") == 0 || strcmp(role, "quit") == 0 ||
+                strcmp(role, "stay") == 0 || strcmp(role, "drop") == 0)) {
+      return role;
+   }
+   return NULL;
+}
+
+static bool
+NoInputRoleIs(const char *expected)
+{
+   const char *role = NoInputRole();
+   return role && strcmp(role, expected) == 0;
+}
+
 // Read a monotonic test deadline without depending on a GGPO adapter revision.
 static uint32
 TestTimeMs()
@@ -224,6 +249,36 @@ struct CloseContract {
 };
 static CloseContract g_close_contract = { 0, false, 0 };
 
+// The state a peer reaches when the other player is disconnected from frame
+// 0: its own inputs, zero for the other, and the other's disconnect bit set.
+static unsigned int
+NoInputReferenceChecksum(int local_player, int frames)
+{
+   SmokeState reference;
+   memset(&reference, 0, sizeof(reference));
+   const int remote_bit = 1 << (local_player == 1 ? 1 : 0);
+   for (int frame = 0; frame < frames; frame++) {
+      int inputs[2] = { 0, 0 };
+      inputs[local_player - 1] = InputForPlayer(local_player, frame);
+      SmokeApplyInputs(&reference, inputs, remote_bit);
+   }
+   return SmokeChecksum(&reference);
+}
+
+#ifdef GGPO_SMOKE_APP_MESSAGES
+// Print every diagnostic and skip the Windows dialog, so a failed ASSERT in a
+// no-input-disconnect run ends the process with its message instead of
+// waiting on a message box. Only this build may use the 1.1.0 API.
+static int GGPO_CALL
+NoInputDiagnostic(const GGPODiagnostic *diagnostic, void *)
+{
+   fprintf(stderr, "peer-smoke diagnostic %d: %s\n", (int)diagnostic->kind,
+           diagnostic->message ? diagnostic->message : "");
+   fflush(stderr);
+   return 1;
+}
+#endif
+
 // Persist the final peer state for independent cross-host comparison.
 static bool
 WriteResult(const char *path, int player, bool session_closed)
@@ -278,6 +333,23 @@ WriteResult(const char *path, int player, bool session_closed)
               g_smoke_metrics.replay_frames,
               g_smoke_metrics.running_events,
               g_app.mode, g_app.sent, g_app.received, g_app.bad);
+   } else if (NoInputRole()) {
+      fprintf(output,
+              "{\"player\":%d,\"frame\":%d,\"checksum\":%u,"
+              "\"reference_checksum\":%u,"
+              "\"saves\":%d,\"loads\":%d,\"replay_frames\":%d,"
+              "\"running_events\":%d,\"no_input_role\":\"%s\","
+              "\"unexpected_disconnects\":%d}\n",
+              player,
+              g_smoke_state.frame,
+              SmokeChecksum(&g_smoke_state),
+              NoInputReferenceChecksum(player, g_smoke_state.frame),
+              g_smoke_metrics.saves,
+              g_smoke_metrics.loads,
+              g_smoke_metrics.replay_frames,
+              g_smoke_metrics.running_events,
+              NoInputRole(),
+              g_smoke_metrics.unexpected_disconnects);
    } else if (CloseRole()) {
       fprintf(output,
               "{\"player\":%d,\"frame\":%d,\"checksum\":%u,"
@@ -452,6 +524,15 @@ main(int argc, char **argv)
       return 1;
    }
 #endif
+   if (NoInputRoleIs("stay") || NoInputRoleIs("drop")) {
+#ifdef GGPO_SMOKE_APP_MESSAGES
+      ggpo_set_diagnostic_handler(NoInputDiagnostic, NULL);
+#else
+      fprintf(stderr, "GGPO_SMOKE_NO_INPUT_ROLE=%s needs the app peer smoke build\n",
+              NoInputRole());
+      return 1;
+#endif
+   }
    int delay_frame = -1;
    int delay_value = 0;
    bool delay_change = DelayChange(&delay_frame, &delay_value);
@@ -466,6 +547,46 @@ main(int argc, char **argv)
          return 1;
       }
    }
+
+   // Leave before the first input, but only once the other peer is running:
+   // it may still be waiting on a lost sync packet (retried after up to 2 s).
+   // Its frames reaching us show it is; this peer sends nothing meanwhile.
+   if (NoInputRoleIs("leave") || NoInputRoleIs("quit")) {
+      start_time = TestTimeMs();
+      for (;;) {
+         GGPONetworkStats stats;
+         memset(&stats, 0, sizeof(stats));
+         ggpo_idle(g_smoke_session, 1);
+         if (GGPO_SUCCEEDED(ggpo_get_network_stats(g_smoke_session,
+                                                   g_app.remote_handle,
+                                                   &stats)) &&
+             stats.timesync.local_frames_behind > 0) {
+            break;
+         }
+         if (TestTimeMs() - start_time > TestDeadlineMs()) {
+            fprintf(stderr, "timed out waiting for the peer to play\n");
+            return 1;
+         }
+         TestWaitMs(1);
+      }
+      const bool quit = NoInputRoleIs("quit");
+      if (quit) {
+         if (!CheckResult(ggpo_close_session(g_smoke_session),
+                          "ggpo_close_session")) {
+            return 1;
+         }
+         g_smoke_session = NULL;
+      }
+      if (!WriteResult(argv[5], local_player, quit)) {
+         return 1;
+      }
+      printf("peer-smoke: player=%d left before its first input (%s)\n",
+             local_player, quit ? "session closed" : "session left open");
+      fflush(stdout);
+      return 0;
+   }
+   bool drop_pending = NoInputRoleIs("drop");
+   const uint32 running_at = TestTimeMs();
 
    // Prediction-threshold and not-synchronized responses are normal while the
    // remote process catches up; pump GGPO and retry the same logical frame.
@@ -487,6 +608,18 @@ main(int argc, char **argv)
                                                    local_handle,
                                                    &local_input,
                                                    (int)sizeof(local_input));
+      if (drop_pending && result == GGPO_ERRORCODE_PREDICTION_THRESHOLD &&
+          TestTimeMs() - running_at >= 1000) {
+         // The prediction window is full and nothing came from the peer,
+         // which has had time to finish its handshake and leave.
+         drop_pending = false;
+         if (!CheckResult(ggpo_disconnect_player(g_smoke_session,
+                                                 g_app.remote_handle),
+                          "ggpo_disconnect_player")) {
+            return 1;
+         }
+         continue;
+      }
       if (result == GGPO_ERRORCODE_PREDICTION_THRESHOLD ||
           result == GGPO_ERRORCODE_NOT_SYNCHRONIZED) {
          ggpo_idle(g_smoke_session, 1);

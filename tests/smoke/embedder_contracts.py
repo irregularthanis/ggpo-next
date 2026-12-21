@@ -16,6 +16,12 @@ both modes, so a broken harness is never mistaken for the known bug.
 - app-messages (M4, W6): two peers exchange application messages with the
   right sender and content, and the checksum equals a run without them; with
   one side disabled, nothing gets through. Added with the feature (pass only).
+- no-input-disconnect (#43, doc/planning/2026-11-26-no_input_disconnect):
+  player 1 leaves after the handshake, before its first input; player 2 must
+  report the disconnect once, play on alone and match a reference run where
+  player 1 was disconnected from frame 0. Three ways to leave: the disconnect
+  timeout, a closed session (goodbye), and ggpo_disconnect_player.
+  master: player 2 stops in the sync.cpp FindSavedFrameIndex ASSERT.
 - synctest-mismatch (M0-T03, fixed by M2): a forced checksum mismatch is
   reported and the session runs on (D2); no synclogs/ files by default (D3).
   master: reported and runs on, but two files per frame in synclogs/.
@@ -99,6 +105,70 @@ def close_notice(executable, timeout_seconds):
     return "unexpected", detail
 
 
+NO_INPUT_FRAMES = 120
+NO_INPUT_CASES = (
+    # (name, leaving role, staying role, disconnect timeout in ms)
+    ("timeout", "leave", "stay", 1000),
+    ("goodbye", "quit", "stay", 1000),
+    ("disconnect-player", "leave", "drop", 60000),
+)
+
+
+def no_input_case(executable, timeout_seconds, leaving, staying, timeout_ms):
+    common = {"GGPO_SMOKE_DISCONNECT_TIMEOUT_MS": str(timeout_ms)}
+    buffer = io.StringIO()
+    states, error = None, ""
+    with contextlib.redirect_stdout(buffer):
+        try:
+            result = run_pair(
+                executable, executable, NO_INPUT_FRAMES, 1,
+                timeout_seconds=timeout_seconds,
+                env_a=dict(common, GGPO_SMOKE_NO_INPUT_ROLE=leaving),
+                env_b=dict(common, GGPO_SMOKE_NO_INPUT_ROLE=staying),
+                check_states=False)
+            states = (result["peer_a"], result["peer_b"])
+        except (RuntimeError, OSError, ValueError, KeyError) as exception:
+            error = f"{type(exception).__name__}: {exception}"
+    EVIDENCE.append(
+        f"--- {leaving}/{staying} ---\n{buffer.getvalue()}"
+        f"results: {json.dumps(states)}\nerror: {error or 'none'}")
+    if not states:
+        if "Assertion: false" in error and "sync.cpp" in error:
+            return "master-failure", "player 2 stopped in the sync.cpp ASSERT"
+        return "unexpected", error or "no result"
+    left, stayed = states
+    if left["frame"] != 0:
+        return "unexpected", f"the leaving peer played {left['frame']} frames"
+    problems = []
+    if stayed["frame"] != NO_INPUT_FRAMES:
+        problems.append(f"player 2 stopped at frame {stayed['frame']}")
+    if stayed["running_events"] != 1:
+        problems.append(f"{stayed['running_events']} running events")
+    if stayed["unexpected_disconnects"] != 1:
+        problems.append(f"{stayed['unexpected_disconnects']} disconnect events")
+    if stayed["checksum"] != stayed["reference_checksum"]:
+        problems.append(f"checksum {stayed['checksum']:08x}, reference "
+                        f"{stayed['reference_checksum']:08x}")
+    if problems:
+        return "unexpected", ", ".join(problems)
+    return "pass", (f"player 2 at frame {NO_INPUT_FRAMES}, one disconnect, "
+                    f"checksum equal to the reference")
+
+
+def no_input_disconnect(executable, timeout_seconds):
+    results = []
+    for name, leaving, staying, timeout_ms in NO_INPUT_CASES:
+        outcome, detail = no_input_case(executable, timeout_seconds,
+                                        leaving, staying, timeout_ms)
+        results.append((name, outcome, detail))
+    detail = "; ".join(f"{name}: {outcome} ({detail})"
+                       for name, outcome, detail in results)
+    outcomes = {outcome for _, outcome, _ in results}
+    if len(outcomes) == 1 and outcomes != {"unexpected"}:
+        return outcomes.pop(), detail
+    return "unexpected", detail
+
+
 def app_messages(executable, timeout_seconds):
     # The reference: the same inputs without messages.
     plain, _, error = run_captured(executable, 240, timeout_seconds, {}, {})
@@ -170,6 +240,7 @@ def synctest_mismatch(executable, timeout_seconds):
 CONTRACTS = {
     "delay-increase": delay_increase,
     "close-notice": close_notice,
+    "no-input-disconnect": no_input_disconnect,
     "synctest-mismatch": synctest_mismatch,
     "app-messages": app_messages,
 }
