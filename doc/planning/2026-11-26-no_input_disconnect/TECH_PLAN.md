@@ -166,7 +166,7 @@ on `master` too.
 
 | Milestone | Depends | Deliverable |
 | --- | --- | --- |
-| M0 | — | The contract registered as `master-failure`, reproducing the crash (commit `8621b6d`) |
+| M0 | — | The contract registered as `master-failure`, reproducing the crash (the second commit of #43) |
 | M1 | M0 | The fix; the contract switched to `pass`; docs |
 | M2 | M1 | Listed in the 1.1.0 upgrade notes; Frame Perfect drops `--known-crash` when it moves to 1.1.0 |
 
