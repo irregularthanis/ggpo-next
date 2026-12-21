@@ -332,6 +332,10 @@ runs manually and weekly. It uses the same image to instrument production GGPO,
 all registered tests, and installed static-library consumers with Clang ASan and
 UBSan.
 Sanitizer findings fail immediately and the workflow retains CTest evidence.
+The script sets `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1` and
+`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`. A sanitizer build
+configured by hand needs the same variables: without them UBSan prints its
+finding and carries on, the test still passes, and CTest hides the output.
 
 The GCC and Clang portable-header jobs also compile the public C11 and C++98
 consumers without linking an SDK. These remain header-portability gates.

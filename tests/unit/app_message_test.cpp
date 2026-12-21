@@ -75,8 +75,11 @@ int main()
    // Exact bytes.
    sender.EnableAppMessages(true);
    Check(sender.SendAppMessage(1, 0x1234, "abc", 3), "an enabled, running player is accepted");
-   char bytes[1024];
-   const int length = LastSent(bytes, sizeof(bytes));
+   // A whole UdpMsg as the buffer: a member call through a smaller or
+   // misaligned char array is undefined behaviour (UBSan object-size check).
+   UdpMsg received(UdpMsg::Invalid);
+   char *bytes = (char *)&received;
+   const int length = LastSent(bytes, (int)sizeof(received));
    const unsigned char expected[] = { 8, 1, 0x34, 0x12, 3, 0, 'a', 'b', 'c' };
    Check(length == 13, "packet is header + 5 + len bytes");
    Check(length == 13 && memcmp(bytes + 4, expected, sizeof(expected)) == 0,
@@ -90,7 +93,7 @@ int main()
 
    receiver.EnableAppMessages(true);
    Check(sender.SendAppMessage(1, 0x1234, "abc", 3), "second send");
-   const int second = LastSent(bytes, sizeof(bytes));
+   const int second = LastSent(bytes, (int)sizeof(received));
    receiver.OnMsg((UdpMsg *)bytes, second);
    Check(receiver.PollAppMessage(&message) && message.channel == 1 &&
             message.tag == 0x1234 && message.len == 3 &&
@@ -100,7 +103,7 @@ int main()
 
    // Empty payloads are valid; oversized sends are refused.
    Check(sender.SendAppMessage(255, 65535, NULL, 0), "empty message with maximum channel and tag");
-   receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, sizeof(bytes)));
+   receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, (int)sizeof(received)));
    Check(receiver.PollAppMessage(&message) && message.len == 0 &&
             message.channel == 255 && message.tag == 65535,
          "an empty message arrives");
@@ -108,13 +111,13 @@ int main()
    memset(big, 'x', sizeof(big));
    Check(sender.SendAppMessage(0, 0, big, GGPO_MAX_APP_MESSAGE_BYTES), "the maximum size is accepted");
    Check(!sender.SendAppMessage(0, 0, big, GGPO_MAX_APP_MESSAGE_BYTES + 1), "one byte more is refused");
-   receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, sizeof(bytes)));
+   receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, (int)sizeof(received)));
    Check(receiver.PollAppMessage(&message) && message.len == GGPO_MAX_APP_MESSAGE_BYTES,
          "a maximum-size message arrives whole");
 
    // Malformed packets are rejected before dispatch.
    sender.SendAppMessage(2, 7, "hello", 5);
-   int good = LastSent(bytes, sizeof(bytes));
+   int good = LastSent(bytes, (int)sizeof(received));
    UdpMsg *msg = (UdpMsg *)bytes;
    Check(!msg->IsValidPacketSize(good - 1), "a truncated message is rejected");
    Check(!msg->IsValidPacketSize(good + 1), "trailing bytes are rejected");
@@ -128,7 +131,7 @@ int main()
    // The queue keeps the newest 16.
    for (int tag = 0; tag < 20; ++tag) {
       sender.SendAppMessage(0, tag, NULL, 0);
-      receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, sizeof(bytes)));
+      receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, (int)sizeof(received)));
    }
    int delivered = 0;
    int first_tag = -1;
@@ -142,7 +145,7 @@ int main()
 
    // Disabling discards waiting messages.
    sender.SendAppMessage(0, 1, NULL, 0);
-   receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, sizeof(bytes)));
+   receiver.OnMsg((UdpMsg *)bytes, LastSent(bytes, (int)sizeof(received)));
    receiver.EnableAppMessages(false);
    receiver.EnableAppMessages(true);
    Check(!receiver.PollAppMessage(&message), "disabling discards waiting messages");
