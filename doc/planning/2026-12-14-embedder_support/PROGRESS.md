@@ -116,10 +116,18 @@ modal dialog there.
 
 ### M5: Release packaging (depends: M0)
 
-- [ ] M5-T01: W7 Linux: release image at the D6 floor; glibc ceiling audit in
-  the release job.
-- [ ] M5-T02: W7 Android: pinned NDK (D7) recorded in the package; a
-  minimum-NDK consumer build in the release checks.
+- [x] M5-T01: W7 Linux: release image at the D6 floor; glibc ceiling audit in
+  the release job. `docker/linux-release/Dockerfile` (Ubuntu 22.04) and
+  `--max-glibc 2.35`, applied to `libGGPO.so` and to the installed-consumer
+  programs (`audit_linux_sdk.py --consumers`), which covers `libGGPO.a`.
+- [x] M5-T02: W7 Android: pinned NDK (D7) recorded in the package; a
+  minimum-NDK consumer build in the release checks. NDK `27.3.13750724`,
+  `TOOLCHAIN.txt` at the archive root, consumers built for every ABI from the
+  extracted archive. r27 needs `ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON` to
+  keep the 16 KB LOAD alignment the audit requires (r28+ defaults to it).
+- [x] M5-T03: found by the dispatched release runs: the MinGW validation
+  unzips the archive, but setup-msys2 never installed `unzip`, so the x86 job
+  failed with exit 127; `unzip` is now installed.
 
 ### M6: Release 1.1.0 (depends: M1–M5 and #43)
 
@@ -154,6 +162,7 @@ modal dialog there.
 | M2-T01 | `feat/embedder-diagnostics` | `diagnostics_*` contracts | Linux, GCC 16, fake platform | 250 failed sends and 250 failed receives each reach the handler 12 times; ASSERT reaches the handler once, then the default UI only when not suppressed, then exits |
 | M2-T02 | `feat/embedder-diagnostics` | `embedder_contracts.py synctest-mismatch --expect pass`; opt-in run | Linux, GCC 16 | Result `mismatches=31 first=30`, handler called 31 times, 0 files by default; 120 files with logging on |
 | M2-T03 | `feat/embedder-diagnostics` | `ctest` (full) | Linux, GCC 16 | 56 of 56 pass. With `exit(0)` and a suppressible `stderr` line restored, the 6 new cases fail and the 2 existing assertion cases still pass |
+| M5 | `feat/embedder-release-packaging` | `test_release_packaging.py` (in `ci_area_rules_contract`); dispatched `release-packages.yml` runs [50120224030](https://github.com/irregularthanis/ggpo-next/actions/runs/50120224030), [50123712826](https://github.com/irregularthanis/ggpo-next/actions/runs/50123712826), [50127225707](https://github.com/irregularthanis/ggpo-next/actions/runs/50127225707) | Ubuntu 22.04 container; NDK r27; Windows MSVC and MinGW | Final run: every SDK and app package passes except macOS (runners unavailable, cancelled); Linux SDK and consumers within glibc 2.35; the first runs caught the r27 4 KB alignment and the missing `unzip` |
 | M4 | `feat/embedder-app-messages` | `app_message_contract`, `app_message_api_contract`, `embedder_contracts.py app-messages` (10 runs); `ctest` with Vector War headless | Linux, GCC 16, fake platform and loopback | 8+8 messages delivered every run, checksum equal to the plain run, none through a disabled player; 50 of 50 pass |
 | M3-T01 | `feat/embedder-graceful-close` | `embedder_contracts.py close-notice --expect pass`; `goodbye_contract` | Linux, GCC 16, loopback and fake platform | Disconnect reported 1–2 ms after close (`master`: about 4900 ms); three goodbye packets with consecutive sequence numbers |
 | M3-T02 | `feat/embedder-graceful-close` | `close-notice` with the harness fix removed, then restored | Linux, GCC 16 | Without it the observer counts the goodbye as unexpected and the contract fails; with it, 0 |

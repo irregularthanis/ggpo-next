@@ -371,6 +371,35 @@ or the checksum, so they cannot cause a rollback.
   it in the package as the MinGW SDKs do (`TOOLCHAIN.txt`), and add a
   consumer build with the minimum supported NDK to the release checks.
 
+```mermaid
+flowchart LR
+    Tag["tag push (M6)<br/>or manual dry run"] --> L["Linux job:<br/>docker/linux-release (Ubuntu 22.04)"]
+    L --> LA["audit_linux_sdk.py --max-glibc 2.35<br/>libGGPO.so + consumer programs (covers libGGPO.a)"]
+    Tag --> A["Android job:<br/>install NDK 27.3.13750724, check revision"]
+    A --> AT["TOOLCHAIN.txt in the archive"]
+    A --> AC["consumers for every ABI and linkage,<br/>from the extracted archive"]
+    LA --> P["publish (tag only)"]
+    AC --> P
+```
+
+```yaml
+# v1.0.0 (release-packages.yml)
+          file: docker/linux/Dockerfile          # FROM ubuntu:24.04, glibc 2.39
+          python3 scripts/linux/build_in_container.py \
+              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+
+# 1.1.0
+          file: docker/linux-release/Dockerfile  # FROM ubuntu:22.04, glibc 2.35
+          python3 scripts/linux/build_in_container.py \
+            --image ggpo-linux-release:sdk \
+            --max-glibc 2.35 \
+      NDK_VERSION: "27.3.13750724"                # pinned LTS; also the minimum (D7)
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+```
+
+The compatibility lanes keep the Ubuntu 24.04 image and the 2.39 default
+(`build_in_container.py --max-glibc` defaults to it).
+
 ### W8: Windows receive loop
 
 Turn `SIO_UDP_CONNRESET` off when the socket is created, and treat any

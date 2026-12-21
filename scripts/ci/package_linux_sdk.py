@@ -48,7 +48,7 @@ def extract_package(kind, package, destination, base_name):
 
 
 # Compile and run installed consumers, then audit the extracted SDK ABI.
-def verify_prefix(kind, prefix, source, checks, cc, cxx, jobs):
+def verify_prefix(kind, prefix, source, checks, cc, cxx, jobs, max_glibc):
     required = [
         prefix / "include/ggponet.h",
         prefix / "lib/cmake/GGPO/GGPOConfig.cmake",
@@ -62,7 +62,8 @@ def verify_prefix(kind, prefix, source, checks, cc, cxx, jobs):
         "--prefix", prefix, "--work", build, "--generator", "Ninja",
         "--cc", cc, "--cxx", cxx, "--jobs", str(jobs),
     ])
-    run(["python3", source / "scripts/ci/audit_linux_sdk.py", prefix])
+    run(["python3", source / "scripts/ci/audit_linux_sdk.py", prefix,
+         "--max-glibc", max_glibc, "--consumers", build])
 
 
 # Package one configured linkage and validate every distributed format.
@@ -75,6 +76,7 @@ def main():
     parser.add_argument("--cc", required=True)
     parser.add_argument("--cxx", required=True)
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--max-glibc", default="2.39")
     args = parser.parse_args()
 
     cache = args.build.resolve() / "CMakeCache.txt"
@@ -111,7 +113,7 @@ def main():
         prefix = extract_package(kind, package, checks / kind / "root", base_name)
         verify_prefix(
             kind, prefix, args.source.resolve(), checks,
-            args.cc, args.cxx, args.jobs,
+            args.cc, args.cxx, args.jobs, args.max_glibc,
         )
         print(f"Verified {kind}: {package}")
 
