@@ -34,5 +34,5 @@ Status: #68 merged; follow-up in review
 | M0 | First push: macOS and E2E workflows | GitHub | "Workflow file issue": `cancelled()` in `env`, no jobs ran, both required checks never reported |
 | M0 | `python3 -m unittest discover -s .github/ci/tests` after the fix | Linux | 106 tests pass; the new scan flags line 179 of the first push's file |
 | M1 | Run [50865024688](https://github.com/irregularthanis/ggpo-next/actions/runs/50865024688) (#43), "Complete native E2E matrix" | GitHub | Build excused, then `validate_manifest.py`: "incomplete fixture/scenario reports", the 14 macOS pairs missing; the matrix showed one skipped job named `macos / ${{ matrix.fixture }} / ...` |
-| M1 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 118 tests pass. With only the `pairs \|= E2E_MACOS_PAIRS` line removed, both new cases fail, the manifest one with the same "incomplete fixture/scenario reports" error |
+| M1 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 116 tests pass (115 with the first commit). With only the `pairs \|= E2E_MACOS_PAIRS` line removed, both new cases fail, the manifest one with the same "incomplete fixture/scenario reports" error |
 | M1 | `RUN_CANCELLED=false runner_availability.py --scope e2e --pairs-out` on run 50865024688 (live API) | Linux | Build excused, 14 pairs written, exit 0 |
