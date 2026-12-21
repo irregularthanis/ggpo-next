@@ -7,6 +7,7 @@
 - [Prediction](#prediction)
 - [Saved-state ring](#saved-state-ring)
 - [Rollback mechanics](#rollback-mechanics)
+- [Disconnecting a player](#disconnecting-a-player)
 - [Confirmed frames](#confirmed-frames)
 - [Determinism contract](#determinism-contract)
 
@@ -104,6 +105,37 @@ sequenceDiagram
 The callback recursively re-enters the normal synchronization API. During this
 period [`Peer2PeerBackend::AddLocalInput`](../../src/lib/ggpo/backends/p2p.cpp)
 rejects new device input with `GGPO_ERRORCODE_IN_ROLLBACK`.
+
+## Disconnecting a player
+
+[`Peer2PeerBackend::DisconnectPlayerQueue`](../../src/lib/ggpo/backends/p2p.cpp)
+marks the queue disconnected at its last received frame, so `Sync` zeroes that
+player's inputs after it and sets its bit in the disconnect flags. If frames
+past that point were already simulated on prediction, it rolls back and
+re-simulates them. Three paths reach it: the disconnect timeout or a goodbye
+from the peer, `ggpo_disconnect_player`, and the confirmed-frame scan in
+`Poll2Players` and `PollNPlayers` when another peer reports the disconnect.
+
+A player that is disconnected before any of its input arrived has a last
+received frame of -1, which is never saved. Since 1.1.0 the rollback starts
+at frame 0 instead, which is always saved and still in the ring: with
+nothing from that player, the prediction barrier stops the session after
+`MAX_PREDICTION_FRAMES` frames. The queue keeps -1 as its last frame, so the
+player's inputs are disconnected from frame 0. Up to 1.0.0 the backend
+asked for frame -1 and the process stopped in the
+[`Sync::FindSavedFrameIndex`](../../src/lib/ggpo/sync.cpp) assertion (#43).
+
+```mermaid
+flowchart LR
+    D["Player disconnected,<br/>last frame = syncto"] --> C{"syncto < 0?"}
+    C -- "yes (no input<br/>ever arrived)" --> Z["seek to frame 0"]
+    C -- no --> S["seek to syncto"]
+    Z --> R{"seek < current<br/>frame?"}
+    S --> R
+    R -- yes --> A["Sync::AdjustSimulation:<br/>load, replay"]
+    R -- no --> E["DISCONNECTED_FROM_PEER"]
+    A --> E
+```
 
 ## Confirmed frames
 

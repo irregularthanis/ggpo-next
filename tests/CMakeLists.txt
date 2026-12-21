@@ -296,11 +296,10 @@ ggpo_add_embedder_contract(synctest-mismatch
     ${GGPO_SYNCTEST_MISMATCH_TARGET} pass)
 # W6: application messages between real peers (added with M4).
 ggpo_add_embedder_contract(app-messages ${GGPO_APP_PEER_TARGET} pass)
-# #43 (doc/planning/2026-11-26-no_input_disconnect): a peer that leaves
-# before its first input. The app peer build installs the diagnostic handler,
-# so the ASSERT on master never waits on a Windows dialog.
-ggpo_add_embedder_contract(no-input-disconnect ${GGPO_APP_PEER_TARGET}
-    master-failure)
+# Fixed by #43 (doc/planning/2026-11-26-no_input_disconnect): a peer that
+# leaves before its first input. The app peer build installs the diagnostic
+# handler, so an ASSERT never waits on a Windows dialog.
+ggpo_add_embedder_contract(no-input-disconnect ${GGPO_APP_PEER_TARGET} pass)
 # With the logs switched on, SyncTest still writes them.
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs)
 add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in

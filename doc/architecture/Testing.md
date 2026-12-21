@@ -535,6 +535,7 @@ libraries, which is the default.
 | `<platform>_embedder_delay-increase` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
 | `<platform>_embedder_synctest-mismatch` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
 | `<platform>_embedder_app-messages` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two peers exchange application messages: each arrives from the right player with the right content, the checksum equals a run without messages, and nothing gets through when one side leaves them off |
+| `<platform>_embedder_no-input-disconnect` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | A peer leaves after the handshake, before its first input (timeout, goodbye, `ggpo_disconnect_player`); the other reports one disconnect, plays on alone and matches a reference with that player disconnected from frame 0 (#43) |
 | `<platform>_synctest_logging_opt_in` | [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | With `ggpo_set_synctest_logging` on (`GGPO_SMOKE_SYNCTEST_LOGS=1`), SyncTest still writes its `synclogs/` files |
 | `<platform>_native_receive_contract` | [`native_receive_test.cpp`](../../tests/platform/native_receive_test.cpp) | A send to a closed port does not fail the next receive on the native adapter |
 | `<platform>_native_assert_suppressed` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | A failed `ASSERT` on the native adapter with a handler that takes over: exit status 1; the stderr line on POSIX, none on Windows |
@@ -558,7 +559,7 @@ libraries, which is the default.
 | `fake_platform_synctest` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp), [`platform_fake.cpp`](../../tests/platform/fake/platform_fake.cpp) | Production rollback core runs with no OS adapter at all |
 | `fake_platform_contract` | [`platform_fake_test.cpp`](../../tests/platform/fake/platform_fake_test.cpp) | The deterministic fake adapter itself: virtual time, fallbacks, failures |
 | `input_queue_contract` | [`input_queue_test.cpp`](../../tests/unit/input_queue_test.cpp) | Input prediction, confirmation and frame delay, including padding frames when the delay goes up mid-session |
-| `sync_contract` | [`sync_contract_test.cpp`](../../tests/unit/sync_contract_test.cpp) | Rollback bookkeeping: save, load and replay windows |
+| `sync_contract` | [`sync_contract_test.cpp`](../../tests/unit/sync_contract_test.cpp) | Rollback bookkeeping: save, load and replay windows; a rollback to frame 0 after a start on prediction alone, as when a player is disconnected before any input (#43) |
 | `timesync_contract` | [`timesync_test.cpp`](../../tests/unit/timesync_test.cpp) | Frame-advantage estimation and recommended waits |
 | `core_utilities_contract` | [`core_utilities_test.cpp`](../../tests/unit/core_utilities_test.cpp) | Ring buffer, static buffer and bit-vector encoding |
 | `protocol_contract` | [`protocol_test.cpp`](../../tests/unit/protocol_test.cpp) | Packet validation: exact sizes, truncated, trailing or unknown messages |
@@ -889,6 +890,7 @@ error: none
 | --- | --- | --- |
 | `delay-increase` | Player 1 raises its frame delay from 0 to 3 at frame 200 | The sender stops in the `udp_proto.cpp` assertion, or the peers desync |
 | `close-notice` | Player 1 closes its session; player 2 must report `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` well before the 5000 ms disconnect timeout | Player 2 sees the disconnect only when the timeout expires (about 4.9 s) |
+| `no-input-disconnect` | Player 1 completes the handshake and leaves before its first input, three ways: it vanishes (1000 ms disconnect timeout), it closes its session (goodbye), or player 2 drops it with `ggpo_disconnect_player` once the prediction window is full. Player 2 must report one disconnect, reach frame 120 and match a reference where player 1 was disconnected from frame 0 | Player 2 stops in the `sync.cpp` `FindSavedFrameIndex` assertion: the backend asks to roll back to frame -1, which is never saved |
 | `synctest-mismatch` | A SyncTest session whose checksum is salted from frame 30 | The mismatch is reported and the session runs on, but two log files per frame land in `synclogs/` |
 
 Registered as `pass` (fixed): `delay-increase` (M1),
@@ -898,6 +900,10 @@ and `close-notice` (M3: the observer reports the disconnect within a round
 trip), on every platform including Windows. `close-notice` also fails if the
 observer counted the disconnect as unexpected during play; the fixture
 records its `unexpected_disconnects` when the frame loop ends.
+`no-input-disconnect` was added with its fix (#43,
+[no_input_disconnect](../planning/2026-11-26-no_input_disconnect/PRD.md)):
+registered as `master-failure` in the commit that reproduces the crash, then
+as `pass`. It passes only if all three cases pass.
 
 The peer fixture takes these options from the environment; ordinary runs set
 none of them:
@@ -907,9 +913,10 @@ none of them:
 | `GGPO_SMOKE_DELAY_AT=FRAME:DELAY` | Calls `ggpo_set_frame_delay` with `DELAY` at `FRAME` |
 | `GGPO_SMOKE_CLOSE_ROLE=close\|observe` | `close` closes the session after the frame loop; `observe` keeps running and records when the disconnect arrives (`closed_at_ms`, `disconnect_seen`, `disconnect_at_ms` in the result) |
 | `GGPO_SMOKE_DISCONNECT_TIMEOUT_MS` | Disconnect timeout the close contract measures against |
+| `GGPO_SMOKE_NO_INPUT_ROLE=leave\|quit\|stay\|drop` | `leave` waits until the other peer is playing (its `local_frames_behind` in `ggpo_get_network_stats` goes above 0), then exits without an input and without closing; `quit` closes its session at that point instead; `stay` plays its frames alone; `drop` also calls `ggpo_disconnect_player` once the prediction window is full and a second has passed. The result adds `reference_checksum`, the state with the other player disconnected from frame 0. `stay` and `drop` install a diagnostic handler, so only the `<platform>_app_peer_smoke` build accepts them |
 | `GGPO_SMOKE_APP_MESSAGES=on\|off` | `on` enables application messages for the remote player and sends one every 30 frames; `off` sends without enabling and expects `INVALID_REQUEST`. Only the `<platform>_app_peer_smoke` build reads it |
 
-The `app-messages` contract runs a separate `<platform>_app_peer_smoke` build
+The `app-messages` and `no-input-disconnect` contracts run a separate `<platform>_app_peer_smoke` build
 of the peer fixture. The plain peer fixture calls only the original API,
 because the [frozen baseline](#msvc-frozen-baseline) runs it against the
 baseline DLL, where an executable importing the new functions would not load.

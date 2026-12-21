@@ -610,9 +610,14 @@ Peer2PeerBackend::DisconnectPlayerQueue(int queue, int syncto)
    _local_connect_status[queue].disconnected = 1;
    _local_connect_status[queue].last_frame = syncto;
 
-   if (syncto < framecount) {
+   // A queue disconnected before any of its input arrived has last_frame -1,
+   // and frame -1 is never saved. Frame 0 always is (Sync saves it before
+   // the first advance), and the prediction barrier keeps it in the ring
+   // while nothing has come from that queue, so re-simulate from there.
+   const int seek_to = syncto < 0 ? 0 : syncto;
+   if (seek_to < framecount) {
       Log("adjusting simulation to account for the fact that %d disconnected @ %d.\n", queue, syncto);
-      _sync.AdjustSimulation(syncto);
+      _sync.AdjustSimulation(seek_to);
       Log("finished adjusting simulation.\n");
    }
 
