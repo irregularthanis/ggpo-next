@@ -114,6 +114,50 @@ class NativeE2E(unittest.TestCase):
         self.assertEqual(pairs, [("smoke", "macos-linux"),
                                  ("vectorwar", "vectorwar-macos-macos")])
 
+    def test_build_without_runner_excuses_every_pair_of_an_unexpanded_matrix(self):
+        # Run 50865024688 (#43): the build got no runner, so GitHub never
+        # expanded the pair matrix and reported one skipped job with the
+        # template name. Every macOS pair must be excused.
+        ok, excused, genuine, pairs = r.assess([
+            job("Build native Linux peer", "success", "ubuntu-24.04"),
+            unacquired("Build native macOS peer"),
+            job("macos / ${{ matrix.fixture }} / ${{ matrix.scenario }} / role ${{ matrix.role }}",
+                "skipped", runner=False),
+        ], "e2e", run_cancelled=False)
+        self.assertTrue(ok, genuine)
+        self.assertEqual(excused, ["Build native macOS peer"])
+        self.assertEqual(set(pairs), r.E2E_MACOS_PAIRS)
+        self.assertEqual(len(pairs), 14)
+
+    def test_the_excused_pairs_satisfy_the_manifest(self):
+        # The same run end to end: with every non-macOS report present and the
+        # pairs written by --pairs-out, validate_manifest passes and records
+        # all 14 macOS pairs as excused.
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "tests" / "e2e"))
+        import tempfile
+        from validate_manifest import build_manifest
+        _, _, _, pairs = r.assess([
+            unacquired("Build native macOS peer"),
+            job("macos / ${{ matrix.fixture }} / ${{ matrix.scenario }} / role ${{ matrix.role }}",
+                "skipped", runner=False),
+        ], "e2e", run_cancelled=False)
+        from run_matrix import generate_matrix, validate_matrix
+        import validate_manifest as v
+        base = [item["scenario"] for item in validate_matrix(generate_matrix())]
+        present = ({("smoke", s) for s in base} | {("vectorwar", f"vectorwar-{s}") for s in base} |
+                   {("smoke", s) for s in v.MINGW_SCENARIOS} |
+                   {("smoke", s) for s in v.ANDROID_SMOKE_SCENARIOS} |
+                   {("vectorwar", f"vectorwar-{s}") for s in v.ANDROID_VECTORWAR_SCENARIOS})
+        with tempfile.TemporaryDirectory() as root:
+            for index, (fixture, scenario) in enumerate(sorted(present)):
+                folder = pathlib.Path(root) / str(index)
+                folder.mkdir()
+                (folder / "report.json").write_text(json.dumps(
+                    {"fixture": fixture, "scenario": scenario, "result": "pass"}))
+            manifest = build_manifest(root, pairs)
+        self.assertEqual(manifest["result"], "pass")
+        self.assertEqual(set(map(tuple, manifest["excused_no_macos_runner"])), r.E2E_MACOS_PAIRS)
+
     def test_unrelated_pair_failure_is_not_excused(self):
         ok, _, genuine, _ = r.assess([
             job("Build native macOS peer", "success"),

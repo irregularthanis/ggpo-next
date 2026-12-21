@@ -1,6 +1,6 @@
 # PROGRESS — macOS excuse: unannotated cancellations and 502 job lists
 
-Status: In review
+Status: #68 merged; follow-up in review
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -17,6 +17,12 @@ Status: In review
 - [x] M0-T04: [CI workflows: Missing macOS runners](../../architecture/CIWorkflows.md#missing-macos-runners).
 - [x] M0-T06: Status functions only in `if:`; [`test_workflow_expressions.py`](../../../.github/ci/tests/test_workflow_expressions.py) checks every workflow.
 - [ ] M0-T05: Green on this pull request; #48's E2E passes on a re-run after merge.
+- [x] M1-T01 (follow-up): When the macOS build gets no runner, the native E2E
+  check excuses every macOS pair. #43's runs 50861550005 / 50865024688 failed
+  "Complete native E2E matrix" with all 14 macOS pairs missing, although the
+  build was excused.
+- [ ] M1-T02: Green on the follow-up pull request; #43's E2E passes on a
+  re-run after merge.
 
 ## Evidence ledger
 
@@ -27,3 +33,6 @@ Status: In review
 | M0 | Same with `RUN_CANCELLED=true` | Linux | The 4 jobs reported as failures, exit 1 |
 | M0 | First push: macOS and E2E workflows | GitHub | "Workflow file issue": `cancelled()` in `env`, no jobs ran, both required checks never reported |
 | M0 | `python3 -m unittest discover -s .github/ci/tests` after the fix | Linux | 106 tests pass; the new scan flags line 179 of the first push's file |
+| M1 | Run [50865024688](https://github.com/irregularthanis/ggpo-next/actions/runs/50865024688) (#43), "Complete native E2E matrix" | GitHub | Build excused, then `validate_manifest.py`: "incomplete fixture/scenario reports", the 14 macOS pairs missing; the matrix showed one skipped job named `macos / ${{ matrix.fixture }} / ...` |
+| M1 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 117 tests pass. With only the `pairs \|= E2E_MACOS_PAIRS` line removed, both new cases fail, the manifest one with the same "incomplete fixture/scenario reports" error |
+| M1 | `RUN_CANCELLED=false runner_availability.py --scope e2e --pairs-out` on run 50865024688 (live API) | Linux | Build excused, 14 pairs written, exit 0 |

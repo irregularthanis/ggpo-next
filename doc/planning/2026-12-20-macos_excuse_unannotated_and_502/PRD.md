@@ -1,6 +1,6 @@
 # PRD — macOS excuse: unannotated cancellations and 502 job lists
 
-Status: In review
+Status: Merged (#68); follow-up for an unbuilt macOS peer in review
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 
@@ -28,6 +28,9 @@ meant to excuse. Two separate gaps:
 - A macOS job that GitHub cancelled with no runner and no steps counts as
   "no runner" even without the annotation, as long as the run itself was not
   cancelled (a person cancels the whole run).
+- When the macOS build never got a runner, the native E2E check excuses
+  every macOS pair, although GitHub then reports the pair matrix as one
+  unexpanded skipped job (follow-up, run 50865024688 on #43).
 - Unchanged: a job that got a runner and failed or was cancelled still fails;
   a job without a runner that *failed* (not cancelled) still needs the
   annotation; non-macOS shortages still fail.

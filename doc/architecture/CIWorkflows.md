@@ -677,6 +677,7 @@ run's jobs and pass only if every unsuccessful macOS job is one of:
 | Any job on a `macos-*` runner | It was never acquired: no runner, no steps, and the "not acquired" annotation; or, while the run itself was not cancelled, cancelled with no runner and no steps but no annotation (GitHub does not always add it) |
 | A job that needs it | It was skipped because that job was never acquired |
 | The other role of a native E2E pair | Its macOS partner was never acquired, so it failed or timed out waiting |
+| Every macOS pair of the native E2E matrix | The macOS build was never acquired. GitHub then does not expand the pair matrix and reports one skipped job named `macos / ${{ matrix.fixture }} / ...`, so the script takes the pairs from the manifest's list (`MACOS_SCENARIOS` in [`validate_manifest.py`](../../tests/e2e/validate_manifest.py)) instead of from job names (run 50865024688) |
 
 Everything else still fails: a macOS job that got a runner and then failed
 or was cancelled, a run someone cancelled, and a runner shortage on any other
