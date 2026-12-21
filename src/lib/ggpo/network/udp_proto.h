@@ -76,6 +76,20 @@ public:
    void OnMsg(UdpMsg *msg, int len);
    void Disconnect();
    void SayGoodbye();
+
+   // Application messages (type 8). Off until enabled: nothing is sent to a
+   // peer, and nothing is accepted from it, while disabled.
+   enum { APP_MESSAGE_QUEUE = 16 };
+   struct AppMessage {
+      int channel;
+      int tag;
+      int len;
+      uint8 data[UdpMsg::MAX_APP_MESSAGE_BYTES];
+   };
+   void EnableAppMessages(bool enabled);
+   bool AppMessagesEnabled() { return _app_messages_enabled; }
+   bool SendAppMessage(int channel, int tag, const void *data, int len);
+   bool PollAppMessage(AppMessage *message);
   
    void GetNetworkStats(struct GGPONetworkStats *stats);
    bool GetEvent(UdpProtocol::Event &e);
@@ -122,6 +136,7 @@ protected:
    bool OnQualityReport(UdpMsg *msg, int len);
    bool OnQualityReply(UdpMsg *msg, int len);
    bool OnKeepAlive(UdpMsg *msg, int len);
+   bool OnAppMessage(UdpMsg *msg, int len);
 
 protected:
    /*
@@ -203,6 +218,13 @@ protected:
     * Event queue
     */
    RingBuffer<UdpProtocol::Event, 64>  _event_queue;
+
+   /*
+    * Application messages. RingBuffer::front asserts when the buffer is
+    * full, so it has one spare slot and holds at most APP_MESSAGE_QUEUE.
+    */
+   bool                                       _app_messages_enabled;
+   RingBuffer<AppMessage, APP_MESSAGE_QUEUE + 1> _app_messages;
 };
 
 #endif

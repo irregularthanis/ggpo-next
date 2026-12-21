@@ -98,10 +98,21 @@ modal dialog there.
 
 ### M4: Application messages (depends: M0)
 
-- [ ] M4-T01: W6 wire: type 8 layout, validation, dispatch; wire vectors.
-- [ ] M4-T02: W6 API: enable per player, send, poll with the sender; off by
-  default; contracts for disabled peers, malformed messages and no effect on
-  inputs or checksums.
+- [x] M4-T01: W6 wire: type 8 with patch 7's offsets (channel 5, tag 6,
+  len 8, data 10), validated (`len <= 640`, exact size) and dispatched;
+  `app_message_contract` checks the bytes, malformed packets, the 16-message
+  queue and that nothing is sent or kept while disabled. The vectors are a
+  separate test because the frozen packet layout must stay identical.
+- [x] M4-T02: W6 API: `ggpo_enable_app_messages`, `ggpo_send_app_message`
+  (one player or `GGPO_INVALID_HANDLE` for every enabled one),
+  `ggpo_poll_app_message` (round-robin across players),
+  `GGPO_MAX_APP_MESSAGE_BYTES`; `app_message_api_contract` for every error
+  code; `embedder_app-messages` between real peers: every message arrives
+  with the right sender and content, the checksum equals a run without
+  messages, and with one side disabled nothing gets through. The peer runs
+  as a separate `*_app_peer_smoke` build: the plain peer smoke imports only
+  the frozen ABI, because the Windows gate runs it against the baseline DLL
+  (a binary that imports the new calls fails to load there, 0xC0000139).
 
 ### M5: Release packaging (depends: M0)
 
@@ -143,6 +154,7 @@ modal dialog there.
 | M2-T01 | `feat/embedder-diagnostics` | `diagnostics_*` contracts | Linux, GCC 16, fake platform | 250 failed sends and 250 failed receives each reach the handler 12 times; ASSERT reaches the handler once, then the default UI only when not suppressed, then exits |
 | M2-T02 | `feat/embedder-diagnostics` | `embedder_contracts.py synctest-mismatch --expect pass`; opt-in run | Linux, GCC 16 | Result `mismatches=31 first=30`, handler called 31 times, 0 files by default; 120 files with logging on |
 | M2-T03 | `feat/embedder-diagnostics` | `ctest` (full) | Linux, GCC 16 | 56 of 56 pass. With `exit(0)` and a suppressible `stderr` line restored, the 6 new cases fail and the 2 existing assertion cases still pass |
+| M4 | `feat/embedder-app-messages` | `app_message_contract`, `app_message_api_contract`, `embedder_contracts.py app-messages` (10 runs); `ctest` with Vector War headless | Linux, GCC 16, fake platform and loopback | 8+8 messages delivered every run, checksum equal to the plain run, none through a disabled player; 50 of 50 pass |
 | M3-T01 | `feat/embedder-graceful-close` | `embedder_contracts.py close-notice --expect pass`; `goodbye_contract` | Linux, GCC 16, loopback and fake platform | Disconnect reported 1–2 ms after close (`master`: about 4900 ms); three goodbye packets with consecutive sequence numbers |
 | M3-T02 | `feat/embedder-graceful-close` | `close-notice` with the harness fix removed, then restored | Linux, GCC 16 | Without it the observer counts the goodbye as unexpected and the contract fails; with it, 0 |
 | M3 | `feat/embedder-graceful-close` | `ctest`, Vector War headless included | Linux, GCC 16 | 47 of 47 pass |

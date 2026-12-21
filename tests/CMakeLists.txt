@@ -189,6 +189,17 @@ add_executable(${GGPO_PEER_TARGET}
 )
 ggpo_configure_test(${GGPO_PEER_TARGET})
 target_link_libraries(${GGPO_PEER_TARGET} PRIVATE GGPO::GGPO)
+# The same peer with the app-message API compiled in. Kept apart so the plain
+# peer smoke imports only the frozen ABI (the Windows gate runs it against the
+# baseline DLL).
+set(GGPO_APP_PEER_TARGET ggpo_${GGPO_SMOKE_PREFIX}_app_peer_smoke)
+add_executable(${GGPO_APP_PEER_TARGET}
+    smoke/peer_smoke.cpp
+    ${GGPO_SMOKE_COMMON}
+)
+ggpo_configure_test(${GGPO_APP_PEER_TARGET})
+target_compile_definitions(${GGPO_APP_PEER_TARGET} PRIVATE GGPO_SMOKE_APP_MESSAGES)
+target_link_libraries(${GGPO_APP_PEER_TARGET} PRIVATE GGPO::GGPO)
 set(GGPO_PEER_PROCESS_TIMEOUT 45)
 set(GGPO_PEER_CTEST_TIMEOUT 90)
 if(ANDROID)
@@ -283,6 +294,8 @@ ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} pass)
 # fixture's handler skips the Windows dialog, so it runs everywhere.
 ggpo_add_embedder_contract(synctest-mismatch
     ${GGPO_SYNCTEST_MISMATCH_TARGET} pass)
+# W6: application messages between real peers (added with M4).
+ggpo_add_embedder_contract(app-messages ${GGPO_APP_PEER_TARGET} pass)
 # With the logs switched on, SyncTest still writes them.
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs)
 add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in
@@ -433,6 +446,13 @@ target_include_directories(ggpo_goodbye_contract PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
 set_tests_properties(goodbye_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "goodbye contract: pass")
+ggpo_add_portable_contract(ggpo_app_message_contract
+    unit/app_message_test.cpp app_message_contract)
+target_include_directories(ggpo_app_message_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+set_tests_properties(app_message_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "app message contract: pass")
+set_property(TEST app_message_contract APPEND PROPERTY LABELS protocol)
 ggpo_add_portable_contract(ggpo_protocol_contract
     unit/protocol_test.cpp protocol_contract)
 set_property(TEST protocol_contract APPEND PROPERTY LABELS protocol)
@@ -487,6 +507,17 @@ add_test(NAME diagnostics_assert_default_exit
             -- $<TARGET_FILE:ggpo_diagnostics_contract> assert-default)
 set_tests_properties(diagnostics_assert_suppressed_exit diagnostics_assert_default_exit
     PROPERTIES LABELS "portable;api")
+
+# Application-message API error codes (embedder plan W6).
+add_executable(ggpo_app_message_api_contract contract/app_message_api_test.cpp)
+ggpo_configure_static_test(ggpo_app_message_api_contract)
+target_include_directories(ggpo_app_message_api_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+target_link_libraries(ggpo_app_message_api_contract PRIVATE ggpo_fake_core)
+add_test(NAME app_message_api_contract COMMAND ggpo_app_message_api_contract)
+set_tests_properties(app_message_api_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "app message api contract: pass"
+    LABELS "portable;api")
 
 # Compile one assertion source against both the fake and selected native
 # adapters so platform drift cannot hide behind OS-specific test logic.
@@ -857,6 +888,8 @@ set(GGPO_PORTABLE_TEST_TARGETS
     ggpo_udp_send_contract
     ggpo_udp_receive_contract
     ggpo_goodbye_contract
+    ggpo_app_message_contract
+    ggpo_app_message_api_contract
     ggpo_public_api_contract
     ggpo_diagnostics_contract
     ggpo_native_receive_contract
