@@ -11,7 +11,11 @@ Excused, all on macOS labels only:
 - a job that was never acquired by a runner;
 - a job skipped because a job it needs was never acquired;
 - in the native E2E matrix, the partner role of a pair whose other role was
-  never acquired (it fails waiting for that peer).
+  never acquired (it fails waiting for that peer);
+- in the native E2E matrix, every macOS pair when the macOS build was never
+  acquired. GitHub then does not expand the pair matrix: it reports one
+  skipped job named "macos / ${{ matrix.fixture }} / ..." (run 50865024688),
+  so the pairs come from the manifest's list instead of from job names.
 
 The decision is made by `assess`, a pure function over the run's jobs, so it
 is unit-tested with recorded job data (tests/test_runner_availability.py).
@@ -28,10 +32,15 @@ import sys
 # the queue is congested and macOS jobs did not succeed.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests" / "e2e"))
 from rendezvous import GitHubTransport, _ServerError  # noqa: E402
+from validate_manifest import MACOS_SCENARIOS  # noqa: E402
 
 NOT_ACQUIRED = "was not acquired by Runner"
 E2E_MACOS_JOB = re.compile(r"^macos / (?P<fixture>[\w-]+) / (?P<scenario>[\w-]+) / role \d$")
 
+
+# Every macOS pair of the native E2E matrix, as validate_manifest expects them.
+E2E_MACOS_PAIRS = ({("smoke", scenario) for scenario in MACOS_SCENARIOS} |
+                   {("vectorwar", f"vectorwar-{scenario}") for scenario in MACOS_SCENARIOS})
 
 # Pages of jobs to try. GitHub sometimes answers 502 for a whole run's jobs at
 # 100 per page while smaller pages work (run 50642617324: 79 jobs, 100 always
@@ -82,6 +91,11 @@ def assess(jobs, scope, run_cancelled=True):
             pairs.add((match["fixture"], match["scenario"]))
     build_unavailable = "Build native macOS peer" in unavailable or (
         scope == "macos" and bool(unavailable))
+    if (scope == "e2e" and "Build native macOS peer" in unavailable
+            and not any(E2E_MACOS_JOB.match(j["name"]) for j in jobs)):
+        # No macOS peer was built and GitHub did not expand the pair matrix,
+        # so no macOS pair could run and no job names them.
+        pairs |= E2E_MACOS_PAIRS
 
     excused, genuine = [], []
     for job in jobs:
