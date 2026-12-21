@@ -1,6 +1,6 @@
 # PROGRESS — Disconnect before any input
 
-Status: M0 and M1 implemented in #43; CI and D2 pending
+Status: M0 and M1 implemented in #43; CI pending
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -29,8 +29,8 @@ flowchart LR
   cases `timeout` and `goodbye`, registered as `master-failure` in the
   reproduction commit.
 - [x] M0-T02: The same through `ggpo_disconnect_player` before any input:
-  the `disconnect-player` case. The three-player variant waits on
-  [D2](PRD.md#decisions).
+  the `disconnect-player` case. The three-player variant is its own change
+  ([D2](PRD.md#decisions), decided 2026-12-21).
 - [x] M0-T03: `Sync` unit case for a rollback to frame 0 after a start on
   prediction alone (`sync_contract`).
 

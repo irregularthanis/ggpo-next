@@ -1,6 +1,6 @@
 # PRD — Disconnect before any input
 
-Status: Approved 2026-12-21 (D1 decided; D2 open). Fix in #43, for 1.1.0.
+Status: Approved 2026-12-21 (D1 and D2 decided). Fix in #43, for 1.1.0.
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 
@@ -83,7 +83,7 @@ disconnect. Packet loss widens the window, because it delays the first input.
 | # | Question | Options | Recommendation | Owner's decision |
 | --- | --- | --- | --- | --- |
 | D1 | Where does the frame -1 rollback target become frame 0? | (a) `Peer2PeerBackend::DisconnectPlayerQueue`; (b) inside `Sync::LoadFrame` or `FindSavedFrameIndex`; (c) skip the rollback when the target is below 0 | (a): the one place that turns a disconnect into a rollback target; the `Sync` assertion stays meaningful for any other unsaved frame; (c) is correct only while predicted and disconnected inputs are both zero | (a), 2026-12-21 |
-| D2 | The three-player variant (the `PollNPlayers` path) | (a) build a three-player peer fixture in this change; (b) cover it with the shared clamp and the two-player cases now, and add a three-player fixture as its own change | (b): the fix is in `DisconnectPlayerQueue`, which every path calls; the peer fixture is two-player only; three- and four-player sessions run only through Vector War's matchmaking loopback, which has no hook to leave before the first input ([Testing.md](../../architecture/Testing.md#current-limits-and-follow-ups)) | Open |
+| D2 | The three-player variant (the `PollNPlayers` path) | (a) build a three-player peer fixture in this change; (b) cover it with the shared clamp and the two-player cases now, and add a three-player fixture as its own change | (b): the fix is in `DisconnectPlayerQueue`, which every path calls; the peer fixture is two-player only; three- and four-player sessions run only through Vector War's matchmaking loopback, which has no hook to leave before the first input ([Testing.md](../../architecture/Testing.md#current-limits-and-follow-ups)) | (b), 2026-12-21: a three-player fixture is its own change |
 
 ## Downstream
 

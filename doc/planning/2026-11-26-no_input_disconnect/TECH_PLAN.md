@@ -1,6 +1,6 @@
 # TECH_PLAN — Disconnect before any input
 
-Status: Implemented in #43 (D1 decided 2026-12-21; D2 open)
+Status: Implemented in #43 (D1 and D2 decided 2026-12-21)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 
@@ -160,7 +160,7 @@ on `master` too.
 | --- | --- | --- |
 | A new case in `peer_runner_negative.py` | The `no-input-disconnect` embedder contract | The negative runner proves the harness rejects broken runs; the embedder contracts are the place for `master-failure` → `pass` reproductions ([Testing.md](../../architecture/Testing.md#embedder-contracts)) |
 | `ggpo_disconnect_player` in the smoke peer | The contract's `disconnect-player` case | Same check, one harness |
-| A three-player variant | Open, [D2](PRD.md#decisions) | The peer fixture is two-player only |
+| A three-player variant | Its own change, [D2](PRD.md#decisions) | The peer fixture is two-player only; every path ends in the clamped `DisconnectPlayerQueue` |
 
 ## Rollout
 
