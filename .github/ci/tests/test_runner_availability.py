@@ -129,6 +129,20 @@ class NativeE2E(unittest.TestCase):
         self.assertEqual(set(pairs), r.E2E_MACOS_PAIRS)
         self.assertEqual(len(pairs), 14)
 
+    def test_a_build_that_got_a_runner_and_failed_still_fails(self):
+        # The same unexpanded matrix, but the build ran: nothing is excused,
+        # so validate_manifest still needs a report from every macOS pair.
+        for conclusion in ("failure", "cancelled"):
+            ok, excused, genuine, pairs = r.assess([
+                job("Build native macOS peer", conclusion),
+                job("macos / ${{ matrix.fixture }} / ${{ matrix.scenario }} / role ${{ matrix.role }}",
+                    "skipped", runner=False),
+            ], "e2e", run_cancelled=False)
+            self.assertFalse(ok, conclusion)
+            self.assertEqual(excused, [])
+            self.assertEqual(genuine, [f"Build native macOS peer: {conclusion}"])
+            self.assertEqual(pairs, [])
+
     def test_the_excused_pairs_satisfy_the_manifest(self):
         # The same run end to end: with every non-macOS report present and the
         # pairs written by --pairs-out, validate_manifest passes and records

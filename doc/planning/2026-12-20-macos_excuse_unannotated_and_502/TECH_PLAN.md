@@ -95,7 +95,7 @@ flowchart TD
 | Test | Cases |
 | --- | --- |
 | [`test_runner_availability.py`](../../../.github/ci/tests/test_runner_availability.py) | New, from run 50642617324: excused when the run was not cancelled, still failing when it was, strict by default; an unannotated *failure* and a non-macOS job are not excused; macOS scope build without runner. Pages: 100 failing falls back to 50; every size failing raises; a working API stays at 100. `main`: only `RUN_CANCELLED=false` relaxes; both aggregates pass `job.status == 'cancelled'`. Existing cases unchanged |
-| [`test_runner_availability.py`](../../../.github/ci/tests/test_runner_availability.py), follow-up | New, from run 50865024688: the build without a runner and one unexpanded skipped pair job excuse all 14 macOS pairs; those pairs make `validate_manifest.build_manifest` pass with every other report present. The existing expanded-matrix case is unchanged |
+| [`test_runner_availability.py`](../../../.github/ci/tests/test_runner_availability.py), follow-up | New, from run 50865024688: the build without a runner and one unexpanded skipped pair job excuse all 14 macOS pairs; those pairs make `validate_manifest.build_manifest` pass with every other report present; a build that got a runner and failed or was cancelled still fails, with no pair excused. The existing expanded-matrix case is unchanged |
 | [`test_workflow_expressions.py`](../../../.github/ci/tests/test_workflow_expressions.py) | New: no workflow calls a status function outside `if:` (inline and folded `if:` allowed, comments ignored; flags line 179 of the first push's `macos-compatibility.yml`) |
 
 ## Decisions
