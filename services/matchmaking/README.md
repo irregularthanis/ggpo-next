@@ -15,6 +15,12 @@ at `server:relay_port`. See the
 | [`protocol_vectors.json`](protocol_vectors.json) | Encoded examples shared with the C++ client tests |
 | [`tests/`](tests) | Unit tests and real-socket loopback tests for 2 and 4 players, registered in CTest as `matchmaking_server_contract` |
 
+## Contents
+
+- [How a session works](#how-a-session-works)
+- [Run locally](#run-locally)
+- [Rules the tests enforce](#rules-the-tests-enforce)
+
 ## How a session works
 
 1. Each client sends `JOIN` (group size 2-4, optional lobby code) to the lobby

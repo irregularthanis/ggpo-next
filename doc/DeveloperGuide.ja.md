@@ -6,6 +6,8 @@
 
 GGPOネットワークライブラリ開発者ガイドは、アプリケーションにGGPOネットワークライブラリを組み込む開発者向けのドキュメントです。
 
+> **バージョン:** GGPO NEXT 1.0.0は、オリジナルのGGPOとの同等性を保つ最後のバージョンです。1.1.0以降は動作やABIが変わることがあります。[オリジナルのGGPOとの互換性](../README.ja.md#オリジナルのggpoとの互換性)と各リリースのリリースノートを参照してください。
+
 ## 目次
 
 - [プラットフォームの概要](#platform-overview)
@@ -52,6 +54,7 @@ GGPOネットワークライブラリ開発者ガイドは、アプリケーシ�
   - [配布とライセンス](#deployment-and-license)
   - [単体のVector Warサンプルを実行する](#run-the-standalone-vector-war-sample)
   - [インターネット経由でVector Warを遊ぶ](#play-vector-war-over-the-internet)
+  - [1.0.0からのアップグレード](#upgrading-from-100)
   - [0.3.0からのアップグレード](#upgrading-from-030)
 - [ゲームステートと入力](#game-state-and-inputs)
 - [同期にステートと入力を使用する](#using-state-and-inputs-for-synchronization)
@@ -395,6 +398,14 @@ python3 scripts/linux/build_in_container.py \
 
 両方のライブラリがビルド、テストされ、`build/linux-gcc/install`にインストールされます。検証済みのDEB、RPM、素のアーカイブは`build/linux-gcc/packages`に出力されます。`--compiler clang`でclangを選べます。`--library shared`または`--library static`を指定すると、片方の形式だけをビルドします。
 
+このイメージはUbuntu 24.04なので、これらのパッケージにはglibc 2.39が必要です。リリースと同じパッケージ（glibc 2.35以降）をビルドするには、リリース用のイメージと上限を指定します。
+
+```bash
+python3 scripts/linux/build_in_container.py \
+  --compiler gcc --packages --out build/linux-release \
+  --dockerfile docker/linux-release/Dockerfile --max-glibc 2.35
+```
+
 同じイメージで拡張サニタイザー検証を実行するには次のようにします。
 
 ```bash
@@ -460,7 +471,7 @@ arm64-v8a、armeabi-v7a、x86_64のNDKアプリケーション向けで、API 21
 | ビルドタイプ | Release、`arm64-v8a`でのDebug検証 | Releaseは全ABIでパッケージされます。CIではDebugビルドも1つ実行します |
 | NDK | リリースSDK：固定したNDK r27 LTS（アーカイブの`TOOLCHAIN.txt`に記録）。互換性CI：`ANDROID_NDK_LATEST_HOME`が示す最新のNDK | リリースジョブはr27で全ABIのインストール済みコンシューマーをビルドします。CIは`source.properties`を記録します。r27より古いNDKでの互換性は保証しません |
 
-APIレベルとNDKリビジョンは別の軸です。API 21とは、生成されるライブラリが古いAndroidシステムを対象にできるという意味で、CIが古いNDKでビルドするという意味では**ありません**。GradleのAPKビルドは、選択したNDKの正確なリビジョンを[`source.properties`](../src/apps/vectorwar/android/app/build.gradle)から読み取り、同じインストールをネイティブコンパイルに使います。現在のAPKは`minSdk 21`を維持したまま、API 35でコンパイルし、API 35を対象にしています。
+APIレベルとNDKリビジョンは別の軸です。API 21とは、生成されるライブラリが古いAndroidシステムを対象にできるという意味で、CIが古いNDKでビルドするという意味では**ありません**。GradleのAPKビルド（[`build.gradle`](../src/apps/vectorwar/android/app/build.gradle)）は、選択したNDKの正確なリビジョンをその`source.properties`から読み取り、同じインストールをネイティブコンパイルに使います。現在のAPKは`minSdk 21`を維持したまま、API 35でコンパイルし、API 35を対象にしています。
 
 <a id="android-release-sdk"></a>
 #### Android: リリースSDK
@@ -776,6 +787,27 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 ゲーム内の凡例には、各ピアのプラットフォームと現在の経路が表示されます。Windowsでは`P`キーでパフォーマンスモニターが開き、リモートプレイヤーごとに現在の経路、現在のRTT、リレーのRTTも表示されます。1つの対戦の中に直接の組とリレー経由の組が混在することもあり、直接経路が失敗すると、GGPOのセッションを変えずにリレーにフォールバックします。
 
 運用者は、手動の[`Deploy matchmaking server`](../.github/workflows/deploy-matchmaking.yml)ワークフローでリファレンスサーバーをデプロイまたは削除するか、[Terraformの手順](../infra/terraform/README.md)に従うことができます。`master`への自動デプロイの後、CIはDuckDNSの名前を解決し、OCIのリレーを経由してLinux、Windows/MSVC、Android、macOSで4人対戦を1回実行します（必須）。単体の[`Public multi-platform game`](../.github/workflows/public-multiplatform-game.yml)ワークフローはデフォルトで任意モードで動作し、サーバーがデプロイされていない場合はビルド前に中立のスキップを報告します。サーバーがないことを失敗として扱う必要がある場合は必須モードを選んでください。GGPOを組み込むアプリケーションがこのサービスを自動的に受け継ぐわけではありません。これはVector Warサンプル用のインフラで、GGPOのAPIとプロトコルの外で実装されています。パケットの流れ、互換性の規則、セキュリティの境界、テストについては[マッチメイキング、リレー、ホールパンチング](architecture/Matchmaking.md)を参照してください。
+
+<a id="upgrading-from-100"></a>
+### 1.0.0からのアップグレード
+
+1.1.0は、オリジナルのGGPOから離れる最初のリリースです（[オリジナルのGGPOとの互換性](../README.ja.md#オリジナルのggpoとの互換性)を参照）。削除されたものはありません。既存のコードは変更なしでコンパイルでき、Windowsの互換性ゲートは、オリジナルのライブラリ向けにビルドした実行ファイルを新しいライブラリで実行します。通信フォーマットは、有効化が必要な1つのメッセージ種別を除いて変わっていないため、1.0.0と1.1.0のピアは一緒にプレイできます。
+
+| 変更 | 対応 |
+| --- | --- |
+| SyncTestはデフォルトで`synclogs/`のファイルを書き出さなくなりました | それらのログを比較する場合は[`ggpo_set_synctest_logging`](architecture/API.md#ggpo_set_synctest_logging)（英語）を呼び出してください |
+| SyncTestの結果をAPIで取得できます | 自動実行では[`ggpo_get_synctest_result`](architecture/API.md#ggpo_get_synctest_result)（英語）で確認できます（任意） |
+| セッションを閉じると他のプレイヤーにすぐ通知します | 対応は不要です。タイムアウトを待たず、往復1回の時間内に`GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`が届きます |
+| セッションの途中でフレーム遅延を増やせます | 対応は不要です。1.0.0ではアサーションで停止したり同期がずれたりすることがありました |
+| 入力が1つも届く前に切断されたプレイヤーがいても、残りのプレイヤーは停止しなくなりました | 対応は不要です。1.0.0では、そのプレイヤーが退出した場合、タイムアウトした場合、または`ggpo_disconnect_player`で切断された場合に、残りのプレイヤーが`sync.cpp`のアサーションで停止しました |
+| UDPの受信に失敗しても受信ループは止まりません。WindowsはICMPの「ポート到達不能」を無視します | 対応は不要です |
+| アサーションが失敗すると、終了ステータス1（`EXIT_FAILURE`）で終了します。1.0.0では0でした | ランチャーやスクリプトでは0以外の終了をクラッシュとして扱ってください。ゲーム側の変更は不要です |
+| Linux、macOS、Androidでは、[診断ハンドラー](#report-diagnostics)が0以外を返しても、アサーションとSyncTestの不一致は常にstderrに1行を出力します。ハンドラーが抑止するのはWindowsのメッセージボックスだけになりました | 対応は不要です。stderrをログに集める場合は`GGPO assertion failed:`の行を除外してください |
+| 新機能: `env ggpo.debugger.wait=1`を付けると、Linux、macOS、Androidでアサーションの後にプロセスが停止し、デバッガーをアタッチできます | 任意。デバッグ用です |
+| 新機能: [診断ハンドラー](#report-diagnostics) | 任意 |
+| 新機能: [アプリケーションメッセージ](#send-application-messages) | 任意。有効にするのは1.1.0以降のプレイヤーに対してだけにしてください |
+| Linuxパッケージにはglibc 2.35以降が必要です（1.0.0は2.38が必要でした） | 対応は不要です。対応するシステムが増えました |
+| Android SDKはNDK r27 LTSでビルドされ、`TOOLCHAIN.txt`に記録されます | NDK r27以降でビルドしてください |
 
 <a id="upgrading-from-030"></a>
 ### 0.3.0からのアップグレード

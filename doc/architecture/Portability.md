@@ -15,7 +15,7 @@
 The core consumes semantic services declared by
 [`platform.h`](../../src/lib/ggpo/platform.h). The Windows implementation in
 [`platform_windows.cpp`](../../src/lib/ggpo/platform_windows.cpp) owns Win32,
-Winsock, native error mapping, and socket representation. The Linux
+Winsock, native error mapping, and socket representation. The POSIX
 implementation in [`platform_posix.cpp`](../../src/lib/ggpo/platform_posix.cpp)
 provides the same contracts with POSIX facilities and serves Linux, Android and
 macOS. Platform CMake modules
@@ -98,7 +98,9 @@ The current wire format transmits a packed native C++ structure defined by
 
 Compilation on another OS is insufficient without cross-platform peer tests.
 The [native E2E workflow](../../.github/workflows/cross-platform-e2e.yml) checks
-both same-platform assignments and both Windows/Linux role directions. Its
+every ordered pair of Linux, Windows (MSVC), Android and macOS, each also
+against itself, plus MinGW peers against the others (see
+[Cross-platform testing](CrossPlatformTesting.md)). Its
 portable result oracle validates explicit state bytes, while GGPO's existing
 packed UDP messages exercise the actual platform compiler layouts on the wire.
 This is compatibility evidence for the tested little-endian hosts (x86, x64,

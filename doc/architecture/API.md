@@ -251,18 +251,19 @@ The sample implementations are in
 ### Vector War: save and restore rollback state
 
 Vector War treats `GameState gs` as its complete deterministic state. Its
-[`save` and `load` callbacks](../../src/apps/vectorwar/vectorwar.cpp#L123-L149)
-copy that value to and from GGPO-owned checkpoints:
+[`save` and `load` callbacks](../../src/apps/vectorwar/vectorwar.cpp#L146-L172)
+copy that value to and from GGPO-owned checkpoints (simplified: the sample
+also counts saves and loads for its tests):
 
 ```cpp
-bool __cdecl
+bool GGPO_CALL
 vw_load_game_state_callback(unsigned char *buffer, int len)
 {
    memcpy(&gs, buffer, len);
    return true;
 }
 
-bool __cdecl
+bool GGPO_CALL
 vw_save_game_state_callback(unsigned char **buffer, int *len,
                             int *checksum, int)
 {
@@ -277,7 +278,7 @@ vw_save_game_state_callback(unsigned char **buffer, int *len,
 }
 ```
 
-The matching [`free_buffer` callback](../../src/apps/vectorwar/vectorwar.cpp#L190-L195)
+The matching [`free_buffer` callback](../../src/apps/vectorwar/vectorwar.cpp#L221-L225)
 releases the allocation after GGPO no longer needs that checkpoint.
 
 ## Session constructors
@@ -294,7 +295,7 @@ fixed player count and input size.
 
 ### Vector War: configure and start a session
 
-[`VectorWar_Init()`](../../src/apps/vectorwar/vectorwar.cpp#L209-L251) binds
+[`VectorWar_Init()`](../../src/apps/vectorwar/vectorwar.cpp#L234-L299) binds
 application callbacks, creates the P2P session, and registers each participant:
 
 ```cpp
@@ -317,7 +318,7 @@ for (int i = 0; i < num_players + num_spectators; i++) {
 ```
 
 The sample selects `ggpo_start_synctest()` at compile time when `SYNC_TEST` is
-defined. Its [spectator initializer](../../src/apps/vectorwar/vectorwar.cpp#L266-L287)
+defined. Its [spectator initializer](../../src/apps/vectorwar/vectorwar.cpp#L306-L340)
 uses the same callbacks with `ggpo_start_spectating()`.
 
 ## Frame and player operations
@@ -325,7 +326,7 @@ uses the same callbacks with `ggpo_start_spectating()`.
 | Function | Phase | Result |
 | --- | --- | --- |
 | `ggpo_add_player()` | Setup | Registers one local, remote, or spectator participant and returns its handle |
-| `ggpo_set_frame_delay()` | Before frame synchronization | Delays a local player's input by the requested frame count |
+| `ggpo_set_frame_delay()` | Setup; may be raised at runtime (since 1.1.0) | Delays a local player's input by the requested frame count |
 | `ggpo_add_local_input()` | Start of each frame | Queues and transmits one local player's raw input bytes |
 | `ggpo_synchronize_input()` | Before simulation step | Returns one input value per player, confirmed or predicted |
 | `ggpo_advance_frame()` | After one simulation step | Advances GGPO's frame, saves state, and polls the backend |
@@ -334,12 +335,12 @@ uses the same callbacks with `ggpo_start_spectating()`.
 
 ### Vector War: normal and rollback frames
 
-The normal [`VectorWar_RunFrame()` path](../../src/apps/vectorwar/vectorwar.cpp#L401-L427)
-samples the keyboard, submits local input, obtains the synchronized input set,
+The normal [`VectorWar_RunFrame()` path](../../src/apps/vectorwar/vectorwar.cpp#L430-L457)
+reads the local input through the platform host (keyboard, gamepad or touch), submits it, obtains the synchronized input set,
 and advances only when both API calls succeed:
 
 ```cpp
-int input = ReadInputs(hwnd);
+int input = host ? host->ReadLocalInput(gs._framenumber) : 0;
 result = ggpo_add_local_input(ggpo, ngs.local_player_handle,
                               &input, sizeof(input));
 
@@ -355,11 +356,11 @@ VectorWar_DrawCurrentFrame();
 ```
 
 During rollback, GGPO instead invokes
-[`vw_advance_frame_callback()`](../../src/apps/vectorwar/vectorwar.cpp#L106-L120).
+[`vw_advance_frame_callback()`](../../src/apps/vectorwar/vectorwar.cpp#L127-L139).
 It reuses corrected historical inputs without reading devices or drawing:
 
 ```cpp
-bool __cdecl
+bool GGPO_CALL
 vw_advance_frame_callback(int)
 {
    int inputs[MAX_SHIPS] = { 0 };
@@ -373,7 +374,7 @@ vw_advance_frame_callback(int)
 ```
 
 Both paths converge on
-[`VectorWar_AdvanceFrame()`](../../src/apps/vectorwar/vectorwar.cpp#L334-L365),
+[`VectorWar_AdvanceFrame()`](../../src/apps/vectorwar/vectorwar.cpp#L391-L422),
 which updates `GameState` and then calls `ggpo_advance_frame()`.
 
 ## Connection controls and statistics
@@ -391,7 +392,7 @@ which updates `GameState` and then calls `ggpo_advance_frame()`.
 ## Function reference
 
 All functions are declared in
-[`ggponet.h`](../../src/include/ggponet.h#L317-L579) and, unless stated
+[`ggponet.h`](../../src/include/ggponet.h#L318-L718) and, unless stated
 otherwise, implemented by the C entry points in
 [`main.cpp`](../../src/lib/ggpo/main.cpp). A `GGPOSession *` must refer to a
 live session returned by one of the three constructors. Passing a null session
@@ -466,7 +467,7 @@ turns them on. In 1.0.0, as in the original GGPO, every SyncTest session wrote
 two files per frame.
 
 Source: [`ggpo_start_synctest()`](../../src/lib/ggpo/main.cpp#L60-L70) and
-[`SyncTestBackend::IncrementFrame()`](../../src/lib/ggpo/backends/synctest.cpp#L102-L157).
+[`SyncTestBackend::IncrementFrame()`](../../src/lib/ggpo/backends/synctest.cpp#L106-L162).
 
 #### `ggpo_start_spectating`
 
@@ -499,7 +500,7 @@ host and advances the same deterministic simulation locally.
 **Returns:** `GGPO_OK` after construction. Connection progress and failure are
 reported asynchronously through events and frame-operation results.
 
-Source: [`ggpo_start_spectating()`](../../src/lib/ggpo/main.cpp#L183-L200).
+Source: [`ggpo_start_spectating()`](../../src/lib/ggpo/main.cpp#L184-L201).
 
 #### `ggpo_close_session`
 
@@ -521,7 +522,7 @@ the timeout.
 **Returns:** `GGPO_OK`, or `GGPO_ERRORCODE_INVALID_SESSION` for null. Close each
 successfully created session exactly once.
 
-Source: [`ggpo_close_session()`](../../src/lib/ggpo/main.cpp#L155-L163).
+Source: [`ggpo_close_session()`](../../src/lib/ggpo/main.cpp#L155-L164).
 
 ### Player registration and configuration
 
@@ -549,8 +550,8 @@ numbers.
 spectators, `TOO_MANY_SPECTATORS` and `INVALID_REQUEST` when added after initial
 synchronization. The current implementation does not validate `player->size`.
 
-Sources: [`Peer2PeerBackend::AddPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L242-L261)
-and [`SyncTestBackend::AddPlayer()`](../../src/lib/ggpo/backends/synctest.cpp#L57-L65).
+Sources: [`Peer2PeerBackend::AddPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L333-L351)
+and [`SyncTestBackend::AddPlayer()`](../../src/lib/ggpo/backends/synctest.cpp#L61-L69).
 
 #### `ggpo_set_frame_delay`
 
@@ -562,7 +563,7 @@ GGPOErrorCode ggpo_set_frame_delay(
 ```
 
 Delays a local player's submitted inputs by `frame_delay` simulation frames.
-Call it after registration and before frame synchronization begins. This is an
+Usually called after registration, before the first frame. This is an
 intentional latency/rollback tradeoff and does not change network latency.
 
 The delay can also be raised during a session (since 1.1.0). The input queue
@@ -571,10 +572,14 @@ those padding frames to every remote player before the new input, so remote
 peers receive every frame in order. In 1.0.0, as in the original GGPO, raising
 it mid-session stopped the sender in an assertion or desynchronized the peers.
 
+Lowering it mid-session is unchanged from the original GGPO: the input queue
+drops that player's next local inputs until it catches up with the shorter
+delay ([`InputQueue::AdvanceQueueHead()`](../../src/lib/ggpo/input_queue.cpp)).
+
 **Returns:** P2P returns `GGPO_OK` or `INVALID_PLAYER_HANDLE`; spectator and
 SyncTest sessions return `UNSUPPORTED`; null returns `INVALID_SESSION`.
 
-Source: [`Peer2PeerBackend::SetFrameDelay()`](../../src/lib/ggpo/backends/p2p.cpp#L535-L547).
+Source: [`Peer2PeerBackend::SetFrameDelay()`](../../src/lib/ggpo/backends/p2p.cpp#L649-L661).
 
 ### Per-frame execution
 
@@ -598,7 +603,7 @@ normal frame, but never from rollback replay.
 SyncTest can return `NOT_SYNCHRONIZED`. The spectator backend accepts this call
 as a no-op; spectator applications should not submit local input.
 
-Source: [`Peer2PeerBackend::AddLocalInput()`](../../src/lib/ggpo/backends/p2p.cpp#L264-L308).
+Source: [`Peer2PeerBackend::AddLocalInput()`](../../src/lib/ggpo/backends/p2p.cpp#L353-L406).
 
 #### `ggpo_synchronize_input`
 
@@ -620,7 +625,7 @@ return `PREDICTION_THRESHOLD` while waiting for the host or `GENERAL_FAILURE`
 if its required buffered frame has already been lost. SyncTest returns
 `GGPO_OK`. Null returns `INVALID_SESSION`.
 
-Sources: [`Peer2PeerBackend::SyncInput()`](../../src/lib/ggpo/backends/p2p.cpp#L311-L327)
+Sources: [`Peer2PeerBackend::SyncInput()`](../../src/lib/ggpo/backends/p2p.cpp#L420-L436)
 and [`SpectatorBackend::SyncInput()`](../../src/lib/ggpo/backends/spectator.cpp#L58-L87).
 
 #### `ggpo_advance_frame`
@@ -654,7 +659,7 @@ does not guarantee that it blocks for exactly that duration.
 **Returns:** `GGPO_OK`, or `INVALID_SESSION` for null.
 
 Source: [`ggpo_idle()`](../../src/lib/ggpo/main.cpp#L83-L90) and
-[`Peer2PeerBackend::DoPoll()`](../../src/lib/ggpo/backends/p2p.cpp#L101-L169).
+[`Peer2PeerBackend::DoPoll()`](../../src/lib/ggpo/backends/p2p.cpp#L191-L259).
 
 ### Connection management and diagnostics
 
@@ -675,7 +680,7 @@ slot causes the P2P backend to disconnect its initialized remote endpoints.
 `INVALID_SESSION`. SyncTest currently inherits a successful no-op and should
 not use this operation.
 
-Source: [`Peer2PeerBackend::DisconnectPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L453-L488).
+Source: [`Peer2PeerBackend::DisconnectPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L567-L597).
 
 #### `ggpo_get_network_stats`
 
@@ -693,7 +698,7 @@ estimated ping, sent bandwidth, and local/remote frame advantage.
 `UNSUPPORTED`; null returns `INVALID_SESSION`. SyncTest currently reports
 success without populating statistics, so only use this function with P2P.
 
-Source: [`Peer2PeerBackend::GetNetworkStats()`](../../src/lib/ggpo/backends/p2p.cpp#L518-L533).
+Source: [`Peer2PeerBackend::GetNetworkStats()`](../../src/lib/ggpo/backends/p2p.cpp#L632-L647).
 
 #### `ggpo_set_disconnect_timeout`
 
@@ -710,7 +715,7 @@ immediately; future endpoints inherit the stored value.
 **Returns:** `GGPO_OK` for P2P, `UNSUPPORTED` for spectator/SyncTest, or
 `INVALID_SESSION` for null.
 
-Source: [`Peer2PeerBackend::SetDisconnectTimeout()`](../../src/lib/ggpo/backends/p2p.cpp#L549-L559).
+Source: [`Peer2PeerBackend::SetDisconnectTimeout()`](../../src/lib/ggpo/backends/p2p.cpp#L663-L673).
 
 #### `ggpo_set_disconnect_notify_start`
 
@@ -727,7 +732,7 @@ disconnect, GGPO emits `GGPO_EVENTCODE_CONNECTION_RESUMED`.
 **Returns:** `GGPO_OK` for P2P, `UNSUPPORTED` for spectator/SyncTest, or
 `INVALID_SESSION` for null.
 
-Source: [`Peer2PeerBackend::SetDisconnectNotifyStart()`](../../src/lib/ggpo/backends/p2p.cpp#L561-L571).
+Source: [`Peer2PeerBackend::SetDisconnectNotifyStart()`](../../src/lib/ggpo/backends/p2p.cpp#L675-L685).
 
 #### `ggpo_log` and `ggpo_logv`
 
@@ -740,6 +745,14 @@ Formats diagnostic text through the selected backend. `ggpo_logv` exists for
 callers that already hold a `va_list`; `ggpo_log` constructs one. A null session
 is silently ignored. These functions return no status and must not be used as a
 gameplay synchronization channel.
+
+Nothing is written unless the environment variable `ggpo.log` is `1` (or
+`true`) and `ggpo.log.ignore` is not; GGPO's own log lines follow the same
+rule. The output goes to `log-<pid>.log` in the working directory, and
+`ggpo.log.timestamps=1` prefixes each line with the time since the first one.
+
+Source: [`ggpo_log()` and `ggpo_logv()`](../../src/lib/ggpo/main.cpp#L14-L29),
+[`log.cpp`](../../src/lib/ggpo/log.cpp).
 
 ### SyncTest results and diagnostics
 
@@ -886,8 +899,6 @@ them.
 Source: [`Peer2PeerBackend`](../../src/lib/ggpo/backends/p2p.cpp) and
 [`UdpProtocol::SendAppMessage()`](../../src/lib/ggpo/network/udp_proto.cpp).
 
-Source: [`ggpo_log()` and `ggpo_logv()`](../../src/lib/ggpo/main.cpp#L14-L29).
-
 ## Events
 
 | Event code | Meaning | Relevant union member |
@@ -901,7 +912,7 @@ Source: [`ggpo_log()` and `ggpo_logv()`](../../src/lib/ggpo/main.cpp#L14-L29).
 | `CONNECTION_INTERRUPTED` | No packet within notification threshold | player and remaining timeout |
 | `CONNECTION_RESUMED` | Packets resumed before final disconnect | `connection_resumed.player` |
 
-Vector War's [`vw_on_event_callback()`](../../src/apps/vectorwar/vectorwar.cpp#L58-L99)
+Vector War's [`vw_on_event_callback()`](../../src/apps/vectorwar/vectorwar.cpp#L79-L118)
 maps these events to presentation-side connection state. For example:
 
 ```cpp

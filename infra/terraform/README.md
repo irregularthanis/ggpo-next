@@ -15,6 +15,15 @@ Plan and decisions: [internet play technical plan](../../doc/planning/2026-11-11
 | [`modules/duckdns`](modules/duckdns) | No cloud resources: renders the cloud-init part that keeps the DuckDNS name pointing at the VM |
 | [`envs/prod`](envs/prod) | Provider, remote state, variables and wiring; the directory you apply from |
 
+## Contents
+
+- [One-time setup](#one-time-setup)
+- [Bring the server up and down](#bring-the-server-up-and-down)
+- [Deploy from GitHub Actions](#deploy-from-github-actions)
+- [Updating the server image](#updating-the-server-image)
+- [Tests](#tests)
+- [Cost guardrails](#cost-guardrails)
+
 ## One-time setup
 
 1. **Oracle Cloud:** create an Always Free account and note your home region;
@@ -77,8 +86,9 @@ because the VM pulls it without credentials.
 Pull-request plans use a non-deployable placeholder digest. The image lane
 separately builds and smoke-tests the candidate, while the plan qualifies the
 cloud resources without requiring an image published only after merge. On
-`master`, CI publishes the tested image and resolves its real digest before
-applying Terraform.
+`master`, CI publishes the tested image and records its digest, but the apply
+deploys the digest pinned in `envs/prod/variables.tf`; a new image reaches the
+server only through [Updating the server image](#updating-the-server-image).
 
 After a `master` apply and its DNS/lobby health check, the Infrastructure
 workflow calls [`public-multiplatform-game.yml`](../../.github/workflows/public-multiplatform-game.yml)
@@ -88,7 +98,9 @@ standalone workflow defaults to optional mode: if no server answers the
 preflight probe, it reports a neutral skip before building or launching peers.
 
 Infrastructure CI is path-filtered to Terraform, matchmaking-server and
-workflow changes; documentation-only changes do not start it. Pull requests
+workflow changes; on `master` pushes it also runs for GGPO library, Vector War
+and public-game harness changes, because the public game plays them after the
+apply. Documentation-only changes do not start it. Pull requests
 from forks or non-owner branches never receive credentials and run only the
 mocked validation lanes. Manual dispatch of **Infrastructure** reruns those
 validation lanes without applying anything.
@@ -156,6 +168,7 @@ tflint --recursive --config "$PWD/.tflint.hcl"
 | --- | --- |
 | [`modules/host/tests/host.tftest.hcl`](modules/host/tests/host.tftest.hcl) | The UDP lobby and relay range are public and key-only SSH follows `admin_cidr`, including an explicitly requested `0.0.0.0/0`; malformed CIDRs, a relay range containing the lobby port, and ranges larger than 1000 ports are rejected; the VM is the always-free A1 shape; cloud-init runs the image by digest with the relay range, read-only on the host network, opens both in iptables, and merges extra parts; after a mocked apply, the instance, subnet, route and outputs are wired in state |
 | [`modules/duckdns/tests/duckdns.tftest.hcl`](modules/duckdns/tests/duckdns.tftest.hcl) | The update URL names the subdomain and lets DuckDNS use the server's own IP; refresh at boot and every 5 minutes; the token file is root-only; bad names and tokens are rejected |
+| [`envs/prod/tests/pinned_image.tftest.hcl`](envs/prod/tests/pinned_image.tftest.hcl) | The deployed image is the pinned default digest, not `:latest`, so a republished image never replaces the server by itself |
 | [`envs/prod/tests/prod.tftest.hcl`](envs/prod/tests/prod.tftest.hcl) | After a mocked apply, state exposes the `name:port` Vector War uses, the relay range and the instance IP, including with a custom port |
 
 The `Infrastructure` workflow runs all of these, the matchmaking server tests,

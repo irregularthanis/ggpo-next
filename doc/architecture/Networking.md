@@ -97,16 +97,19 @@ a random value and endpoint identity; replies echo the random value. See
 The packed [`UdpMsg`](../../src/lib/ggpo/network/udp_msg.h) union defines the
 current protocol:
 
-| Type | Purpose | Main fields |
-| --- | --- | --- |
-| `SyncRequest` | Establish endpoint identity and validate reachability | random request, remote magic, endpoint index |
-| `SyncReply` | Complete one handshake round trip | echoed random value |
-| `Input` | Carry input history and peer connection status | start frame, compressed bits, ACK frame, frame advantage |
-| `InputAck` | Confirm the highest processed input frame | ACK frame |
-| `QualityReport` | Measure round-trip time and compare frame advantage | ping timestamp, frame advantage |
-| `QualityReply` | Echo a quality timestamp | pong value |
-| `KeepAlive` | Keep an otherwise idle connection active | no payload |
-| `AppMessage` (type 8, since 1.1.0) | Carry one [application message](API.md#application-messages) | `uint8` channel, `uint16` tag, `uint16` length, then exactly that many data bytes (at most 640) |
+Every message starts with a 5-byte header: `uint16` magic, `uint16` sequence
+number, `uint8` type.
+
+| Type | Message | Purpose | Main fields |
+| --- | --- | --- | --- |
+| 1 | `SyncRequest` | Establish endpoint identity and validate reachability | random request, remote magic, endpoint index |
+| 2 | `SyncReply` | Complete one handshake round trip | echoed random value |
+| 3 | `Input` | Carry input history and peer connection status | connection status of every peer, start frame, `disconnect_requested` bit, ACK frame, bit count, input size, compressed bits |
+| 4 | `QualityReport` | Measure round-trip time and compare frame advantage | frame advantage, ping timestamp |
+| 5 | `QualityReply` | Echo a quality timestamp | pong value |
+| 6 | `KeepAlive` | Keep an otherwise idle connection active | no payload |
+| 7 | `InputAck` | Confirm the highest processed input frame | ACK frame |
+| 8 (since 1.1.0) | `AppMessage` | Carry one [application message](API.md#application-messages) | `uint8` channel, `uint16` tag, `uint16` length, then exactly that many data bytes (at most 640) |
 
 The header carries a 16-bit magic value, sequence number, and message type. The
 structure is packed and transmitted directly, so layout, integer width, and byte
