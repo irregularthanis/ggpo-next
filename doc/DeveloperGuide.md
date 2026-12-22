@@ -917,6 +917,7 @@ so 1.0.0 and 1.1.0 peers can play together.
 | SyncTest results are available through the API | Optionally check [`ggpo_get_synctest_result`](architecture/API.md#ggpo_get_synctest_result) in automated runs |
 | Closing a session notifies the other players at once | Nothing; they get `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` within a round trip instead of after the timeout |
 | Raising the frame delay mid-session works | Nothing; 1.0.0 could stop in an assertion or desync |
+| A player disconnected before any of their input arrived no longer stops the others | Nothing; 1.0.0 stopped the remaining players in an assertion in `sync.cpp` when the player left, timed out or was removed with `ggpo_disconnect_player` |
 | A failed UDP receive no longer stops the receive loop; Windows ignores ICMP "port unreachable" | Nothing |
 | A failed assertion exits with status 1 (`EXIT_FAILURE`); 1.0.0 exited with 0 | Treat a non-zero exit as a crash in launchers and scripts; nothing to change in the game |
 | On Linux, macOS and Android, assertions and SyncTest mismatches always write their `stderr` line, even when the [diagnostic handler](#report-diagnostics) returns non-zero; it now skips only the Windows message box | Nothing; filter `GGPO assertion failed:` lines if your logs collect stderr |

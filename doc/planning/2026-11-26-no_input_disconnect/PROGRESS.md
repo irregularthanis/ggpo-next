@@ -50,6 +50,8 @@ flowchart LR
 - [ ] M2-T01: A row in the Developer Guide's "Upgrading from 1.0.0" (English
   and Japanese), which #52 adds, and in the 1.1.0 release notes
   ([embedder support](../2026-12-14-embedder_support/PROGRESS.md) M6-T03).
+  The Developer Guide rows and a README bullet (English and Japanese) are in
+  #52; the release notes remain.
 - [ ] M2-T02: Frame Perfect: drop `--known-crash` from
   `session_no_input_disconnect` when its migration reaches 1.1.0.
 

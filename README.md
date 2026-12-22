@@ -59,6 +59,8 @@ four-platform match through the deployed server.
 - Closing a session tells the other players at once instead of leaving them
   to time out.
 - Raising the frame delay mid-session works.
+- A player who disconnects before any of their input arrives no longer stops
+  the other players in an assertion.
 - Application messages: small game-defined messages (chat, rematch requests)
   between players, outside the inputs.
 

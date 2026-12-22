@@ -791,6 +791,7 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 | SyncTestの結果をAPIで取得できます | 自動実行では[`ggpo_get_synctest_result`](architecture/API.md#ggpo_get_synctest_result)（英語）で確認できます（任意） |
 | セッションを閉じると他のプレイヤーにすぐ通知します | 対応は不要です。タイムアウトを待たず、往復1回の時間内に`GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`が届きます |
 | セッションの途中でフレーム遅延を増やせます | 対応は不要です。1.0.0ではアサーションで停止したり同期がずれたりすることがありました |
+| 入力が1つも届く前に切断されたプレイヤーがいても、残りのプレイヤーは停止しなくなりました | 対応は不要です。1.0.0では、そのプレイヤーが退出した場合、タイムアウトした場合、または`ggpo_disconnect_player`で切断された場合に、残りのプレイヤーが`sync.cpp`のアサーションで停止しました |
 | UDPの受信に失敗しても受信ループは止まりません。WindowsはICMPの「ポート到達不能」を無視します | 対応は不要です |
 | アサーションが失敗すると、終了ステータス1（`EXIT_FAILURE`）で終了します。1.0.0では0でした | ランチャーやスクリプトでは0以外の終了をクラッシュとして扱ってください。ゲーム側の変更は不要です |
 | Linux、macOS、Androidでは、[診断ハンドラー](#report-diagnostics)が0以外を返しても、アサーションとSyncTestの不一致は常にstderrに1行を出力します。ハンドラーが抑止するのはWindowsのメッセージボックスだけになりました | 対応は不要です。stderrをログに集める場合は`GGPO assertion failed:`の行を除外してください |

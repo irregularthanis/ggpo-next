@@ -137,7 +137,8 @@ modal dialog there.
   `Synchronization.md` (delay changes), `Testing.md`.
 - [ ] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
   assertion exit status 1, POSIX `stderr` line under a handler,
-  `ggpo.debugger.wait`); tag and packages.
+  `ggpo.debugger.wait`; #43: a player disconnected before any input no
+  longer stops the others); tag and packages.
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
 
 ### Upkeep
@@ -154,8 +155,8 @@ modal dialog there.
 - [x] U-T02 (#52): README and Developer Guide (English and Japanese) say
   that 1.0.0 is the last version with parity with the original GGPO; the
   README lists the 1.1.0 embedder features; the Developer Guide gains
-  "Upgrading from 1.0.0", with one row per 1.1.0 change (M1–M5 and the D1
-  revision); the README's ABI bullet matches the gate as changed in #48.
+  "Upgrading from 1.0.0", with one row per 1.1.0 change (M1–M5, the D1
+  revision, and #43's fix for a player disconnected before any input); the README's ABI bullet matches the gate as changed in #48.
   Feeds M6-T03's release notes.
 
 ## Evidence ledger
