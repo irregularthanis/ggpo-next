@@ -44,6 +44,11 @@ extern "C" {
 #define GGPO_MAX_PLAYERS                  4
 #define GGPO_MAX_PREDICTION_FRAMES        8
 #define GGPO_MAX_SPECTATORS              32
+/* Since 1.1.0: the largest frame delay ggpo_set_max_frame_delay accepts, and
+ * the bound a peer's first input frame is checked against. */
+#define GGPO_MAX_FRAME_DELAY             60
+/* Since 1.1.0: a session's maximum frame delay until ggpo_set_max_frame_delay. */
+#define GGPO_DEFAULT_MAX_FRAME_DELAY     30
 
 #define GGPO_SPECTATOR_INPUT_INTERVAL     4
 /* Since 1.1.0: the largest application message (ggpo_send_app_message). */
@@ -474,12 +479,26 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_close_session(GGPOSession *);
  * Change the amount of frames ggpo will delay local input.  Usually called
  * once, before the first call to ggpo_synchronize_input.  Since 1.1.0 the
  * delay may also be raised mid-session; lowering it mid-session drops that
- * player's next local inputs until the queue catches up.  A negative delay
- * returns GGPO_ERRORCODE_INVALID_REQUEST since 1.1.0; large ones are not capped.
+ * player's next local inputs until the queue catches up.  Since 1.1.0 a
+ * negative delay, or one above the session's maximum (see
+ * ggpo_set_max_frame_delay), returns GGPO_ERRORCODE_INVALID_REQUEST, and a
+ * handle that is not a local player returns GGPO_ERRORCODE_INVALID_PLAYER_HANDLE.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_frame_delay(GGPOSession *,
                                                     GGPOPlayerHandle player,
                                                     int frame_delay);
+
+/*
+ * ggpo_set_max_frame_delay --
+ *
+ * Since 1.1.0. Sets the largest delay ggpo_set_frame_delay accepts in this
+ * session, 0 to GGPO_MAX_FRAME_DELAY (default GGPO_DEFAULT_MAX_FRAME_DELAY).
+ * Peers do not need to agree on it.  Returns GGPO_ERRORCODE_INVALID_REQUEST
+ * for a value out of range or below a local player's current delay, and
+ * GGPO_ERRORCODE_UNSUPPORTED for spectator and SyncTest sessions.
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_max_frame_delay(GGPOSession *,
+                                                        int max_frame_delay);
 
 /*
  * ggpo_idle --

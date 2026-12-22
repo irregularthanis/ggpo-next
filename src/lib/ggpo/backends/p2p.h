@@ -30,6 +30,7 @@ public:
    virtual GGPOErrorCode DisconnectPlayer(GGPOPlayerHandle handle);
    virtual GGPOErrorCode GetNetworkStats(GGPONetworkStats *stats, GGPOPlayerHandle handle);
    virtual GGPOErrorCode SetFrameDelay(GGPOPlayerHandle player, int delay);
+   virtual GGPOErrorCode SetMaxFrameDelay(int max_delay);
    virtual GGPOErrorCode SetDisconnectTimeout(int timeout);
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout);
    virtual void OnClose();
@@ -75,6 +76,7 @@ protected:
    int                   _next_spectator_frame;
    int                   _disconnect_timeout;
    int                   _disconnect_notify_start;
+   int                   _max_frame_delay;
    int                   _next_app_message_queue;
 
    UdpMsg::connect_status _local_connect_status[UDP_MSG_MAX_PLAYERS];

@@ -83,7 +83,8 @@ SyncTestBackend::AddLocalInput(GGPOPlayerHandle player, void *values, int size)
    }
 
    int index = (int)player;
-   if (index < 0 || index >= _num_players || size < 0 ||
+   // Since 1.1.0 NULL values are rejected (1.0.0 dereferenced them).
+   if (!values || index < 0 || index >= _num_players || size < 0 ||
        (index + 1) * size > (int)sizeof(_current_input.bits)) {
       return GGPO_ERRORCODE_INVALID_REQUEST;
    }

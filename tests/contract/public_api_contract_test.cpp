@@ -478,9 +478,171 @@ static void TestSyncTestCountsFrames()
 // An optional argument runs one of the 1.1.0 sections (limits, inputs,
 // failed-save or count-frames), so each can be checked on its own against
 // the 1.0.0 code, which exits on its first assertion.
+// Since 1.1.0: a frame delay applies to local players only and stays within
+// the session's maximum, which ggpo_set_max_frame_delay moves between 0 and
+// GGPO_MAX_FRAME_DELAY.  1.0.0 took any delay for any handle, and a large one
+// or a remote handle later failed an assertion.
+static void TestFrameDelayLimits()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   GGPOSession *session = 0;
+   GGPOPlayer player;
+   GGPOPlayerHandle local = GGPO_INVALID_HANDLE;
+   GGPOPlayerHandle remote = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-frame-delay";
+   char host[] = "127.0.0.1";
+
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 1, 7026) == GGPO_OK,
+         "P2P starts for the frame delay checks");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   Check(ggpo_add_player(session, &player, &local) == GGPO_OK,
+         "P2P registers the local player for the frame delay checks");
+   player.type = GGPO_PLAYERTYPE_REMOTE;
+   player.player_num = 2;
+   strcpy(player.u.remote.ip_address, host);
+   player.u.remote.port = 7027;
+   Check(ggpo_add_player(session, &player, &remote) == GGPO_OK,
+         "P2P registers the remote player for the frame delay checks");
+
+   Check(ggpo_set_frame_delay(session, remote, 2) ==
+            GGPO_ERRORCODE_INVALID_PLAYER_HANDLE,
+         "P2P rejects a frame delay for a remote player");
+   Check(ggpo_set_frame_delay(session, local, GGPO_DEFAULT_MAX_FRAME_DELAY) == GGPO_OK,
+         "P2P accepts the default maximum frame delay");
+   Check(ggpo_set_frame_delay(session, local, GGPO_DEFAULT_MAX_FRAME_DELAY + 1) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a frame delay above the default maximum");
+   Check(ggpo_set_frame_delay(session, local, 1000000) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a very large frame delay");
+
+   Check(ggpo_set_max_frame_delay(session, -1) == GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a negative maximum frame delay");
+   Check(ggpo_set_max_frame_delay(session, GGPO_MAX_FRAME_DELAY + 1) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a maximum frame delay above GGPO_MAX_FRAME_DELAY");
+   Check(ggpo_set_max_frame_delay(session, 10) == GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a maximum below a local player's current delay");
+   Check(ggpo_set_frame_delay(session, local, 2) == GGPO_OK,
+         "P2P lowers the local delay to 2");
+   Check(ggpo_set_max_frame_delay(session, 10) == GGPO_OK,
+         "P2P accepts a maximum of 10 once the local delay is 2");
+   Check(ggpo_set_frame_delay(session, local, 11) == GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a delay above a maximum of 10");
+   Check(ggpo_set_frame_delay(session, local, 10) == GGPO_OK,
+         "P2P accepts a delay equal to a maximum of 10");
+   Check(ggpo_set_max_frame_delay(session, GGPO_MAX_FRAME_DELAY) == GGPO_OK,
+         "P2P accepts GGPO_MAX_FRAME_DELAY as the maximum");
+   Check(ggpo_set_frame_delay(session, local, GGPO_MAX_FRAME_DELAY) == GGPO_OK,
+         "P2P accepts a delay of GGPO_MAX_FRAME_DELAY");
+   Check(ggpo_set_frame_delay(session, local, GGPO_MAX_FRAME_DELAY + 1) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a delay above GGPO_MAX_FRAME_DELAY");
+   Check(ggpo_set_frame_delay(session, local, 0) == GGPO_OK,
+         "P2P accepts a delay of 0 again");
+   Check(ggpo_set_max_frame_delay(session, 0) == GGPO_OK,
+         "P2P accepts a maximum of 0");
+   Check(ggpo_close_session(session) == GGPO_OK, "frame delay P2P session closes");
+
+   Check(ggpo_set_max_frame_delay(0, 4) == GGPO_ERRORCODE_INVALID_SESSION,
+         "maximum frame delay rejects null session");
+   session = 0;
+   Check(ggpo_start_synctest(&session, &callbacks, game, 1, 1, 1) == GGPO_OK,
+         "SyncTest starts for the frame delay checks");
+   Check(ggpo_set_max_frame_delay(session, 4) == GGPO_ERRORCODE_UNSUPPORTED,
+         "SyncTest does not support a maximum frame delay");
+   Check(ggpo_close_session(session) == GGPO_OK, "frame delay SyncTest closes");
+   session = 0;
+   Check(ggpo_start_spectating(&session, &callbacks, game, 2, 1, 7028,
+                               host, 7029) == GGPO_OK,
+         "spectating starts for the frame delay checks");
+   Check(ggpo_set_max_frame_delay(session, 4) == GGPO_ERRORCODE_UNSUPPORTED,
+         "spectating does not support a maximum frame delay");
+   Check(ggpo_close_session(session) == GGPO_OK, "frame delay spectator session closes");
+}
+
+// Since 1.1.0 a session holds GGPO_MAX_SPECTATORS spectators; 1.0.0's poll
+// loop held 16 endpoints and failed an assertion at the 14th spectator of a
+// two-player session.
+static void TestSpectatorCapacity()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   GGPOSession *session = 0;
+   GGPOPlayer player;
+   GGPOPlayerHandle handle = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-spectators";
+
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 1, 7030) == GGPO_OK,
+         "P2P starts for the spectator capacity check");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   ggpo_add_player(session, &player, &handle);
+   player.type = GGPO_PLAYERTYPE_REMOTE;
+   player.player_num = 2;
+   strcpy(player.u.remote.ip_address, "127.0.0.1");
+   player.u.remote.port = 7031;
+   ggpo_add_player(session, &player, &handle);
+   player.type = GGPO_PLAYERTYPE_SPECTATOR;
+   player.player_num = 0;
+   int added = 0;
+   for (int i = 0; i < GGPO_MAX_SPECTATORS; i++) {
+      player.u.remote.port = (unsigned short)(7100 + i);
+      if (ggpo_add_player(session, &player, &handle) == GGPO_OK) {
+         ++added;
+      }
+   }
+   Check(added == GGPO_MAX_SPECTATORS, "P2P adds GGPO_MAX_SPECTATORS spectators");
+   player.u.remote.port = 7100 + GGPO_MAX_SPECTATORS;
+   Check(ggpo_add_player(session, &player, &handle) ==
+            GGPO_ERRORCODE_TOO_MANY_SPECTATORS,
+         "P2P rejects one spectator past GGPO_MAX_SPECTATORS");
+   Check(ggpo_close_session(session) == GGPO_OK, "spectator capacity session closes");
+}
+
+// Since 1.1.0 SyncTest rejects a NULL local input instead of reading it.
+static void TestSyncTestNullInput()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   GGPOSession *session = 0;
+   GGPOPlayer player;
+   GGPOPlayerHandle handle = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-synctest-null";
+
+   Check(ggpo_start_synctest(&session, &callbacks, game, 1, 1, 1) == GGPO_OK,
+         "SyncTest starts for the NULL input check");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   ggpo_add_player(session, &player, &handle);
+   ggpo_idle(session, 0);
+   Check(ggpo_add_local_input(session, handle, 0, 1) == GGPO_ERRORCODE_INVALID_REQUEST,
+         "SyncTest rejects a NULL local input");
+   Check(ggpo_close_session(session) == GGPO_OK, "NULL input SyncTest closes");
+}
+
 int main(int argc, char **argv)
 {
    const char *only = argc > 1 ? argv[1] : 0;
+   static const char *const sections[] = {
+      "limits", "inputs", "failed-save", "count-frames", "frame-delay",
+      "spectators", "synctest-null"
+   };
+   if (only) {
+      bool known = false;
+      for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
+         known = known || !strcmp(only, sections[i]);
+      }
+      if (!known) {
+         fprintf(stderr, "public API contract: unknown section %s\n", only);
+         return 2;
+      }
+   }
    if (!only) {
       TestInvalidSessionGuards();
       TestBackendLifecycle();
@@ -490,5 +652,8 @@ int main(int argc, char **argv)
    if (!only || !strcmp(only, "inputs")) TestInputArguments();
    if (!only || !strcmp(only, "failed-save")) TestSyncTestFailedSave();
    if (!only || !strcmp(only, "count-frames")) TestSyncTestCountsFrames();
+   if (!only || !strcmp(only, "frame-delay")) TestFrameDelayLimits();
+   if (!only || !strcmp(only, "spectators")) TestSpectatorCapacity();
+   if (!only || !strcmp(only, "synctest-null")) TestSyncTestNullInput();
    return failures == 0 ? 0 : 1;
 }

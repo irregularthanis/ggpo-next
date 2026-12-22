@@ -38,6 +38,7 @@ SpectatorBackend::SpectatorBackend(GGPOSessionCallbacks *cb,
     * Init the host endpoint
     */
    _host.Init(&_udp, _poll, 0, hostip, hostport, NULL);
+   _host.SetInputSize(_input_size * _num_players);
    // Since 1.1.0 a spectator notices a host that went silent, with P2P's
    // defaults; 1.0.0 had no timeout, so it waited forever.
    _host.SetDisconnectTimeout(SPECTATOR_DISCONNECT_TIMEOUT);
@@ -170,6 +171,12 @@ SpectatorBackend::OnUdpProtocolEvent(UdpProtocol::Event &evt)
          // A host configured differently, or a corrupt packet.
          Log("dropping host input of %d bytes (expected %d)\n",
              input.size, _input_size * _num_players);
+         break;
+      }
+      if (input.frame < 0) {
+         // Since 1.1.0 the endpoint rejects such a first frame; keep the
+         // buffer index safe regardless (1.0.0 wrote _inputs[-1]).
+         Log("dropping host input for frame %d\n", input.frame);
          break;
       }
 

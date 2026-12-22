@@ -144,12 +144,33 @@ piggybacked acknowledgement. Peers always carry the acknowledgement on an
 frames; only a spectator, which sends no input, acknowledges with `InputAck`.
 
 Since 1.1.0 an `Input` message is checked before it changes anything, and
-dropped whole when it fails: an input size outside 1 to 18 bytes, a bit
-stream that ends inside an entry or names a bit past the input size, a first
-frame past the next one expected, or a connect status that goes backwards.
-1.0.0 failed an assertion or wrote past its input buffer on such a packet. A
-dropped packet does not count as traffic for the disconnect timers. The
-backends also drop a decoded input whose size is not the session's.
+dropped whole when it fails: an input size outside 1 to 18 bytes or other
+than the session's (a player's input size, or players × input size for the
+host of a spectator), a bit stream that ends inside an entry or names a bit
+past the input size, a start frame past the next one expected, or, on the
+first packet, a start frame above `GGPO_MAX_FRAME_DELAY` (60). A peer's first
+input frame is its frame delay, so a 1.0.0 peer with a delay above 60 cannot
+play with 1.1.0. Input that arrives before the endpoint has synchronized is
+dropped too; nothing is acknowledged yet, so the peer sends it again. 1.0.0
+failed an assertion or wrote past its input buffer on such packets. A dropped
+packet does not count as traffic for the disconnect timers. These checks keep
+a malformed packet from stopping the process; they do not authenticate the
+sender (see [Security boundary](#security-boundary)).
+
+Each `Input` message also carries the sender's connect status for every
+player. A connected entry only moves forward, since an older packet may
+arrive late. A peer that disconnects a player may lower that player's last
+frame to where it stopped, so a disconnected entry keeps the lowest frame
+reported. Known limit, unchanged from 1.0.0: a peer that reports a
+disconnect older than the rollback window can still stop the others in the
+synchronization layer's assertion.
+
+The decoder queues one event per new frame and stops while the endpoint's
+event queue is nearly full; the acknowledgement then covers only the queued
+frames, and the peer resends the rest. The encoder likewise stops adding
+frames to a message once another frame might pass `MAX_COMPRESSED_BITS`
+(4096 bits), and the rest go in later messages. 1.0.0 failed an assertion in
+both cases (since 1.1.0).
 
 The unacknowledged history holds 64 frames. Players never reach that (the
 prediction limit stops the sender first), but a spectator that stops

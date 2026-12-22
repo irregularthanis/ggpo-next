@@ -1,3 +1,7 @@
+# A PASS_REGULAR_EXPRESSION makes CTest ignore the exit status, so every
+# such test also fails on a sanitizer report printed after its pass line.
+set(GGPO_SANITIZER_FAIL_REGEX "ERROR: (Address|Leak|Thread|Memory)Sanitizer|runtime error:")
+
 find_package(PythonInterp 3 REQUIRED)
 
 # Validate the platform-neutral result schema and its independent state oracle.
@@ -278,12 +282,14 @@ add_test(NAME ${GGPO_SMOKE_PREFIX}_spectator_host_close
     COMMAND ${GGPO_SPECTATOR_TARGET} close 24880)
 set_tests_properties(${GGPO_SMOKE_PREFIX}_spectator_host_close PROPERTIES
     PASS_REGULAR_EXPRESSION "spectator smoke close: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
     TIMEOUT 60
     LABELS "native;network")
 add_test(NAME ${GGPO_SMOKE_PREFIX}_spectator_host_silent
     COMMAND ${GGPO_SPECTATOR_TARGET} silent 24882)
 set_tests_properties(${GGPO_SMOKE_PREFIX}_spectator_host_silent PROPERTIES
     PASS_REGULAR_EXPRESSION "spectator smoke silent: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
     TIMEOUT 60
     LABELS "native;network")
 
@@ -334,6 +340,7 @@ set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in PROPERTIES
     ENVIRONMENT "GGPO_SMOKE_SYNCTEST_LOGS=1"
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs
     PASS_REGULAR_EXPRESSION "synctest-mismatch: frames=60 synclog_files=[1-9]"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
     TIMEOUT 60
     LABELS "native;embedder")
 
@@ -352,7 +359,7 @@ add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_log_lines
 set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_log_lines PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-log
     PASS_REGULAR_EXPRESSION "synctest-log: ok"
-    FAIL_REGULAR_EXPRESSION "for frame (2[1-9]|30) matches"
+    FAIL_REGULAR_EXPRESSION "for frame (2[1-9]|30) matches;${GGPO_SANITIZER_FAIL_REGEX}"
     TIMEOUT 60
     LABELS "native;embedder")
 
@@ -479,28 +486,32 @@ ggpo_add_portable_contract(ggpo_udp_send_contract
     unit/udp_send_test.cpp udp_send_contract)
 target_include_directories(ggpo_udp_send_contract PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
-# ASSERT exits with status 0, so require the explicit pass line as well.
+# Require the explicit pass line as well as the exit status.
 set_tests_properties(udp_send_contract PROPERTIES
-    PASS_REGULAR_EXPRESSION "udp send contract: pass")
+    PASS_REGULAR_EXPRESSION "udp send contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
 ggpo_add_portable_contract(ggpo_udp_receive_contract
     unit/udp_receive_test.cpp udp_receive_contract)
 target_include_directories(ggpo_udp_receive_contract PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
-# ASSERT exits with status 0, so require the explicit pass line as well.
+# Require the explicit pass line as well as the exit status.
 set_tests_properties(udp_receive_contract PROPERTIES
-    PASS_REGULAR_EXPRESSION "udp receive contract: pass")
+    PASS_REGULAR_EXPRESSION "udp receive contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
 ggpo_add_portable_contract(ggpo_goodbye_contract
     unit/goodbye_test.cpp goodbye_contract)
 target_include_directories(ggpo_goodbye_contract PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
 set_tests_properties(goodbye_contract PROPERTIES
-    PASS_REGULAR_EXPRESSION "goodbye contract: pass")
+    PASS_REGULAR_EXPRESSION "goodbye contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
 ggpo_add_portable_contract(ggpo_app_message_contract
     unit/app_message_test.cpp app_message_contract)
 target_include_directories(ggpo_app_message_contract PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
 set_tests_properties(app_message_contract PROPERTIES
-    PASS_REGULAR_EXPRESSION "app message contract: pass")
+    PASS_REGULAR_EXPRESSION "app message contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
 set_property(TEST app_message_contract APPEND PROPERTY LABELS protocol)
 ggpo_add_portable_contract(ggpo_protocol_contract
     unit/protocol_test.cpp protocol_contract)
@@ -511,9 +522,10 @@ ggpo_add_portable_contract(ggpo_robustness_contract
     unit/robustness_test.cpp robustness_contract)
 target_include_directories(ggpo_robustness_contract PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
-# ASSERT exits with status 0, so require the explicit pass line as well.
+# Require the explicit pass line as well as the exit status.
 set_tests_properties(robustness_contract PROPERTIES
-    PASS_REGULAR_EXPRESSION "robustness contract: pass")
+    PASS_REGULAR_EXPRESSION "robustness contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
 set_property(TEST robustness_contract APPEND PROPERTY LABELS protocol)
 
 # Public wrappers run against production backends and the fake platform so
@@ -552,18 +564,19 @@ add_test(NAME diagnostics_contract
     COMMAND ggpo_diagnostics_contract network)
 set_tests_properties(diagnostics_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "diagnostics contract network: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
     LABELS "portable;api")
 add_test(NAME diagnostics_assert_suppressed_contract
     COMMAND ggpo_diagnostics_contract assert-suppress)
 set_tests_properties(diagnostics_assert_suppressed_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "assertion: handler_calls=1 kind=0 default_ui=0 message_ok=1"
-    FAIL_REGULAR_EXPRESSION "unreachable"
+    FAIL_REGULAR_EXPRESSION "unreachable;${GGPO_SANITIZER_FAIL_REGEX}"
     LABELS "portable;api")
 add_test(NAME diagnostics_assert_default_contract
     COMMAND ggpo_diagnostics_contract assert-default)
 set_tests_properties(diagnostics_assert_default_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "assertion: handler_calls=1 kind=0 default_ui=1 message_ok=1"
-    FAIL_REGULAR_EXPRESSION "unreachable"
+    FAIL_REGULAR_EXPRESSION "unreachable;${GGPO_SANITIZER_FAIL_REGEX}"
     LABELS "portable;api")
 # The platform's trace is reported whether or not the handler took over, and
 # the process exits with EXIT_FAILURE (1) in both cases.
@@ -590,6 +603,7 @@ target_link_libraries(ggpo_app_message_api_contract PRIVATE ggpo_fake_core)
 add_test(NAME app_message_api_contract COMMAND ggpo_app_message_api_contract)
 set_tests_properties(app_message_api_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "app message api contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
     LABELS "portable;api")
 
 # Compile one assertion source against both the fake and selected native
@@ -618,6 +632,7 @@ add_test(NAME ${GGPO_SMOKE_PREFIX}_native_receive_contract
     COMMAND ggpo_native_receive_contract)
 set_tests_properties(${GGPO_SMOKE_PREFIX}_native_receive_contract PROPERTIES
     PASS_REGULAR_EXPRESSION "native receive contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
     LABELS "native;platform;network")
 set_tests_properties(${GGPO_SMOKE_PREFIX}_platform_conformance
     PROPERTIES LABELS "native;platform")

@@ -3,6 +3,10 @@
 // a peer that stops acknowledging is disconnected instead of overflowing the
 // pending-output queue, the timers survive the 32-bit clock wrap, and a
 // notify start at or past the timeout never announces a negative countdown.
+// Audit pass 3 adds: connect status merging that keeps a peer's lowered
+// frame for a disconnected player, the first frame and input size bounds,
+// input ignored while synchronizing, a packet of more new frames than the
+// event queue holds, and a sender whose noisy frames exceed one packet.
 // Each case fails on 1.0.0's code: an assertion, an Input event from the bad
 // packet, or a disconnect at the wrong time.
 
@@ -39,6 +43,8 @@ public:
    int PendingCapacity() { return _pending_output.capacity(); }
    int LastReceivedFrame() { return _last_received_input.frame; }
    int PeerLastFrame(int i) { return _peer_connect_status[i].last_frame; }
+   bool PeerDisconnected(int i) { return _peer_connect_status[i].disconnected != 0; }
+   int EventCapacity() { return _event_queue.capacity(); }
 };
 
 static int CountEvents(TestProtocol &endpoint, UdpProtocol::Event::Type type)
@@ -76,17 +82,56 @@ static void BuildInput(UdpMsg &msg, int start_frame, int size, int button)
    msg.u.input.num_bits = (uint16)offset;
 }
 
+// FRAMES frames from START_FRAME; button 0 is on in odd frames, so every
+// frame carries one entry.
+static void BuildFrames(UdpMsg &msg, int start_frame, int frames)
+{
+   memset(&msg.u.input, 0, sizeof(msg.u.input));
+   msg.hdr.magic = 0;
+   msg.hdr.sequence_number = ++g_sequence;
+   msg.u.input.start_frame = start_frame;
+   msg.u.input.input_size = 1;
+   msg.u.input.ack_frame = -1;
+   for (int i = 0; i < UDP_MSG_MAX_PLAYERS; i++) {
+      msg.u.input.peer_connect_status[i].last_frame = -1;
+   }
+   int offset = 0;
+   uint8 *bits = msg.u.input.bits;
+   for (int f = start_frame; f < start_frame + frames; f++) {
+      BitVector_SetBit(bits, &offset);
+      ((f & 1) ? BitVector_SetBit : BitVector_ClearBit)(bits, &offset);
+      BitVector_WriteNibblet(bits, 0, &offset);
+      BitVector_ClearBit(bits, &offset);
+   }
+   msg.u.input.num_bits = (uint16)offset;
+}
+
 static void Deliver(TestProtocol &endpoint, UdpMsg &msg)
 {
    endpoint.OnMsg(&msg, msg.PacketSize());
 }
 
-// An optional argument runs one section (input, queue, wrap or notify), so
-// each fix can be checked on its own against the 1.0.0 code, which exits on
-// its first assertion.
+static const char *const kSections[] = {
+   "input", "queue", "wrap", "notify", "status", "first-frame", "size",
+   "syncing", "flood", "sender"
+};
+
+// An optional argument runs one section, so each fix can be checked on its
+// own against the older code, which exits on its first assertion.  An
+// unknown name fails instead of running nothing.
 int main(int argc, char **argv)
 {
    const char *only = argc > 1 ? argv[1] : NULL;
+   if (only) {
+      bool known = false;
+      for (size_t i = 0; i < sizeof(kSections) / sizeof(kSections[0]); i++) {
+         known = known || !strcmp(only, kSections[i]);
+      }
+      if (!known) {
+         fprintf(stderr, "robustness contract: unknown section %s\n", only);
+         return 2;
+      }
+   }
    ggpo_test::ResetFakePlatform();
    Poll poll;
    NullCallbacks callbacks;
@@ -141,10 +186,10 @@ int main(int argc, char **argv)
       BuildInput(msg, 2, 1, 3);
       msg.u.input.peer_connect_status[0].last_frame = 4;
       Deliver(receiver, msg);
-      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 0,
-            "a connect status that goes backwards drops the packet");
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 1,
+            "a connected status that goes backwards still delivers the packet's frame");
       Check(receiver.PeerLastFrame(0) == 10, "the backwards status changed nothing");
-      Check(receiver.LastReceivedFrame() == 1, "the backwards packet's frame was not used");
+      Check(receiver.LastReceivedFrame() == 2, "the backwards packet's frame was used");
 
    }
 
@@ -211,6 +256,184 @@ int main(int argc, char **argv)
    }
    Check(interrupted == 0, "no interrupted event with a zero or negative countdown");
    Check(disconnected == 1, "the disconnect still comes");
+   }
+
+
+   // --- Connect status from a peer that disconnected a player --------------
+   // A peer that disconnects player 3 may lower its last frame to where it
+   // stopped (DisconnectPlayerQueue).  #81 dropped every such packet, so a
+   // 3-4 player game lost that peer's input.
+   if (!only || !strcmp(only, "status")) {
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7005, status);
+      receiver.ForceRunning();
+      UdpMsg msg(UdpMsg::Input);
+
+      BuildInput(msg, 0, 1, 3);
+      msg.u.input.peer_connect_status[2].last_frame = 20;
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 1,
+            "frame 0 arrives with player 3 connected at frame 20");
+      BuildInput(msg, 1, 1, 3);
+      msg.u.input.peer_connect_status[2].disconnected = 1;
+      msg.u.input.peer_connect_status[2].last_frame = 15;
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 1,
+            "a peer that disconnected player 3 at a lower frame still delivers input");
+      Check(receiver.PeerDisconnected(2), "player 3 is marked disconnected");
+      Check(receiver.PeerLastFrame(2) == 15,
+            "player 3's last frame is the peer's lowered frame");
+      BuildInput(msg, 2, 1, 3);
+      msg.u.input.peer_connect_status[2].last_frame = 25;   // a late, older packet
+      Deliver(receiver, msg);
+      Check(receiver.PeerDisconnected(2) && receiver.PeerLastFrame(2) == 15,
+            "a later connected report does not undo the disconnect");
+      BuildInput(msg, 3, 1, 3);
+      msg.u.input.peer_connect_status[2].disconnected = 1;
+      msg.u.input.peer_connect_status[2].last_frame = 18;
+      Deliver(receiver, msg);
+      Check(receiver.PeerLastFrame(2) == 15,
+            "a disconnected player keeps the lowest frame reported");
+      Check(receiver.LastReceivedFrame() == 3, "every status packet's frame was used");
+   }
+
+   // --- The first frame a peer sends ----------------------------------------
+   // A peer's first input frame is its frame delay; 1.0.0 took any start
+   // frame, which failed an assertion in the input queue or, for 0xFFFFFFFF,
+   // indexed a spectator's buffer at -1.
+   if (!only || !strcmp(only, "first-frame")) {
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7006, status);
+      receiver.ForceRunning();
+      UdpMsg msg(UdpMsg::Input);
+
+      BuildInput(msg, 200, 1, 3);
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 0,
+            "a first frame of 200 is dropped");
+      BuildInput(msg, 0, 1, 3);
+      msg.u.input.start_frame = 0xFFFFFFFFu;
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 0,
+            "a first frame of 0xFFFFFFFF is dropped");
+      BuildInput(msg, GGPO_MAX_FRAME_DELAY + 1, 1, 3);
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 0,
+            "a first frame past GGPO_MAX_FRAME_DELAY is dropped");
+      Check(receiver.LastReceivedFrame() == -1, "no dropped first frame moved the frame");
+      BuildInput(msg, GGPO_MAX_FRAME_DELAY, 1, 3);
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 1,
+            "a first frame of GGPO_MAX_FRAME_DELAY is delivered");
+      Check(receiver.LastReceivedFrame() == GGPO_MAX_FRAME_DELAY,
+            "the frame moved to GGPO_MAX_FRAME_DELAY");
+   }
+
+   // --- The backend's input size ---------------------------------------------
+   // 1.0.0 delivered input of any size; the backend's own size check came
+   // after the endpoint had moved past the frame, so the next one failed
+   // the backend's frame sequence assertion.
+   if (!only || !strcmp(only, "size")) {
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7007, status);
+      receiver.SetInputSize(2);
+      receiver.ForceRunning();
+      UdpMsg msg(UdpMsg::Input);
+
+      BuildInput(msg, 0, 1, 3);
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 0,
+            "input of another size than the backend's is dropped");
+      Check(receiver.LastReceivedFrame() == -1, "the wrong-size packet did not move the frame");
+      BuildInput(msg, 0, 2, 12);
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 1,
+            "input of the backend's size is delivered");
+   }
+
+   // --- Input before the endpoint synchronizes -------------------------------
+   // Nothing is acked yet, so the peer resends it; 1.0.0 handed it to a
+   // backend that had not started.
+   if (!only || !strcmp(only, "syncing")) {
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7008, status);
+      UdpMsg msg(UdpMsg::Input);
+
+      BuildInput(msg, 0, 1, 3);
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 0,
+            "input received while synchronizing is dropped");
+      Check(receiver.LastReceivedFrame() == -1, "input while synchronizing did not move the frame");
+      receiver.ForceRunning();
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Input) == 1,
+            "the resent input is delivered once running");
+   }
+
+   // --- More new frames than the event queue holds ---------------------------
+   // 1.0.0 queued one event per frame and failed the ring buffer's assertion
+   // at the 64th.  Now decoding stops short and the resend brings the rest.
+   if (!only || !strcmp(only, "flood")) {
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7009, status);
+      receiver.ForceRunning();
+      UdpMsg msg(UdpMsg::Input);
+      const int frames = 70;
+
+      BuildFrames(msg, 0, frames);
+      Deliver(receiver, msg);
+      int first = CountEvents(receiver, UdpProtocol::Event::Input);
+      Check(first > 0 && first < receiver.EventCapacity(),
+            "one packet queues fewer events than the queue holds");
+      Check(receiver.LastReceivedFrame() == first - 1,
+            "the frame stops at the last queued event, so the ack asks for the rest");
+      Deliver(receiver, msg);   // the peer resends from the unacked frame
+      int second = CountEvents(receiver, UdpProtocol::Event::Input);
+      Check(first + second == frames, "the resend delivers the remaining frames");
+      Check(receiver.LastReceivedFrame() == frames - 1, "every frame arrived once");
+   }
+
+   // --- A sender whose noisy frames do not fit one packet --------------------
+   // Each 18-byte frame that flips every bit costs 1441 bits; 1.0.0 put every
+   // pending frame in one packet and failed ASSERT(offset < MAX_COMPRESSED_BITS)
+   // at the third.  Now a packet carries what fits and the rest waits.
+   if (!only || !strcmp(only, "sender")) {
+      // The fake platform logs only the first 32 datagrams: start a new log.
+      Check(ggpo_test::AssertFailureCount() == 0, "no assertion before the sender case");
+      ggpo_test::ResetFakePlatform();
+      TestProtocol sender;
+      sender.Init(&udp, poll, 1, address, 7010, status);
+      sender.ForceRunning();
+      const int size = GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS;
+      char noisy[GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS];
+      GameInput input;
+      int before = ggpo_test::SentPacketCount();
+      for (int f = 0; f < 6; f++) {
+         memset(noisy, (f & 1) ? 0xFF : 0x00, sizeof(noisy));
+         if (f == 0) {
+            memset(noisy, 0xFF, sizeof(noisy));
+         }
+         input.init(f, noisy, size);
+         sender.SendInput(input);
+      }
+      Check(sender.PendingOutput() == 6, "all six frames wait for an ack");
+      Check(ggpo_test::SentPacketCount() > before, "the sender sent packets");
+
+      // The last packet sent decodes on a receiver as consecutive frames from 0.
+      static UdpMsg copy(UdpMsg::Invalid);
+      int len = ggpo_test::SentPacket(ggpo_test::SentPacketCount() - 1, &copy, sizeof(copy));
+      UdpMsg *sent = &copy;
+      Check(len > 0 && sent->hdr.type == UdpMsg::Input, "the last packet is an Input");
+      Check(sent->u.input.start_frame == 0, "it starts at the first unacked frame");
+      Check(sent->u.input.num_bits < MAX_COMPRESSED_BITS, "its bits fit MAX_COMPRESSED_BITS");
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7011, status);
+      receiver.ForceRunning();
+      sent->hdr.magic = 0;
+      Deliver(receiver, *sent);
+      int got = CountEvents(receiver, UdpProtocol::Event::Input);
+      Check(got >= 2 && got < 6, "it carries some of the frames, not all six");
+      Check(receiver.LastReceivedFrame() == got - 1, "the carried frames are consecutive");
    }
 
    Check(ggpo_test::AssertFailureCount() == 0, "no assertion");

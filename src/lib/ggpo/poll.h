@@ -8,6 +8,7 @@
 #ifndef _POLL_H
 #define _POLL_H
 
+#include "ggponet.h"
 #include "static_buffer.h"
 
 class IPollSink {
@@ -49,7 +50,10 @@ protected:
 
    int               _start_time;
    StaticBuffer<PollSinkCb, 16>          _msg_sinks;
-   StaticBuffer<PollSinkCb, 16>          _loop_sinks;
+   // The UDP socket plus one endpoint per remote player and spectator
+   // (since 1.1.0; 1.0.0 held 16 and failed an assertion at the 14th
+   // spectator of a two-player session).
+   StaticBuffer<PollSinkCb, 1 + GGPO_MAX_PLAYERS + GGPO_MAX_SPECTATORS> _loop_sinks;
    StaticBuffer<PollPeriodicSinkCb, 16>  _periodic_sinks;
 };
 

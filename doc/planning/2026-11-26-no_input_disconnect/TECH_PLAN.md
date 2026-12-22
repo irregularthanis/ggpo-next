@@ -24,14 +24,14 @@ is the same, the lines moved):
 
 | Fact | Where |
 | --- | --- |
-| Every queue starts with `last_frame = -1`; it rises only when an input from that queue arrives | [`p2p.cpp:52`](../../../src/lib/ggpo/backends/p2p.cpp#L52) |
-| The disconnect timeout and a goodbye raise the endpoint's `Disconnected` event, which calls `DisconnectPlayer` | [`p2p.cpp:494-495`](../../../src/lib/ggpo/backends/p2p.cpp#L494-L495) |
-| `DisconnectPlayer` (also `ggpo_disconnect_player`) passes the queue's own `last_frame` | [`p2p.cpp:594`](../../../src/lib/ggpo/backends/p2p.cpp#L594) |
-| `Poll2Players` passes `total_min_confirmed`, `PollNPlayers` passes `queue_min_confirmed`; both can be -1 | [`p2p.cpp:279`](../../../src/lib/ggpo/backends/p2p.cpp#L279), [`p2p.cpp:324`](../../../src/lib/ggpo/backends/p2p.cpp#L324) |
-| `DisconnectPlayerQueue` rolls back whenever the target is below the current frame | [`p2p.cpp:600`](../../../src/lib/ggpo/backends/p2p.cpp#L600) |
+| Every queue starts with `last_frame = -1`; it rises only when an input from that queue arrives | [`p2p.cpp:52`](../../../src/lib/ggpo/backends/p2p.cpp#L53) |
+| The disconnect timeout and a goodbye raise the endpoint's `Disconnected` event, which calls `DisconnectPlayer` | [`p2p.cpp:494-495`](../../../src/lib/ggpo/backends/p2p.cpp#L496-L497) |
+| `DisconnectPlayer` (also `ggpo_disconnect_player`) passes the queue's own `last_frame` | [`p2p.cpp:594`](../../../src/lib/ggpo/backends/p2p.cpp#L596) |
+| `Poll2Players` passes `total_min_confirmed`, `PollNPlayers` passes `queue_min_confirmed`; both can be -1 | [`p2p.cpp:279`](../../../src/lib/ggpo/backends/p2p.cpp#L281), [`p2p.cpp:324`](../../../src/lib/ggpo/backends/p2p.cpp#L326) |
+| `DisconnectPlayerQueue` rolls back whenever the target is below the current frame | [`p2p.cpp:600`](../../../src/lib/ggpo/backends/p2p.cpp#L602) |
 | `Sync::AdjustSimulation` loads the target frame; `FindSavedFrameIndex` reaches `ASSERT(false)` for a frame never saved | [`sync.cpp:152`](../../../src/lib/ggpo/sync.cpp#L152), [`sync.cpp:246`](../../../src/lib/ggpo/sync.cpp#L246) |
 | Frame 0 is always saved: `AddLocalInput` saves it before the first advance | [`sync.cpp:66`](../../../src/lib/ggpo/sync.cpp#L66) |
-| With nothing confirmed from a peer, the prediction barrier stops the session at `_max_prediction_frames`; the ring holds `MAX_PREDICTION_FRAMES + 2` frames, so frame 0 is still there | [`sync.cpp:61`](../../../src/lib/ggpo/sync.cpp#L61), [`sync.h:75`](../../../src/lib/ggpo/sync.h#L75) |
+| With nothing confirmed from a peer, the prediction barrier stops the session at `_max_prediction_frames`; the ring holds `MAX_PREDICTION_FRAMES + 2` frames, so frame 0 is still there | [`sync.cpp:61`](../../../src/lib/ggpo/sync.cpp#L61), [`sync.h:75`](../../../src/lib/ggpo/sync.h#L76) |
 | A disconnected player's inputs are zero after `last_frame`, and inputs predicted for a player who never sent any are zero too, so re-simulating from frame 0 changes only the disconnect flags | `Sync::SynchronizeInputs` |
 
 ```mermaid

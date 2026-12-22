@@ -23,6 +23,7 @@ Peer2PeerBackend::Peer2PeerBackend(GGPOSessionCallbacks *cb,
     _sync(_local_connect_status),
     _disconnect_timeout(DEFAULT_DISCONNECT_TIMEOUT),
     _disconnect_notify_start(DEFAULT_DISCONNECT_NOTIFY_START),
+    _max_frame_delay(GGPO_DEFAULT_MAX_FRAME_DELAY),
     _next_app_message_queue(0),
     _num_spectators(0),
     _next_spectator_frame(0)
@@ -121,7 +122,7 @@ Peer2PeerBackend::SendAppMessage(GGPOPlayerHandle player, int channel, int tag,
       return result;
    }
    // A remote player who left is NOT_SYNCHRONIZED below, also after the
-   // shutdown timer (since 1.1.0; it was INVALID_PLAYER_HANDLE then).
+   // shutdown timer; only a handle that was never remote is invalid.
    if (!_endpoints[queue].HasPeer()) {
       return GGPO_ERRORCODE_INVALID_PLAYER_HANDLE;
    }
@@ -171,6 +172,7 @@ Peer2PeerBackend::AddRemotePlayer(char *ip,
    _synchronizing = true;
    
    _endpoints[queue].Init(&_udp, _poll, queue, ip, port, _local_connect_status);
+   _endpoints[queue].SetInputSize(_input_size);
    _endpoints[queue].SetDisconnectTimeout(_disconnect_timeout);
    _endpoints[queue].SetDisconnectNotifyStart(_disconnect_notify_start);
    _endpoints[queue].Synchronize();
@@ -683,13 +685,35 @@ Peer2PeerBackend::SetFrameDelay(GGPOPlayerHandle player, int delay)
    if (!GGPO_SUCCEEDED(result)) {
       return result;
    }
-   // A negative delay would send input for frames already played
-   // (since 1.1.0 rejected).
-   if (delay < 0) {
+   // Since 1.1.0: delay applies to local input only.  1.0.0 accepted a
+   // remote handle and later sent input for frames that peer never played.
+   if (_endpoints[queue].HasPeer()) {
+      return GGPO_ERRORCODE_INVALID_PLAYER_HANDLE;
+   }
+   // A negative delay would send input for frames already played, and one
+   // above the maximum would fill the input queue (since 1.1.0 rejected).
+   if (delay < 0 || delay > _max_frame_delay) {
       return GGPO_ERRORCODE_INVALID_REQUEST;
    }
    _sync.SetFrameDelay(queue, delay);
    return GGPO_OK; 
+}
+
+GGPOErrorCode
+Peer2PeerBackend::SetMaxFrameDelay(int max_delay)
+{
+   if (max_delay < 0 || max_delay > GGPO_MAX_FRAME_DELAY) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
+   // A local player already above the new maximum keeps the delay it has,
+   // so refuse rather than leave the session outside its own bound.
+   for (int i = 0; i < _num_players; i++) {
+      if (!_endpoints[i].HasPeer() && _sync.GetFrameDelay(i) > max_delay) {
+         return GGPO_ERRORCODE_INVALID_REQUEST;
+      }
+   }
+   _max_frame_delay = max_delay;
+   return GGPO_OK;
 }
 
 GGPOErrorCode

@@ -15,6 +15,7 @@ ggpo_set_diagnostic_handler
 ggpo_set_disconnect_notify_start
 ggpo_set_disconnect_timeout
 ggpo_set_frame_delay
+ggpo_set_max_frame_delay
 ggpo_set_synctest_logging
 ggpo_start_session
 ggpo_start_spectating

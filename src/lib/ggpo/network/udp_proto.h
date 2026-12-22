@@ -71,6 +71,9 @@ public:
    // Init ran: true for every remote player's endpoint, and it stays true
    // after the shutdown timer clears _udp (since 1.1.0).
    bool HasPeer() { return _local_connect_status != NULL; }
+   // Since 1.1.0: the input size the backend expects; Input packets of
+   // another size are dropped.
+   void SetInputSize(int size) { _expected_input_size = size; }
    bool IsSynchronized() { return _current_state == Running; }
    bool IsRunning() { return _current_state == Running; }
    void SendInput(GameInput &input);
@@ -83,6 +86,8 @@ public:
    // Application messages (type 8). Off until enabled: nothing is sent to a
    // peer, and nothing is accepted from it, while disabled.
    enum { APP_MESSAGE_QUEUE = 16 };
+   // Event queue slots kept free for the non-input events one poll can add.
+   enum { EVENT_QUEUE_RESERVE = 8 };
    struct AppMessage {
       int channel;
       int tag;
@@ -149,6 +154,7 @@ protected:
    ggpo_platform::UdpEndpoint _peer_addr;
    uint16         _magic_number;
    int            _queue;
+   int            _expected_input_size;
    uint16         _remote_magic_number;
    bool           _connected;
    int            _send_latency;
@@ -223,8 +229,8 @@ protected:
    RingBuffer<UdpProtocol::Event, 64>  _event_queue;
 
    /*
-    * Application messages. RingBuffer::front asserts when the buffer is
-    * full, so it has one spare slot and holds at most APP_MESSAGE_QUEUE.
+    * Application messages. RingBuffer::push keeps one slot free, so the
+    * buffer has one spare slot and holds at most APP_MESSAGE_QUEUE.
     */
    bool                                       _app_messages_enabled;
    RingBuffer<AppMessage, APP_MESSAGE_QUEUE + 1> _app_messages;

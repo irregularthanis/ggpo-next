@@ -826,12 +826,14 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 | 新機能: [アプリケーションメッセージ](#send-application-messages) | 任意。有効にするのは1.1.0以降のプレイヤーに対してだけにしてください |
 | Linux、macOS、Androidの共有ライブラリは、C++のマングル名でエクスポートされていた`ggpo_client_chat`をエクスポートしなくなりました。これは`ggponet.h`で宣言されたことのない、何もしない関数です（Windowsではエクスポートされていませんでした） | 自分で宣言して呼び出していない限り、対応は不要です。呼び出している場合は削除してください |
 | GGPOの18バイトの入力バッファーに収まらない入力は拒否されます。`input_size`が18を超える`ggpo_start_session`、`input_size × num_players`が18を超える`ggpo_start_synctest`・`ggpo_start_spectating`、およびそのようなP2Pセッションへの観戦者の追加は`GGPO_ERRORCODE_INVALID_REQUEST`を返します | 収まる入力では対応は不要です。1.0.0ではアサーションに失敗するか、メモリを越えて書き込んでいました |
-| 不正な引数がさらに`GGPO_ERRORCODE_INVALID_REQUEST`で拒否されます。すべての`ggpo_start_*`で1から`GGPO_MAX_PLAYERS`の範囲外の`num_players`、1から9の範囲外のSyncTestの`frames`、`ggpo_add_local_input`（P2P）と`ggpo_synchronize_input`へのNULLまたはサイズの合わないバッファー、負の`ggpo_set_frame_delay`が対象です | 正しい呼び出しでは対応は不要です。1.0.0ではアサーションに失敗するか、バッファーの外を読むか、入力を誤ったフレームに置いていました |
+| 不正な引数がさらに`GGPO_ERRORCODE_INVALID_REQUEST`で拒否されます。すべての`ggpo_start_*`で1から`GGPO_MAX_PLAYERS`の範囲外の`num_players`、1から9の範囲外のSyncTestの`frames`、`ggpo_add_local_input`（P2P）と`ggpo_synchronize_input`へのNULLまたはサイズの合わないバッファー、SyncTestの`ggpo_add_local_input`へのNULLのバッファー、負の`ggpo_set_frame_delay`が対象です | 正しい呼び出しでは対応は不要です。1.0.0ではアサーションに失敗するか、バッファーの外を読むか、入力を誤ったフレームに置いていました |
+| `ggpo_set_frame_delay`は、セッションの最大値を超える遅延に`GGPO_ERRORCODE_INVALID_REQUEST`を、リモートプレイヤーに`GGPO_ERRORCODE_INVALID_PLAYER_HANDLE`を返します。最大値は`GGPO_DEFAULT_MAX_FRAME_DELAY`（30）で、[`ggpo_set_max_frame_delay`](architecture/API.md#ggpo_set_max_frame_delay)（英語）で`GGPO_MAX_FRAME_DELAY`（60）まで上げられます | 30を超える遅延を使う場合は、先に`ggpo_set_max_frame_delay`を呼んでください。ピア同士で値をそろえる必要はありません。1.0.0はどの遅延もどのハンドルも受け付け、大きな遅延やリモートのハンドルは後でアサーションに失敗していました |
 | 壊れた`Input`パケットや細工された`Input`パケットは破棄され、確認応答を返さなくなった観戦者は切断されます（[ネットワーク](architecture/Networking.md#input-delivery-and-acknowledgement)（英語）を参照） | 対応は不要です。1.0.0ではアサーションに失敗するか、入力バッファーの外に書き込んでいました |
+| 最初のフレームが`GGPO_MAX_FRAME_DELAY`（60）を超える入力、入力サイズがセッションと異なる入力、エンドポイントの同期前に届いた入力は破棄されます。長く続くフレームは1つのパケットではなく複数のパケットで送られます | 遅延が60以下のピアでは対応は不要です。1.0.0はこのような入力や、未確認のフレームで変化したビットが4096を超えたとき（18バイトの入力がすべて変わるフレーム3つ）にアサーションに失敗していました |
+| P2Pホストは`GGPO_MAX_SPECTATORS`（32）人の観戦者を受け付けます | 対応は不要です。1.0.0は2人用セッションの14人目の観戦者でアサーションに失敗していました |
 | 観戦者はホストの退出を知ることができます。ホストのセッションを閉じると観戦者に通知され、観戦セッションは5000 ms（750 msで通知）でタイムアウトします | 観戦セッションでも`GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`を処理してください。1.0.0では観戦者には届きませんでした |
 | 切断タイマーは32ビットのミリ秒クロックの一周（Windowsでは起動から49.7日）を越えても正しく動きます。通知開始がタイムアウト以上の場合は`GGPO_EVENTCODE_CONNECTION_INTERRUPTED`を送りません | 対応は不要です |
-| 退出したリモートプレイヤーは`ggpo_send_app_message`で`NOT_SYNCHRONIZED`のままで、`ggpo_enable_app_messages`も受け付けます。届いていたメッセージは引き続き受け取れます | 5秒のシャットダウンタイマーの後の`INVALID_PLAYER_HANDLE`を「退出」とみなしていた場合は、代わりに切断イベントを使ってください |
-| SyncTestは、フレーム番号とチェックサムの両方が異なるフレームを1回と数えます。バッファーを残さずに失敗した`save_game_state`でクラッシュしなくなりました | 対応は不要です |
+| SyncTestは、フレーム番号とチェックサムの両方が異なるフレームを1回と数えます。`save_game_state`がバッファーを残さずに失敗しても、その保存でクラッシュしなくなりました | 対応は不要です。そのフレームの読み込みは1.0.0と同じくプロセスを終了させるため、保存に失敗するSyncTestは、そのフレームへの最初のロールバックで止まります |
 | Windowsの静的ライブラリには`DllMain`がなくなり、`DllMain`を定義するDLLにもリンクできます。`GGPO.dll`には残っています | 対応は不要です |
 | SyncTestのログを有効にすると、`ggpo_log`の行はそのフレームの`synclogs/`のファイルに書き込まれます | 対応は不要です。[SyncTestの節](#use-the-ggpo-synctest-feature--a-lot)のとおり比較できます |
 | シングル構成のCMakeビルド（Ninja、Makefile）で`CMAKE_BUILD_TYPE`を指定しない場合はReleaseになります。ソースからGGPOをビルドするにはCMake 3.13が必要です（このガイドの`cmake --install`コマンドには3.15が必要です） | 最適化しないビルドには`-DCMAKE_BUILD_TYPE=Debug`を指定してください |
@@ -1036,7 +1038,7 @@ while (ggpo_poll_app_message(ggpo, &from, &channel, &tag, data, &len)) {
 <a id="tuning-your-application-frame-delay-vs-speculative-execution"></a>
 ## アプリケーションのチューニング: フレーム遅延 vs 投機的実行
 
-GGPOは遅延を感じさせないようにするために、フレーム遅延と投機的実行の両方を使用します。これは、アプリケーション開発者が入力を遅延させるフレーム数を選択できるようにすることで実現します。もしゲームのフレーム数よりパケットの送信に時間がかかった場合、GGPOは投機的実行を使って残りの遅延を隠します。この数値は、必要に応じてゲーム中でも調整することができます（ゲーム中に値を増やすにはGGPO NEXT 1.1.0以降が必要です。それより前のバージョンは、オリジナルのGGPOと同様に、アサーションで停止したり同期がずれたりすることがありました）。フレーム遅延の適切な値はゲームに大きく依存します。役に立つヒントをいくつか紹介しましょう。
+GGPOは遅延を感じさせないようにするために、フレーム遅延と投機的実行の両方を使用します。これは、アプリケーション開発者が入力を遅延させるフレーム数を選択できるようにすることで実現します。もしゲームのフレーム数よりパケットの送信に時間がかかった場合、GGPOは投機的実行を使って残りの遅延を隠します。この数値は、必要に応じてゲーム中でも調整することができます（ゲーム中に値を増やすにはGGPO NEXT 1.1.0以降が必要です。それより前のバージョンは、オリジナルのGGPOと同様に、アサーションで停止したり同期がずれたりすることがありました）。1.1.0以降、遅延は最大`GGPO_DEFAULT_MAX_FRAME_DELAY`（30）フレームで、`ggpo_set_max_frame_delay`でこの上限を`GGPO_MAX_FRAME_DELAY`（60）まで上げられます。フレーム遅延の適切な値はゲームに大きく依存します。役に立つヒントをいくつか紹介しましょう。
 
 まずはゲームを遊ぶ感覚に影響を与えない範囲で、フレーム遅延を出来るだけ大きく設定してみてください。例えば格闘ゲームではドット単位の精度、寸分違わぬタイミング、非常に正確なアーケードコントローラーの操作が必要となります。このタイプのゲームでは、ほとんどの中級プレイヤーは2フレームの遅延に気付き、上級プレイヤーであれば1フレームの遅延に気付くこともあります。一方、厳密な操作を必要としないボードゲームやパズルゲームであれば、4～5のフレーム遅延を設定すればユーザーが気付く前に上手くゲームを進められるかもしれません。
 
