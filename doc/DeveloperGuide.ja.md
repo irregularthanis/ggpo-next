@@ -398,6 +398,14 @@ python3 scripts/linux/build_in_container.py \
 
 両方のライブラリがビルド、テストされ、`build/linux-gcc/install`にインストールされます。検証済みのDEB、RPM、素のアーカイブは`build/linux-gcc/packages`に出力されます。`--compiler clang`でclangを選べます。`--library shared`または`--library static`を指定すると、片方の形式だけをビルドします。
 
+このイメージはUbuntu 24.04なので、これらのパッケージにはglibc 2.39が必要です。リリースと同じパッケージ（glibc 2.35以降）をビルドするには、リリース用のイメージと上限を指定します。
+
+```bash
+python3 scripts/linux/build_in_container.py \
+  --compiler gcc --packages --out build/linux-release \
+  --dockerfile docker/linux-release/Dockerfile --max-glibc 2.35
+```
+
 同じイメージで拡張サニタイザー検証を実行するには次のようにします。
 
 ```bash
@@ -463,7 +471,7 @@ arm64-v8a、armeabi-v7a、x86_64のNDKアプリケーション向けで、API 21
 | ビルドタイプ | Release、`arm64-v8a`でのDebug検証 | Releaseは全ABIでパッケージされます。CIではDebugビルドも1つ実行します |
 | NDK | リリースSDK：固定したNDK r27 LTS（アーカイブの`TOOLCHAIN.txt`に記録）。互換性CI：`ANDROID_NDK_LATEST_HOME`が示す最新のNDK | リリースジョブはr27で全ABIのインストール済みコンシューマーをビルドします。CIは`source.properties`を記録します。r27より古いNDKでの互換性は保証しません |
 
-APIレベルとNDKリビジョンは別の軸です。API 21とは、生成されるライブラリが古いAndroidシステムを対象にできるという意味で、CIが古いNDKでビルドするという意味では**ありません**。GradleのAPKビルドは、選択したNDKの正確なリビジョンを[`source.properties`](../src/apps/vectorwar/android/app/build.gradle)から読み取り、同じインストールをネイティブコンパイルに使います。現在のAPKは`minSdk 21`を維持したまま、API 35でコンパイルし、API 35を対象にしています。
+APIレベルとNDKリビジョンは別の軸です。API 21とは、生成されるライブラリが古いAndroidシステムを対象にできるという意味で、CIが古いNDKでビルドするという意味では**ありません**。GradleのAPKビルド（[`build.gradle`](../src/apps/vectorwar/android/app/build.gradle)）は、選択したNDKの正確なリビジョンをその`source.properties`から読み取り、同じインストールをネイティブコンパイルに使います。現在のAPKは`minSdk 21`を維持したまま、API 35でコンパイルし、API 35を対象にしています。
 
 <a id="android-release-sdk"></a>
 #### Android: リリースSDK

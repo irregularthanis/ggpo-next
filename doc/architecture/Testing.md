@@ -303,6 +303,7 @@ are identical on LP64; see the
 | --- | --- | --- |
 | `linux_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) |
 | `linux_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | SDL2 frontend with `SDL_VIDEODRIVER=dummy`: bounds, input, renderer, the start screen driven with synthetic input, and the legend swatch color read back |
+| `linux_vectorwar_frontend_smoke` | `VectorWar --frontend-smoke` | The SDL app opens and closes its window and renderer (`SDL_VIDEODRIVER=dummy`) |
 
 #### Linux: run locally
 
@@ -332,8 +333,12 @@ runs manually and weekly. It uses the same image to instrument production GGPO,
 all registered tests, and installed static-library consumers with Clang ASan and
 UBSan.
 Sanitizer findings fail immediately and the workflow retains CTest evidence.
-The script sets `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1` and
-`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`. A sanitizer build
+On Linux the script sets `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1` and
+`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`; the Windows MSVC job sets
+`ASAN_OPTIONS=halt_on_error=1:detect_stack_use_after_return=1`. The Android job
+sets neither, and the device launcher forwards only `GGPO_*` and
+`VW_HEADLESS_*` variables, so an Android UBSan finding is printed but does not
+fail its test (ASan errors still abort). A sanitizer build
 configured by hand needs the same variables: without them UBSan prints its
 finding and carries on, the test still passes, and CTest hides the output.
 
@@ -462,8 +467,9 @@ ctest --test-dir build/emu --output-on-failure --timeout 300
 
 [`android-compatibility.yml`](../../.github/workflows/android-compatibility.yml)
 builds all three ABIs, runs static fixtures natively on matching Linux runners,
-runs the full suite on API 21 and API 35 x86_64 emulators, and runs ASan+UBSan
-on an x86_64 emulator.
+and runs the full suite on API 21 and API 35 x86_64 emulators. ASan+UBSan on an
+x86_64 emulator runs weekly in
+[`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml).
 
 armeabi-v7a runs on the `ubuntu-24.04-arm` label, but not every machine behind
 it executes 32-bit ARM: on those, every test fails at launch with "Exec format
@@ -516,7 +522,10 @@ API 35, then waits for the application's explicit frontend-ready log marker.
 ### Shared tests
 
 Every platform runs these tests from the same source. The platform sections
-list only what a platform adds or skips.
+list only what a platform adds or skips. GGPO and every test compile as
+gnu++98 (`CMAKE_CXX_STANDARD 98` in
+[`properties.cmake`](../../src/cmake/properties.cmake)), so tests cannot use
+C++11 features such as `alignas`.
 
 **Platform-prefixed:** one copy per platform, named `windows_`, `linux_`, `macos_` or
 `android_` (MinGW uses `windows_`). The `static_` rows need a build with both
@@ -554,7 +563,8 @@ libraries, which is the default.
 | `cross_host_result_contract` | [`test_result_schema.py`](../../tests/e2e/test_result_schema.py) | E2E result schema and the independent state oracle |
 | `cross_host_orchestration_contract` | [`test_orchestration.py`](../../tests/e2e/test_orchestration.py) | E2E matrix completeness and control-request authentication |
 | `cross_host_rendezvous_contract` | [`test_rendezvous.py`](../../tests/e2e/test_rendezvous.py) | E2E rendezvous record fails closed on stale or duplicate data; discovery backs off, and a rate-limited request waits for the reset within a bounded budget |
-| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
+| `cross_host_rendezvous_cleanup_contract` | [`test_rendezvous_cleanup.py`](../../tests/e2e/test_rendezvous_cleanup.py) | The end-of-run cleanup removes exactly this run's rendezvous deployments |
+| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), the release packaging pins (Ubuntu 22.04 image, glibc 2.35 ceiling, NDK r27; [`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py)), status functions only in `if:` in every workflow ([`test_workflow_expressions.py`](../../.github/ci/tests/test_workflow_expressions.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
 | `public_multiplatform_game_contract` | [`test_public_multiplatform_game.py`](../../tests/e2e/test_public_multiplatform_game.py) | Public multi-platform game harness: server parsing, peer command line, and the validator that decides whether the live match converged |
 | `fake_platform_synctest` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp), [`platform_fake.cpp`](../../tests/platform/fake/platform_fake.cpp) | Production rollback core runs with no OS adapter at all |
 | `fake_platform_contract` | [`platform_fake_test.cpp`](../../tests/platform/fake/platform_fake_test.cpp) | The deterministic fake adapter itself: virtual time, fallbacks, failures |
@@ -1104,14 +1114,15 @@ check have no concurrency group.
 The `master` ruleset requires one stable aggregate check per workflow rather
 than individual lanes: `Complete Linux compatibility`, `Complete MinGW
 compatibility`, `Complete Windows compatibility`, `Complete Android
-compatibility`, `Complete native E2E matrix`, and `Complete NAT traversal
-checks`, `Complete macOS compatibility`, plus `Fork owner approval`.
+compatibility`, `Complete macOS compatibility`, `Complete native E2E matrix`,
+and `Complete NAT traversal checks`, plus `Fork owner approval`.
 Each aggregate covers every lane of its workflow. Individual matrix lanes cannot
 be required directly: a lane skipped on a documentation-only change never
 reports its expanded name, so the requirement would wait forever. Each aggregate
 passes without running its expensive lanes for a documentation-only change; for
 a code change, any missing, skipped, or failed lane, or a failed change
-classifier, makes it fail.
+classifier, makes it fail, except macOS jobs GitHub gave no runner (see
+[Missing macOS runners](CIWorkflows.md#missing-macos-runners)).
 
 With `BUILD_TESTING=ON` and the default `GGPO_RUN_TESTS_ON_BUILD=ON`, the
 `ggpo_check` target runs these tests as part of the normal build. Packaging or
@@ -1122,8 +1133,11 @@ CTest labels select contract families without changing their stable names:
 ```bash
 ctest --test-dir build -L portable --output-on-failure
 ctest --test-dir build -L native --output-on-failure
-ctest --test-dir build -L abi --output-on-failure   # Windows layout fixtures
+ctest --test-dir build -L abi --output-on-failure   # public/packet layout and export fixtures
 ```
+
+The `cross_host_*` contracts have no label, so `-L` selections skip them; run
+them by name (`ctest -R cross_host_`).
 
 ### Evidence and interpretation
 

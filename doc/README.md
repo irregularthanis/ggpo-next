@@ -3,6 +3,22 @@
 For implementation structure, build/runtime diagrams, and the source-linked API
 reference, see [`doc/architecture`](architecture/README.md).
 
+## Contents
+
+- [How Does It Work?](#how-does-it-work)
+  - [Networking Using Input Delay](#networking-using-input-delay)
+  - [Removing Input Delay with Rollback Networking](#removing-input-delay-with-rollback-networking)
+- [Code Structure](#code-structure)
+  - [GGPO Interface](#ggpo-interface)
+  - [P2P Backend](#p2p-backend)
+  - [Spectator Backend](#spectator-backend)
+  - [Poll Object](#poll-object)
+  - [Sync Object](#sync-object)
+  - [Input Queue Object](#input-queue-object)
+  - [UDP Protocol Object](#udp-protocol-object)
+  - [UDP Object](#udp-object)
+  - [Sync Test Backend](#sync-test-backend)
+
 Created in 2009, the GGPO networking SDK pioneered the use of rollback networking in peer-to-peer games.  It's designed specifically to hide network latency in fast paced, twitch style games which require very precise inputs and frame perfect execution.
 
 Traditional techniques account for network transmission time by adding delay to a players input, resulting in a sluggish, laggy game-feel.  Rollback networking uses input prediction and speculative execution to send player inputs to the game immediately, providing the illusion of a zero-latency network.  Using rollback, the same timings, reactions, visual and audio queues, and muscle memory your players build up playing offline will translate directly online.  The GGPO networking SDK is designed to make incorporating rollback networking into new and existing games as easy as possible.  
@@ -60,11 +76,15 @@ The following diagram shows the major moving parts in the GGPO session object an
 
 ## GGPO Interface
 
-The GGPO interface abstracts away the implementation details between the P2P and the Sync Test backends.  The proper backend is created automatically when you call the ggpo_start_session or ggpo_start_synctest entry points.
+The GGPO interface abstracts away the implementation details between the P2P, Spectator and Sync Test backends.  The proper backend is created automatically when you call the `ggpo_start_session`, `ggpo_start_spectating` or `ggpo_start_synctest` entry points.
 
 ## P2P Backend
 
 The P2P backend orchestrates a game between players.  It is created by the ggpo_start_session API call.  Most of the heavy lifting is done by the contained helper classes.
+
+## Spectator Backend
+
+(not pictured) The Spectator backend is created by `ggpo_start_spectating`. It connects to one host player through a single UDP Protocol object, receives every player's confirmed inputs from it, and hands them to the game in order. It never predicts or rolls back, so it has no Sync object.
 
 ## Poll Object
 
@@ -83,7 +103,7 @@ The InputQueue object keeps track of all the inputs received for a local or remo
 
 ## UDP Protocol Object
 
-The UDP protocol object handles the synchronization and input exchange protocols between any two players.  It also implements the game input compression and reliable-UDP layer.  Each UDP Protocol object has a contained TimeSync object which is uses to approximate the wall clock time skew between two players.
+The UDP protocol object handles the synchronization and input exchange protocols between any two players.  It also implements the game input compression and reliable-UDP layer.  Each UDP Protocol object has a contained TimeSync object which is uses to approximate the wall clock time skew between two players.  Since 1.1.0 it also sends a goodbye when the session closes, so the other player learns of it at once, and carries the optional application messages.
 
 ## UDP Object
 
@@ -91,4 +111,4 @@ The UDP object is simply a dumb UDP packet sender/receiver.  It's divorced from 
 
 ## Sync Test Backend
 
-(not pictured) The Sync Test backend uses the same Sync object as the P2P backend to verify your application's save state and stepping functionality execute deterministically.  For more information on sync test uses, consult the Developer Guide.
+(not pictured) The Sync Test backend uses the same Sync object as the P2P backend to verify your application's save state and stepping functionality execute deterministically.  Since 1.1.0 the result (how many frames differed, and the first) is available through `ggpo_get_synctest_result`, and its per-frame logs are written only after `ggpo_set_synctest_logging`.  For more information on sync test uses, consult the [Developer Guide](DeveloperGuide.md#use-the-ggpo-synctest-feature--a-lot).

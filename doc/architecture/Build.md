@@ -75,7 +75,9 @@ Unix source was replaced by the Linux adapter. See [Portability](Portability.md)
 ## Linux container
 
 [`docker/linux/Dockerfile`](../../docker/linux/Dockerfile) is the Linux build
-environment source of truth for developers, CI, and release packaging.
+environment source of truth for developers and CI (Ubuntu 24.04). The release
+SDK is built in [`docker/linux-release/Dockerfile`](../../docker/linux-release/Dockerfile)
+(Ubuntu 22.04) instead; see [Release packages](#release-packages).
 [`build_in_container.py`](../../scripts/linux/build_in_container.py) builds that
 image locally and runs configure, build, CTest, install-consumer, and ABI audits.
 
@@ -85,8 +87,8 @@ python3 scripts/linux/build_in_container.py \
   --out build/linux-gcc
 ```
 
-CI builds the same Dockerfile with layer caching; it does not maintain a second
-package/toolchain recipe.
+CI builds the same Dockerfile with layer caching. To reproduce the release
+SDK, add `--dockerfile docker/linux-release/Dockerfile --max-glibc 2.35`.
 
 ## Configuration options
 
@@ -101,7 +103,7 @@ Declared in the [root build file](../../CMakeLists.txt):
 | `BUILD_SHARED_LIBS` | unset | Unset builds both libraries; `ON` builds only shared, `OFF` only static |
 | `GGPO_BUILD_SHARED` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_shared` (`GGPO.dll` + `GGPO.lib`, `libGGPO.so`) |
 | `GGPO_BUILD_STATIC` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_static` (`libGGPO.lib`, `libGGPO.a`) |
-| `GGPO_RUN_TESTS_ON_BUILD` | `ON` | Runs the platform's self-contained CTests in the default build |
+| `GGPO_RUN_TESTS_ON_BUILD` | `ON` (`OFF` when cross-compiling, e.g. Android) | Runs the platform's self-contained CTests in the default build |
 
 Current Windows setup uses [`configure_windows.cmd`](../../configure_windows.cmd).
 The generated solution is described in the root [README](../../README.md).
@@ -115,7 +117,7 @@ The generated solution is described in the root [README](../../README.md).
 | Core | Inputs, queues, saved state, polling, logging, and time synchronization | [`sync.cpp`](../../src/lib/ggpo/sync.cpp), [`input_queue.cpp`](../../src/lib/ggpo/input_queue.cpp), [`timesync.cpp`](../../src/lib/ggpo/timesync.cpp) |
 | Network | UDP socket, wire messages, reliability, and peer state | [`udp.cpp`](../../src/lib/ggpo/network/udp.cpp), [`udp_proto.cpp`](../../src/lib/ggpo/network/udp_proto.cpp), [`udp_msg.h`](../../src/lib/ggpo/network/udp_msg.h) |
 | Backends | Peer-to-peer, spectator, and deterministic sync-test sessions | [`backends`](../../src/lib/ggpo/backends) |
-| Platform | Selected separately from the portable inventory | [Windows](../../src/platform/windows/Platform.cmake), [Linux](../../src/platform/linux/Platform.cmake) |
+| Platform | Selected separately from the portable inventory | [Windows](../../src/platform/windows/Platform.cmake), [Linux](../../src/platform/linux/Platform.cmake), [Android](../../src/platform/android/Platform.cmake), [Apple](../../src/platform/apple/Platform.cmake) |
 | Public | C-compatible integration contract | [`ggponet.h`](../../src/include/ggponet.h) |
 
 Only `src/include` is public. Internal headers remain private to the SDK target.
@@ -161,8 +163,10 @@ The SDK install rules in [`src/CMakeLists.txt`](../../src/CMakeLists.txt) place:
 ├── lib/libGGPO.lib               # MSVC static library
 ├── bin/libGGPO.dll               # Windows shared library (MinGW)
 ├── lib/libGGPO.dll.a             # MinGW import library for libGGPO.dll
-├── lib/libGGPO.a                 # MinGW and Linux static library
-├── lib/libGGPO.so.1              # Linux shared library
+├── lib/libGGPO.a                 # MinGW, Linux, Android and macOS static library
+├── lib/libGGPO.so.1              # Linux shared library (with libGGPO.so links)
+├── lib/libGGPO.so                # Android shared library (plain name, no version)
+├── lib/libGGPO.1.dylib           # macOS shared library (with libGGPO.dylib link)
 ├── lib/cmake/GGPO/               # CMake package and target exports
 └── share/GGPO/                   # license and README
 ```
@@ -170,7 +174,7 @@ The SDK install rules in [`src/CMakeLists.txt`](../../src/CMakeLists.txt) place:
 Windows names depend on the toolchain (`MSVC` vs `MINGW`), never on `WIN32`
 alone. A MinGW `libGGPO.dll` is linked with `-static`, embedding libgcc,
 libstdc++ and winpthread. `GGPOConfig.cmake` records the building toolchain
-(`GGPO_TOOLCHAIN`: `msvc`, `mingw` or `gnu`) and rejects a Windows consumer
+(`GGPO_TOOLCHAIN`: `msvc`, `mingw`, `android` or `gnu`) and rejects a Windows consumer
 built with the other one.
 
 Each built flavor installs its own export, `GGPOSharedTargets.cmake` or
@@ -198,7 +202,8 @@ Pushing a final tag such as `v0.2.0`, or a prerelease tag such as
 The tag must match the version declared by the root [`project()`](../../CMakeLists.txt).
 
 The workflow builds Windows x64 and x86 SDKs for MSVC and MinGW-w64, one Linux
-x86-64 SDK, and one Android SDK containing arm64-v8a, armeabi-v7a, and x86_64.
+x86-64 SDK, and one Android SDK for API 21 and newer containing arm64-v8a,
+armeabi-v7a, and x86_64.
 Each ABI prefix contains both shared and static libraries. MinGW
 zips end in `-mingw.zip` and carry `share/GGPO/TOOLCHAIN.txt`; validation
 rejects `.lib` files in MinGW zips and `.a` files in MSVC zips. The Android
@@ -233,7 +238,9 @@ Linux Mint 21, SteamOS and newer.
 fails the release if `libGGPO.so`, or a consumer program linked against
 `libGGPO.a`, requires a newer `GLIBC_` symbol. The CI lanes keep building on
 [`docker/linux/Dockerfile`](../../docker/linux/Dockerfile) (Ubuntu 24.04)
-with the audit's default ceiling, 2.39.
+with the audit's default ceiling, 2.39. The Linux Vector War GUI tarball is
+built in that 24.04 image too, so it needs glibc 2.39; only the SDK has the
+2.35 floor.
 
 ## Platform status
 

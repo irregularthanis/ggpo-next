@@ -132,7 +132,9 @@ modal dialog there.
 ### M6: Release 1.1.0 (depends: M1–M5 and #43)
 
 - [ ] M6-T01: Exports baselines and ABI checks list the additions; version
-  `1.1.0`.
+  `1.1.0` in `project()`, and the hard-coded `1.0.0` file names in both
+  Developer Guides (downloads, `libGGPO.so.1.0.0`, `libGGPO.1.0.0.dylib`,
+  the APK) follow it.
 - [ ] M6-T02: Docs: `API.md`, `Networking.md` (type 8),
   `Synchronization.md` (delay changes), `Testing.md`.
 - [ ] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
@@ -158,11 +160,22 @@ modal dialog there.
   "Upgrading from 1.0.0", with one row per 1.1.0 change (M1–M5, the D1
   revision, and #43's fix for a player disconnected before any input); the README's ABI bullet matches the gate as changed in #48.
   Feeds M6-T03's release notes.
+- [x] U-T04 (#52, 2026-12-22): a documentation pass against the code before
+  1.1.0. The READMEs give the Linux floor (glibc 2.35: Ubuntu 22.04, Debian 12,
+  Linux Mint 21, SteamOS), list every 1.1.0 change and link the upgrade guide;
+  the Developer Guides show how to build release-equivalent Linux packages;
+  API.md's 28 source links point at the current lines, its Vector War snippets
+  match the sample, and it documents when `ggpo_log` writes and lowering the
+  frame delay; Networking.md gives every message type and the `Input` fields;
+  Build.md, Overview.md, Runtime.md, Portability.md, Testing.md,
+  CIWorkflows.md and the Terraform README match the code and workflows; the
+  READMEs without a contents list have one.
 
 ## Evidence ledger
 
 | Task | Commit / artifact | Command / method | Environment / input | Result |
 | --- | --- | --- | --- | --- |
+| U-T04 | `docs/upstream-parity-notice` | Three read-only reviews (user docs, architecture docs, testing and CI docs) against `src/`, the workflows and `tests/CMakeLists.txt`; every finding checked against the code before editing; anchors rendered through the GitHub markdown API | — | 35 findings; 31 fixed here; 4 are code or workflow changes left for separate pull requests (stale `ggponet.h` comments, the unlisted `ggpo_client_chat` export, the Android sanitizer job not halting on UBSan findings, unlabelled `cross_host_*` tests); 0 broken links or anchors in the 16 files checked |
 | U-T03 | `fix/test-udpmsg-buffers` | `goodbye_contract`, `app_message_contract` under ASan + UBSan, `UBSAN_OPTIONS=halt_on_error=1`; the full suite under the same options | Linux, Clang 23 and GCC 16 | On `master` both fail with "insufficient space for an object of type 'UdpMsg'" under Clang (GCC does not flag it), as in [run 50829052155](https://github.com/irregularthanis/ggpo-next/actions/runs/50829052155); with the fix both pass under both compilers, and the full suite passes under Clang, 55 of 55 |
 | Discovery | Frame Perfect `454a593`; ggpo-next `e5a8b79`, `v1.0.0` | Frame Perfect's ROM-free suite and its `LOCAL-PATCHES.md`, read against ggpo-next sources | Linux | Patches 1, 2, 6 (send), 8 and packet validation already in ggpo-next; 3, 4, 5, 7 and 9 missing; the disconnect-before-input crash is #43 |
 | Discovery | ggpo-next `v1.0.0` release assets, `SHA256SUMS` checked | `readelf`, `nm`, `objdump` on each package | Linux | Linux `libGGPO.a` references `__isoc23_strtol` and `libGGPO.so` needs `GLIBC_2.38`; Android built with NDK r30 at API 21; MinGW with MSYS2 gcc 16.2 (MSVCRT) |

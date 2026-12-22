@@ -564,9 +564,11 @@ approving review. It re-runs on review submission and dismissal.
 ### Repository rules
 
 Runs every test in [`.github/ci/tests`](../../.github/ci/tests) on every PR,
-documentation-only ones included, with no change routing and no build: the CI
-area rules, the E2E matrix order, the planning-trio structure and
-[`AGENTS.md`](../../AGENTS.md). One job, `Repository rules`, takes seconds.
+documentation-only ones included, with no change routing and no build: every
+rule listed under `ci_area_rules_contract` in
+[Testing](Testing.md#shared-tests), from the CI area rules and the macOS
+runner excuse to the release packaging pins, the workflow-expression scan, the
+planning-trio structure and [`AGENTS.md`](../../AGENTS.md). One job, `Repository rules`, takes seconds.
 The same tests also run in the platform builds as `ci_area_rules_contract`.
 
 ```mermaid

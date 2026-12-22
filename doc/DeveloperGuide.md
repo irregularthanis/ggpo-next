@@ -455,6 +455,16 @@ verified DEB, RPM, and raw artifacts are written to `build/linux-gcc/packages`.
 Select `clang` with `--compiler clang`. `--library shared` or `--library static`
 builds a single flavor instead.
 
+This image is Ubuntu 24.04, so these packages need glibc 2.39. To build
+packages that match the release (glibc 2.35 and newer), use the release image
+and ceiling:
+
+```bash
+python3 scripts/linux/build_in_container.py \
+  --compiler gcc --packages --out build/linux-release \
+  --dockerfile docker/linux-release/Dockerfile --max-glibc 2.35
+```
+
 Run the extended sanitizer qualification with the same image:
 
 ```bash
@@ -524,8 +534,8 @@ For NDK applications on arm64-v8a, armeabi-v7a, and x86_64, API 21 or newer.
 
 API level and NDK revision are different dimensions. API 21 means the produced
 library can target older Android systems; it does **not** mean CI builds with an
-older NDK. The Gradle APK build reads the selected NDK's exact revision from
-[`source.properties`](../src/apps/vectorwar/android/app/build.gradle) and uses
+older NDK. The Gradle APK build ([`build.gradle`](../src/apps/vectorwar/android/app/build.gradle))
+reads the selected NDK's exact revision from its `source.properties` and uses
 that same installation for native compilation. The APK currently compiles and
 targets API 35 while retaining `minSdk 21`.
 

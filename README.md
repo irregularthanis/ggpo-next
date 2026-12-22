@@ -9,6 +9,19 @@
 
 (日本語ドキュメントは[こちら](README.ja.md))
 
+## Contents
+
+- [What's GGPO NEXT?](#whats-ggpo-next)
+  - [Why make this?](#why-make-this)
+  - [What's new compared to the original GGPO](#whats-new-compared-to-the-original-ggpo)
+  - [Compatibility with the original GGPO](#compatibility-with-the-original-ggpo)
+  - [Are you merging back to upstream?](#are-you-merging-back-to-upstream)
+  - [Is this vibe-coded?](#is-this-vibe-coded)
+- [What is GGPO?](#what-is-ggpo)
+- [Install or build the SDK](#install-or-build-the-sdk)
+- [Sample Application](#sample-application)
+- [Licensing](#licensing)
+
 ## What's GGPO NEXT?
 
 This repository is a (maybe temporary?) fork of the [original GGPO](https://github.com/pond3r/ggpo) SDK lib. Everything here stands on the shoulders of those giants, so any recognition, donations etc, belongs there, not here.
@@ -27,7 +40,7 @@ The reason this fork exists as it is right now is to:
 | --- | --- | --- | --- |
 | Windows, MSVC | x64, x86 | Win32/GDI | `windows-2022` |
 | Windows, MinGW-w64 | x64, x86 | — | `windows-2022` |
-| Linux | x86_64 (GCC or Clang) | SDL2 | Ubuntu 24.04 |
+| Linux | x86_64 (GCC or Clang); glibc 2.35+ (Ubuntu 22.04, Debian 12, Linux Mint 21, SteamOS) | SDL2 | Ubuntu 24.04; release packages built on 22.04 |
 | Android | arm64-v8a, armeabi-v7a, x86_64; API 21+ | SDL2 with touch controls (APK) | ARM and x86_64 runners, API 21 and 35 emulators |
 | macOS | 11+, universal arm64 + x86_64 | SDL2 app | macOS 15 and 26, Apple Silicon and Intel |
 
@@ -61,6 +74,9 @@ four-platform match through the deployed server.
 - Raising the frame delay mid-session works.
 - A player who disconnects before any of their input arrives no longer stops
   the other players in an assertion.
+- A failed UDP receive no longer stops GGPO's receive loop.
+- A failed assertion exits with status 1 instead of 0, and on Linux, macOS and
+  Android `env ggpo.debugger.wait=1` stops the process for a debugger.
 - Application messages: small game-defined messages (chat, rematch requests)
   between players, outside the inputs.
 
@@ -100,11 +116,13 @@ four-platform match through the deployed server.
 same public API, Windows ABI, wire format and runtime behavior, with the new
 platforms and packaging added around them.
 
-From 1.1.0 on, GGPO NEXT can change behavior, and can also change the ABI,
-where that fixes a bug or helps every game that embeds it. 1.1.0 already does:
-for example, SyncTest no longer writes log files unless asked to, and closing
-a session now tells the other players at once. Each release's notes list what
-changed. If you need the original behavior, stay on 1.0.0.
+From 1.1.0 on, GGPO NEXT can change behavior, and in a later release could
+also change the ABI, where that fixes a bug or helps every game that embeds
+it. 1.1.0 changes behavior only, and its exports and public structures only
+gain additions: for example, SyncTest no longer writes log files unless asked
+to, and closing a session now tells the other players at once. See
+[Upgrading from 1.0.0](doc/DeveloperGuide.md#upgrading-from-100) and each
+release's notes for what changed. If you need the original behavior, stay on 1.0.0.
 
 ### Are you merging back to upstream?
 Maybe. Once this is mature enough we will reach out. It will depend on the original maintainer.
