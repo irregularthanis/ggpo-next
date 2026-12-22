@@ -53,7 +53,5 @@ void Logv(FILE *fp, const char *fmt, va_list args)
 
    vfprintf(fp, fmt, args);
    fflush(fp);
-   
-   vsnprintf(logbuf, ARRAY_SIZE(logbuf), fmt, args);
 }
 

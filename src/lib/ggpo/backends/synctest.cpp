@@ -76,6 +76,10 @@ SyncTestBackend::AddLocalInput(GGPOPlayerHandle player, void *values, int size)
    }
 
    int index = (int)player;
+   if (index < 0 || index >= _num_players || size < 0 ||
+       (index + 1) * size > (int)sizeof(_current_input.bits)) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    for (int i = 0; i < size; i++) {
       _current_input.bits[(index * size) + i] |= ((char *)values)[i];
    }
@@ -96,7 +100,11 @@ SyncTestBackend::SyncInput(void *values,
       }
       _last_input = _current_input;
    }
-   memcpy(values, _last_input.bits, size);
+   int copied = size < (int)sizeof(_last_input.bits) ? size : (int)sizeof(_last_input.bits);
+   memcpy(values, _last_input.bits, copied);
+   if (size > copied) {
+      memset((char *)values + copied, 0, size - copied);
+   }
    if (disconnect_flags) {
       *disconnect_flags = 0;
    }
@@ -144,14 +152,15 @@ SyncTestBackend::IncrementFrame(void)
          _saved_frames.pop();
 
          if (info.frame != _sync.GetFrameCount()) {
-            RaiseSyncError(info.frame, "Frame number %d does not match saved frame number %d", info.frame, frame);
+            RaiseSyncError(info.frame, "Frame number %d does not match saved frame number %d", _sync.GetFrameCount(), info.frame);
          }
          int checksum = _sync.GetLastSavedFrame().checksum;
          if (info.checksum != checksum) {
             LogSaveStates(info);
-            RaiseSyncError(info.frame, "Checksum for frame %d does not match saved (%d != %d)", frame, checksum, info.checksum);
+            RaiseSyncError(info.frame, "Checksum for frame %d does not match saved (%d != %d)", info.frame, checksum, info.checksum);
+         } else {
+            printf("Checksum %08d for frame %d matches.\n", checksum, info.frame);
          }
-         printf("Checksum %08d for frame %d matches.\n", checksum, info.frame);
          free(info.buf);
       }
       _last_verified = frame;
@@ -200,10 +209,16 @@ SyncTestBackend::SetSyncTestLogging(bool enabled)
 }
 
 GGPOErrorCode
-SyncTestBackend::Logv(char *fmt, va_list list)
+SyncTestBackend::Logv(const char *fmt, va_list list)
 {
+   // ggpo_log lines go into the frame's synclogs/ file while one is open
+   // (ggpo_set_synctest_logging on); otherwise to the ggpo.log file, as the
+   // other backends do. Before 1.1.0 this did not override GGPOSession::Logv
+   // (char * against const char *), so nothing reached synclogs/.
    if (_logfp) {
       vfprintf(_logfp, fmt, list);
+   } else {
+      ::Logv(fmt, list);
    }
    return GGPO_OK;
 }

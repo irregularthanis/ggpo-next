@@ -27,9 +27,20 @@ Status: In review
   which is not absolute on Windows, so `ci_area_rules_contract` failed on
   the Windows and MinGW lanes; the test now uses the host's temp directory.
 - [ ] M0-T07: Pull-request CI green.
-- [ ] M1-T01: SyncTest `Logv` override, mismatch messages, with a test.
-- [ ] M1-T02: Input-size limits enforced and documented, with a test.
-- [ ] M1-T03: CMake default build type and minimum version.
+- [x] M1-T01: SyncTest `Logv` override (falling back to the `ggpo.log` file
+  when no `synclogs/` file is open), mismatch messages;
+  [`synctest_log.cpp`](../../../tests/smoke/synctest_log.cpp).
+- [x] M1-T02: Input-size limits in `ggpo_start_session`, `ggpo_start_synctest`,
+  `ggpo_start_spectating`, P2P spectators and SyncTest input; new cases in
+  `public_api_contract`.
+- [x] M1-T03: CMake default build type and minimum version;
+  [`default_build_type.py`](../../../tests/contract/default_build_type.py).
+- [x] M1-T04: Small fixes found on the way: `Udp::Log` and `UdpProtocol::Log`
+  passed formatted text as a format string; `Logv` reused a spent `va_list`;
+  the stats log printed an `int` with `%.2f`; new `UdpMsg`s started with heap
+  bytes in unused fields (new `protocol_contract` case); Vector War's
+  performance monitor divided KiB/s by 8.
+- [ ] M1-T05: Pull-request CI green.
 - [ ] M2-T01: Linux CI runs every Vector War test the docs list.
 - [ ] M2-T02: Apple adapter routing, prefixed-test labels, Infrastructure paths.
 
@@ -40,3 +51,8 @@ Status: In review
 | M0 | Four read-only reviews of `master` at `97cdb29` | Linux | 79 findings; the ones used here re-checked against the code |
 | M0 | `python3 -m unittest discover -s .github/ci/tests` | Linux | Pass |
 | M0-T08 | #73's first Windows and MinGW runs ([51100902476](https://github.com/irregularthanis/ggpo-next/actions/runs/51100902476), [51100902553](https://github.com/irregularthanis/ggpo-next/actions/runs/51100902553)) | Windows, MinGW | `FAIL: test_existing_forwarding_is_unchanged`; fixed in the next commit |
+| M1-T01 | `linux_synctest_log_lines` without the SyncTest change, then with it | Linux | Fails (`ggpo_log line missing`, and frames 21–29 printed as matching); passes: 11 mismatches, first 20, message names frame 20 |
+| M1-T02 | `public_api_contract` without the limits, then with them | Linux | Fails; passes |
+| M1-T03 | `default_build_type_contract` without the `properties.cmake` change, then with it | Linux (Ninja) | `CMAKE_BUILD_TYPE=''`, fails; `'Release'`, passes |
+| M1-T04 | `protocol_contract` without the `UdpMsg` zeroing, then with it | Linux | 2 failures; passes |
+| M1 | Release shared build with tests and Vector War, `ctest -j2` | Linux | 63 of 63 pass |

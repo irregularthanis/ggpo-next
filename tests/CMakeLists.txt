@@ -316,6 +316,25 @@ set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in PROPERTIES
     TIMEOUT 60
     LABELS "native;embedder")
 
+# Since 1.1.0: with logging on, ggpo_log lines reach the frame's synclogs/
+# file, and a mismatched frame is never reported as matching.
+set(GGPO_SYNCTEST_LOG_TARGET ggpo_${GGPO_SMOKE_PREFIX}_synctest_log)
+add_executable(${GGPO_SYNCTEST_LOG_TARGET}
+    smoke/synctest_log.cpp
+    ${GGPO_SMOKE_COMMON}
+)
+ggpo_configure_test(${GGPO_SYNCTEST_LOG_TARGET})
+target_link_libraries(${GGPO_SYNCTEST_LOG_TARGET} PRIVATE GGPO::GGPO)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-log)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_log_lines
+    COMMAND ${GGPO_SYNCTEST_LOG_TARGET})
+set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_log_lines PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-log
+    PASS_REGULAR_EXPRESSION "synctest-log: ok"
+    FAIL_REGULAR_EXPRESSION "for frame (2[1-9]|30) matches"
+    TIMEOUT 60
+    LABELS "native;embedder")
+
 # When both flavors are built, GGPO::GGPO is the shared library.  Run the
 # runtime smokes against the static library too so each lane covers both.
 if(TARGET GGPO_shared AND TARGET GGPO_static)
@@ -468,6 +487,20 @@ set_property(TEST protocol_contract APPEND PROPERTY LABELS protocol)
 
 # Public wrappers run against production backends and the fake platform so
 # lifecycle/error contracts remain deterministic and socket-free.
+# Since 1.1.0 a single-config configure without CMAKE_BUILD_TYPE is Release.
+# Native builds only: a cross toolchain file may not configure standalone.
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME default_build_type_contract
+        COMMAND ${PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/contract/default_build_type.py
+                ${CMAKE_COMMAND} ${CMAKE_GENERATOR} ${PROJECT_SOURCE_DIR}
+                ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    set_tests_properties(default_build_type_contract PROPERTIES
+        TIMEOUT 120
+        LABELS "portable;build")
+endif()
+
 add_executable(ggpo_public_api_contract
     contract/public_api_contract_test.cpp
 )

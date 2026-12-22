@@ -3,8 +3,11 @@
 
 include(CheckCXXCompilerFlag)
 
-# Configuration types
-if(NOT CMAKE_CONFIGURATION_TYPES) # Multiconfig generator?
+# Configuration types. The root CMakeLists.txt sets CMAKE_CONFIGURATION_TYPES
+# for every generator, so ask the generator itself (before 1.1.0 this tested
+# CMAKE_CONFIGURATION_TYPES and never applied).
+get_property(GGPO_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT GGPO_MULTI_CONFIG)
 	if(NOT CMAKE_BUILD_TYPE)
 		message(STATUS "Defaulting to release build.")
 		set_property(CACHE CMAKE_BUILD_TYPE PROPERTY VALUE "Release")

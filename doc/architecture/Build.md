@@ -94,6 +94,11 @@ default `ggpo-linux-ci:local`).
 
 ## Configuration options
 
+Building GGPO needs CMake 3.13 or newer (since 1.1.0; the MinGW static runtime
+uses `target_link_options`). Only `Debug` and `Release` configurations exist;
+a single-config generator (Ninja, Makefiles) without `CMAKE_BUILD_TYPE`
+builds `Release` since 1.1.0 (1.0.0 left the type empty, unoptimized).
+
 Declared in the [root build file](../../CMakeLists.txt):
 
 | Option | Default | Effect |

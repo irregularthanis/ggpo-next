@@ -9,6 +9,7 @@
 #define _UDP_MSG_H
 
 #include <stddef.h>
+#include <string.h>
 
 #define MAX_COMPRESSED_BITS       4096
 #define UDP_MSG_MAX_PLAYERS          4
@@ -137,7 +138,9 @@ public:
       return 0;
    }
 
-   UdpMsg(MsgType t) { hdr.type = (uint8)t; }
+   // Zeroed so fields a message type leaves unused (SyncRequest's
+   // remote_magic and remote_endpoint, for one) never carry heap bytes.
+   UdpMsg(MsgType t) { memset(this, 0, sizeof(*this)); hdr.type = (uint8)t; }
 };
 
 #pragma pack(pop)

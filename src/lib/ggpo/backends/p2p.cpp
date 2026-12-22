@@ -178,6 +178,12 @@ GGPOErrorCode Peer2PeerBackend::AddSpectator(char *ip,
    if (!_synchronizing) {
       return GGPO_ERRORCODE_INVALID_REQUEST;
    }
+   /*
+    * A spectator receives every player's input for a frame in one GameInput.
+    */
+   if (_input_size * _num_players > GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    int queue = _num_spectators++;
 
    _spectators[queue].Init(&_udp, _poll, queue + 1000, ip, port, _local_connect_status);

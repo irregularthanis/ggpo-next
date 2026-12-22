@@ -964,6 +964,9 @@ so 1.0.0 and 1.1.0 peers can play together.
 | New: a [diagnostic handler](#report-diagnostics) | Optional |
 | New: [application messages](#send-application-messages) | Optional; enable them only for players on 1.1.0 or newer |
 | The Linux, macOS and Android shared libraries no longer export the C++-mangled `ggpo_client_chat`, a no-op that `ggponet.h` never declared (Windows never exported it) | Nothing, unless you declared it yourself; drop the call |
+| Inputs that do not fit GGPO's 18-byte input buffer are rejected: `ggpo_start_session` with `input_size` above 18, `ggpo_start_synctest` / `ggpo_start_spectating` with `input_size × num_players` above 18, and a spectator in such a P2P session, return `GGPO_ERRORCODE_INVALID_REQUEST` | Nothing for inputs that fit; 1.0.0 failed an assertion or overran memory instead |
+| With SyncTest logging on, `ggpo_log` lines go to the frame's `synclogs/` files | Nothing; diff them as the [SyncTest section](#use-the-ggpo-synctest-feature--a-lot) describes |
+| A single-config CMake build (Ninja, Makefiles) without `CMAKE_BUILD_TYPE` is Release; building GGPO from source needs CMake 3.13 | Pass `-DCMAKE_BUILD_TYPE=Debug` for an unoptimized build |
 | The Linux packages need glibc 2.35 or newer (1.0.0 needed 2.38) | Nothing; more systems are supported |
 | The Android SDK is built with NDK r27 LTS and records it in `TOOLCHAIN.txt` | Build with NDK r27 or newer |
 
@@ -1302,7 +1305,7 @@ To:
 
 Once you've ported your application to GGPO, you can use the `ggpo_start_synctest` function to help track down synchronization issues which may be the result of leaky game state.  
 
-The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors.  
+The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors (since 1.1.0; in 1.0.0 those lines never reached the files).  
 
 Since 1.1.0 those per-frame logs under `synclogs/` are off by default: call `ggpo_set_synctest_logging(session, 1)` after `ggpo_start_synctest` to write them. As in 1.0.0, a mismatch does not stop the session; since 1.1.0 it is also counted: `ggpo_get_synctest_result` returns how many frames differed and the first one, so an automated run can check it at the end, and a [diagnostic handler](#report-diagnostics) can replace the dialog for unattended runs.
 

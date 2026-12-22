@@ -462,7 +462,7 @@ UdpProtocol::UpdateNetworkStats(void)
 
    Log("Network Stats -- Bandwidth: %.2f KBps   Packets Sent: %5d (%.2f pps)   "
        "KB Sent: %.2f    UDP Overhead: %.2f %%.\n",
-       _kbps_sent, 
+       Bps / 1024,
        _packets_sent,
        packets_per_second,
        total_bytes_sent / 1024.0,
@@ -506,7 +506,7 @@ UdpProtocol::Log(const char *fmt, ...)
    va_start(args, fmt);
    vsnprintf(buf + offset, ARRAY_SIZE(buf) - offset - 1, fmt, args);
    buf[ARRAY_SIZE(buf)-1] = '\0';
-   ::Log(buf);
+   ::Log("%s", buf);  // buf is already formatted; it may contain '%'.
    va_end(args);
 }
 
