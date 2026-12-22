@@ -483,6 +483,7 @@ APIレベルとNDKリビジョンは別の軸です。API 21とは、生成さ�
 
 ```text
 ggpo-1.0.0-android/
+├── LICENSE
 ├── TOOLCHAIN.txt
 ├── arm64-v8a/{include,lib,share}/
 ├── armeabi-v7a/{include,lib,share}/
@@ -826,7 +827,7 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 | Linux、macOS、Androidの共有ライブラリは、C++のマングル名でエクスポートされていた`ggpo_client_chat`をエクスポートしなくなりました。これは`ggponet.h`で宣言されたことのない、何もしない関数です（Windowsではエクスポートされていませんでした） | 自分で宣言して呼び出していない限り、対応は不要です。呼び出している場合は削除してください |
 | GGPOの18バイトの入力バッファーに収まらない入力は拒否されます。`input_size`が18を超える`ggpo_start_session`、`input_size × num_players`が18を超える`ggpo_start_synctest`・`ggpo_start_spectating`、およびそのようなP2Pセッションへの観戦者の追加は`GGPO_ERRORCODE_INVALID_REQUEST`を返します | 収まる入力では対応は不要です。1.0.0ではアサーションに失敗するか、メモリを越えて書き込んでいました |
 | SyncTestのログを有効にすると、`ggpo_log`の行はそのフレームの`synclogs/`のファイルに書き込まれます | 対応は不要です。[SyncTestの節](#use-the-ggpo-synctest-feature--a-lot)のとおり比較できます |
-| シングル構成のCMakeビルド（Ninja、Makefile）で`CMAKE_BUILD_TYPE`を指定しない場合はReleaseになります。ソースからGGPOをビルドするにはCMake 3.13が必要です | 最適化しないビルドには`-DCMAKE_BUILD_TYPE=Debug`を指定してください |
+| シングル構成のCMakeビルド（Ninja、Makefile）で`CMAKE_BUILD_TYPE`を指定しない場合はReleaseになります。ソースからGGPOをビルドするにはCMake 3.13が必要です（このガイドの`cmake --install`コマンドには3.15が必要です） | 最適化しないビルドには`-DCMAKE_BUILD_TYPE=Debug`を指定してください |
 | Linuxパッケージにはglibc 2.35以降が必要です（1.0.0は2.38が必要でした） | 対応は不要です。対応するシステムが増えました |
 | Android SDKはNDK r27 LTSでビルドされ、`TOOLCHAIN.txt`に記録されます | NDK r27以降でビルドしてください |
 
@@ -953,6 +954,8 @@ void GGPO_CALL game_free(void *buffer)
     free(buffer);
 }
 ```
+
+GGPOは`game_save`と`game_load`の戻り値を使いません（1.0.0と同じです）。読み込みが失敗しうるゲームは、自分でセッションを終了してください。[APIリファレンス](architecture/API.md#load_game_state)を参照してください。
 
 SyncTestの診断用に`log_game_state`を、接続状態のために`on_event`を実装し、非推奨の`begin_game`コールバックは何もせず成功を返すように実装してください。7つのコールバックの仕様はすべて[APIリファレンス](architecture/API.md#required-callbacks)に記載されています。
 

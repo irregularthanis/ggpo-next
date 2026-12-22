@@ -1,6 +1,6 @@
 # TECH_PLAN — Pull-request plans use the pinned server image
 
-Status: In review
+Status: Merged (#79, 2026-12-22)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

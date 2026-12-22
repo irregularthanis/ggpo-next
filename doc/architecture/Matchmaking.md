@@ -98,7 +98,7 @@ reserved zero bytes. Integers are little-endian.
 | 2 | `WAITING` | 2 | lobby → client | Players joined so far |
 | 3 | `MATCH` | 2 | lobby → client | Player number, session token, every player's relay port and platform (44 bytes) |
 | 4/5 | `BIND` / `BOUND` | 2 | client ↔ relay port | Latch the client's exact source address per relay port |
-| 6 | `HELLO` | 2 | peer ↔ peer | Direct `IP:PORT` mode platform exchange |
+| 6 | `HELLO` | 2 | peer ↔ peer | Reserved for a direct `IP:PORT` platform exchange; encoded and tested, but no frontend sends it yet (see [Limits](#limits)) |
 | 7 | `ERROR` | 2 | lobby → client | Version mismatch, rate limited, server full |
 | 8 | `PEERS_REQUEST` | 3 | client → lobby | Token, player, LAN address; padded to 68 bytes |
 | 9 | `PEERS` | 3 | lobby → client | Each member's public and LAN candidates (68 bytes) |
@@ -238,9 +238,10 @@ unprivileged, read-only container image for amd64 and arm64
 always-free Ampere A1 VM, with UDP 7100 for the lobby and 7101-7499 for the
 relay, behind a DuckDNS name.
 
-- **Up and down:** locally with Terraform, or with one click on the manual,
-  non-blocking **Deploy matchmaking server** workflow (`apply`, `plan`,
-  `destroy`).
+- **Up and down:** a matching merge to `master` applies it automatically
+  through the Infrastructure workflow (pull requests by the owner get a plan);
+  it can also be run locally with Terraform, or with the manual
+  **Deploy matchmaking server** workflow (`apply`, `plan`, `destroy`).
 - **DNS:** the VM updates its own DuckDNS record 30 s after boot and every
   5 minutes. After `apply` the workflow waits for the record and a lobby
   answer; `destroy` clears the record so the name never points at a released

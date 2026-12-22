@@ -158,7 +158,9 @@ flowchart TB
 
 Every platform first has to produce compatible headers, shared/static
 libraries, package metadata and consumer-visible layouts. Every lane builds
-the shared and the static library together. CTest runs the
+the shared and the static library together, except the Android native test
+lanes, which build the static library only (`BUILD_SHARED_LIBS=OFF`; the
+emulator lane builds both). CTest runs the
 suite against the shared library and adds `*_static_synctest_smoke` and
 `*_static_peer_loopback` against the static one. The installed-consumer step
 then proves shared consumers depend on the GGPO runtime and static consumers do
@@ -343,8 +345,11 @@ which the Linux lanes did not run before.
 
 [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml)
 runs manually and weekly. It uses the same image to instrument production GGPO,
-all registered tests, and installed static-library consumers with Clang ASan and
-UBSan.
+the registered tests of the SDK tree, and installed static-library consumers
+with Clang ASan and UBSan. The Vector War tree tests (headless and matchmaking
+loopback, GUI host, frontend smoke) are not built with sanitizers
+([`build_in_container.py`](../../scripts/linux/build_in_container.py) skips
+that tree under `--sanitizers`).
 Sanitizer findings fail immediately and the workflow retains CTest evidence.
 On Linux the script sets `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1` and
 `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`; the Windows MSVC job sets
@@ -438,8 +443,8 @@ The Android contract separates CPU ABI, device API level, and NDK revision:
 
 An “older Android” result refers to the API 21 runtime and imported-symbol
 ceiling, not to compiling with an older NDK. The public multi-platform game
-uses the `arm64-v8a` headless peer; the broader Android workflow qualifies the
-other packaged ABIs.
+uses an `x86_64` headless peer, linked dynamically against bionic, on an
+API 35 emulator; the broader Android workflow qualifies the packaged ABIs.
 
 #### Android: registered tests
 
@@ -1044,9 +1049,10 @@ The trusted-only [native E2E workflow](../../.github/workflows/cross-platform-e2
 builds static Release peers on their native runners. It joins ephemeral
 Tailscale nodes with a commit-pinned action, executes the required ordered
 Linux, Windows, MinGW, Android and macOS roles, uploads per-role evidence, and rejects
-a missing, duplicate, or failed scenario in an unconditional final job. It runs for owner-authored
-same-repository PRs, trusted `master` pushes, and manual dispatch; fork and
-non-owner PR jobs are skipped.
+a missing, duplicate, or failed scenario in an unconditional final job. It runs for
+same-repository PRs when the repository owner triggered the run
+(`github.actor`), trusted `master` pushes, and manual dispatch; fork PRs and
+runs triggered by anyone else skip those jobs.
 
 ### Matchmaking and hole punching
 

@@ -95,11 +95,13 @@ default `ggpo-linux-ci:local`).
 ## Configuration options
 
 Building GGPO needs CMake 3.13 or newer (since 1.1.0; the MinGW static runtime
-uses `target_link_options`). Only `Debug` and `Release` configurations exist;
+uses `target_link_options`). The install commands in the
+[Developer Guide](../DeveloperGuide.md) use `cmake --install`, which needs
+CMake 3.15. Only `Debug` and `Release` configurations exist;
 a single-config generator (Ninja, Makefiles) without `CMAKE_BUILD_TYPE`
 builds `Release` since 1.1.0 (1.0.0 left the type empty, unoptimized).
 
-Declared in the [root build file](../../CMakeLists.txt):
+Declared in the [root build file](../../CMakeLists.txt), except `GGPO_BUILD_SHARED` and `GGPO_BUILD_STATIC` ([`src/CMakeLists.txt`](../../src/CMakeLists.txt)) and `BUILD_TESTING` (CMake's `CTest` module):
 
 | Option | Default | Effect |
 | --- | ---: | --- |
@@ -111,14 +113,16 @@ Declared in the [root build file](../../CMakeLists.txt):
 | `BUILD_SHARED_LIBS` | unset | Unset builds both libraries; `ON` builds only shared, `OFF` only static |
 | `GGPO_BUILD_SHARED` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_shared` (`GGPO.dll` + `GGPO.lib`, `libGGPO.so`) |
 | `GGPO_BUILD_STATIC` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_static` (`libGGPO.lib`, `libGGPO.a`) |
+| `BUILD_TESTING` | `ON` | Registers the tests and builds their programs; `OFF` produces only the SDK (and Vector War) |
 | `GGPO_RUN_TESTS_ON_BUILD` | `ON` (`OFF` when cross-compiling, e.g. Android) | Runs the platform's self-contained CTests in the default build |
 
 On Windows, configure with the Visual Studio 2022 generator as in the
 [Developer Guide](../DeveloperGuide.md#msvc-build-from-source).
 [`configure_windows.cmd`](../../configure_windows.cmd) and
 [`appveyor.yml`](../../appveyor.yml) are kept from the original GGPO: the
-script generates a Visual Studio 2019 solution for the static library only,
-and neither is part of the GitHub Actions CI or the release.
+script generates a Visual Studio 2019 x64 solution, for the static library
+unless `GGPO_SHARED_LIB=on` is set (it passes `-DBUILD_SHARED_LIBS`), and
+neither is part of the GitHub Actions CI or the release.
 
 ## SDK source composition
 

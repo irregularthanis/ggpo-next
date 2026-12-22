@@ -1,6 +1,6 @@
 # TECH_PLAN — Shorter macOS partner waits in the native E2E matrix
 
-Status: In review
+Status: Merged (#77, 2026-12-22)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

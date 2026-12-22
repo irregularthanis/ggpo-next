@@ -108,10 +108,11 @@ Status: Merged (#15, 2026-11-12); open: M0-T01, M0-T05, M3-T03, M3-T05, M6-T01, 
 ### M6: First manual run and trial (depends: M2, M4, M5)
 
 - [x] M6-T00: Reusable **Deploy matchmaking server** workflow (`apply`, `plan`,
-  `destroy`); trusted owner PRs plan with a non-deployable placeholder digest
-  while separately building and smoke-testing the candidate image. Matching
-  `master` merges publish and apply the real digest, verify DuckDNS plus lobby
-  health, leave the service deployed, and manual destroy clears the record.
+  `destroy`); trusted owner PRs plan with the pinned digest (a placeholder
+  before #79) while separately building and smoke-testing the candidate image.
+  Matching `master` merges publish the image and apply the pinned digest
+  (since cc9acfe), verify DuckDNS plus lobby health, leave the service
+  deployed, and manual destroy clears the record.
 - [ ] M6-T01: First `terraform apply` (deploy workflow or local); record the
   plan and outputs, verify the service, and leave it deployed. Use the manual
   `destroy` action only when intentionally taking the service down.

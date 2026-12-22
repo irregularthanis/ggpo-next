@@ -1,6 +1,6 @@
 # TECH_PLAN — Repository consistency pass before 1.1.0
 
-Status: In review
+Status: Merged (#73, #74, #75, 2026-12-22)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 
