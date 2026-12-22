@@ -84,9 +84,12 @@ image pinned in `envs/prod/variables.tf`; the `container_image` input overrides
 that for one run. The GHCR package must be public,
 because the VM pulls it without credentials.
 
-Pull-request plans use a non-deployable placeholder digest. The image lane
-separately builds and smoke-tests the candidate, while the plan qualifies the
-cloud resources without requiring an image published only after merge. On
+Pull-request plans use the digest pinned in `envs/prod/variables.tf`, as the
+apply on `master` does, so a plan shows what merging would change: none for a
+pull request that leaves the pin and the server's configuration alone. A plan
+does not pull the image, so it works before the image is published. (Until
+2026-12-22 the plans used a placeholder digest, so every plan showed the server
+replaced.) The image lane separately builds and smoke-tests the candidate. On
 `master`, CI publishes the tested image and records its digest, but the apply
 deploys the digest pinned in `envs/prod/variables.tf`; a new image reaches the
 server only through [Updating the server image](#updating-the-server-image).

@@ -406,7 +406,8 @@ Tests the Terraform configuration and the matchmaking server, builds the
 server image, then, on a push to `master`, applies the real OCI
 infrastructure and qualifies it with the public multi-platform game. A pull
 request only runs the mocked checks, plus a Terraform plan when the owner opens
-it from this repository. Its push trigger also includes the
+it from this repository; the plan uses the same pinned server image as the
+apply, so it shows what the merge would change. Its push trigger also includes the
 GGPO library and Vector War, so the deployed game is re-qualified whenever the
 game code changes. Details: [Terraform README](../../infra/terraform/README.md).
 
