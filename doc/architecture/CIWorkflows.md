@@ -514,8 +514,9 @@ flowchart LR
 
 ### Extended sanitizer qualification
 
-Weekly and manual: production GGPO and every registered test under Linux Clang
-ASan + UBSan, MSVC AddressSanitizer, and Android ASan + UBSan on an x86_64
+Weekly and manual: production GGPO and the registered tests under Linux Clang
+ASan + UBSan (the SDK tree; the Vector War tree is not built with sanitizers),
+MSVC AddressSanitizer, and Android ASan + UBSan on an x86_64
 emulator. Three independent jobs, no aggregate.
 
 ```mermaid

@@ -1,6 +1,6 @@
 # PRD — Shorter macOS partner waits in the native E2E matrix
 
-Status: In review
+Status: Merged (#77, 2026-12-22)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

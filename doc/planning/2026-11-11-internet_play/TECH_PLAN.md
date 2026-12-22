@@ -461,10 +461,12 @@ mismatch, or "could not reach the relay".
 - **Image publishing:** on `master`, build and push the server image to GHCR
   (free for public repositories), tagged by commit and recorded by digest.
 - **Real-cloud qualification:** the path-filtered Infrastructure workflow
-  reuses `deploy-matchmaking.yml`; trusted owner PRs run `plan` with a
-  non-deployable placeholder image digest while the image lane builds and
-  smoke-tests the candidate. Matching `master` merges publish the image and
-  run `apply` with its real digest plus DNS/lobby health checks, followed by a
+  reuses `deploy-matchmaking.yml`; trusted owner PRs run `plan` with the
+  image digest pinned in `infra/terraform/envs/prod/variables.tf` while the
+  image lane builds and smoke-tests the candidate. Matching `master` merges
+  publish the image (a new image reaches the server only through a pin bump)
+  and run `apply` with the pinned digest plus DNS/lobby health checks,
+  followed by a
   required multi-platform forced-relay match through DuckDNS, with one peer per
   platform that currently builds Vector War.
   Fork and non-owner PRs never receive deployment credentials.
@@ -496,9 +498,9 @@ The reusable deploy workflow (`.github/workflows/deploy-matchmaking.yml`):
   for the run;
 - targets the `matchmaking` environment as an optional approval boundary,
   without requiring environment-scoped secrets or variables;
-- uses a non-deployable placeholder digest only for pull-request planning;
-- on `master`, deploys `:latest` pinned by its resolved digest unless a digest
-  is explicitly given;
+- plans and applies the digest pinned in `envs/prod/variables.tf` unless a
+  digest is explicitly given (since cc9acfe, 2026-11-17, for the apply; since
+  #79, 2026-12-22, for pull-request plans, which used a placeholder before);
 - after `apply`, waits until the DuckDNS name resolves to the new VM (the VM
   updates its own record) and the lobby answers a version probe, then prints
   the server address;

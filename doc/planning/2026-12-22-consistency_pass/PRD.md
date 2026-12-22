@@ -1,6 +1,6 @@
 # PRD — Repository consistency pass before 1.1.0
 
-Status: In review
+Status: Merged (#73, #74, #75, 2026-12-22)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

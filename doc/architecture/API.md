@@ -178,6 +178,10 @@ Allocate `*buffer`, serialize all deterministic simulation state into it, set
 being captured. GGPO owns the returned allocation until it passes that same
 pointer to `free_buffer`. Return `true` only after all outputs are valid.
 
+GGPO does not act on the result, as in 1.0.0: a `false` return is neither
+reported nor retried. A save that leaves `*buffer` null or `*len` zero stops
+the session at an assertion the next time GGPO loads that frame.
+
 The checksum is the SyncTest comparison oracle; it must depend on deterministic
 state, not pointer values, padding with indeterminate bytes, rendering state,
 wall-clock time, or other process-local data.
@@ -191,6 +195,11 @@ bool GGPO_CALL load_game_state(unsigned char *buffer, int len);
 Replace current deterministic state with the exact checkpoint in the borrowed
 `buffer`. Validate the expected length before reading it. Do not retain or free
 the pointer. Return `true` after the state has been completely restored.
+
+GGPO does not act on the result, as in 1.0.0: after a `false` return the
+rollback continues from whatever state the callback left, so a game that can
+fail here should stop the session itself (for example with
+`ggpo_close_session`).
 
 ### `log_game_state`
 
@@ -553,8 +562,11 @@ carry `1000` + the spectator's zero-based index.
 
 | Backend | Behavior |
 | --- | --- |
-| P2P | Registers local/remote input slots or a spectator endpoint |
-| SyncTest | Registers a local test input slot |
+| P2P | Registers local/remote input slots or a spectator endpoint; player handles equal `player_num` (one-based) |
+| SyncTest | Registers a local test input slot; the handle is `player_num - 1` (zero-based), so do not reuse P2P handles |
+
+A spectator session (`ggpo_start_spectating`) has no player handles; its
+connection events always report `player` `0`, meaning the host.
 | Spectator | Returns `GGPO_ERRORCODE_UNSUPPORTED` |
 
 **Returns:** `GGPO_OK`; `INVALID_SESSION`; `PLAYER_OUT_OF_RANGE`; or, for P2P
@@ -632,6 +644,9 @@ Writes the complete input set for the simulation frame into `values`. The
 buffer size is the per-player input size multiplied by player count. Call it on
 both normal and rollback frames. `disconnect_flags` may be null; otherwise bit
 `i` describes the zero-based input slot `i`, not the one-based player number.
+A spectator session always reports `0`: the host does not send the players'
+disconnect state, so a spectator replays the zeroed inputs of a disconnected
+player instead.
 
 **Returns:** P2P returns `GGPO_OK` or `NOT_SYNCHRONIZED`. A spectator can also
 return `PREDICTION_THRESHOLD` while waiting for the host or `GENERAL_FAILURE`

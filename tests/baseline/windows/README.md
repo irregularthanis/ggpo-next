@@ -5,6 +5,10 @@ platform-boundary refactor. The executable fixtures fail on unexpected layout or
 enum drift; shared builds also compare normalized DLL exports with the matching
 `exports-x64.txt` or `exports-x86.txt` manifest.
 
+## Contents
+
+- [Test inventory](#test-inventory)
+
 ## Test inventory
 
 | Test | What it does | Detects | Does not establish |

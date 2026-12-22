@@ -9,6 +9,7 @@ Status: Merged (#58, 2026-12-20)
 - [Design](#design)
 - [Before and after](#before-and-after)
 - [Tests](#tests)
+- [Decisions](#decisions)
 
 ## Design
 
@@ -51,3 +52,12 @@ gantt
 matrix jobs, the host agent and the rendezvous wait 1200 s, and the job
 timeout leaves at least 10 minutes beyond it. It fails against the previous
 workflow (`600 != 1200`).
+
+## Decisions
+
+Recorded after the fact (2026-12-22); the trio predates the Decisions table.
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| D1 | Both roles of every pair wait 20 minutes, in both matrices (#58) | An `android-android` pair missed its partner by 64 s with a 10-minute wait (the chart above) |
+| D2 | Superseded for the macOS matrix by [#77](../2026-12-22-macos_pair_waits/TECH_PLAN.md#decisions) (12 minutes for role 2, 15 for role 1); the main matrix keeps 20 | macOS halves that start do so within 10.9 minutes, and most never start |

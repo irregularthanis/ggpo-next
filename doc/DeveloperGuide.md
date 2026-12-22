@@ -552,6 +552,7 @@ targets API 35 while retaining `minSdk 21`.
 
 ```text
 ggpo-1.0.0-android/
+├── LICENSE
 ├── TOOLCHAIN.txt
 ├── arm64-v8a/{include,lib,share}/
 ├── armeabi-v7a/{include,lib,share}/
@@ -966,7 +967,7 @@ so 1.0.0 and 1.1.0 peers can play together.
 | The Linux, macOS and Android shared libraries no longer export the C++-mangled `ggpo_client_chat`, a no-op that `ggponet.h` never declared (Windows never exported it) | Nothing, unless you declared it yourself; drop the call |
 | Inputs that do not fit GGPO's 18-byte input buffer are rejected: `ggpo_start_session` with `input_size` above 18, `ggpo_start_synctest` / `ggpo_start_spectating` with `input_size × num_players` above 18, and a spectator in such a P2P session, return `GGPO_ERRORCODE_INVALID_REQUEST` | Nothing for inputs that fit; 1.0.0 failed an assertion or overran memory instead |
 | With SyncTest logging on, `ggpo_log` lines go to the frame's `synclogs/` files | Nothing; diff them as the [SyncTest section](#use-the-ggpo-synctest-feature--a-lot) describes |
-| A single-config CMake build (Ninja, Makefiles) without `CMAKE_BUILD_TYPE` is Release; building GGPO from source needs CMake 3.13 | Pass `-DCMAKE_BUILD_TYPE=Debug` for an unoptimized build |
+| A single-config CMake build (Ninja, Makefiles) without `CMAKE_BUILD_TYPE` is Release; building GGPO from source needs CMake 3.13 (the `cmake --install` commands in this guide need 3.15) | Pass `-DCMAKE_BUILD_TYPE=Debug` for an unoptimized build |
 | The Linux packages need glibc 2.35 or newer (1.0.0 needed 2.38) | Nothing; more systems are supported |
 | The Android SDK is built with NDK r27 LTS and records it in `TOOLCHAIN.txt` | Build with NDK r27 or newer |
 
@@ -1102,6 +1103,10 @@ void GGPO_CALL game_free(void *buffer)
     free(buffer);
 }
 ```
+
+GGPO does not act on what `game_save` and `game_load` return (as in 1.0.0),
+so a game whose load can fail should stop the session itself; see the
+[API reference](architecture/API.md#load_game_state).
 
 Also implement `log_game_state` for SyncTest diagnostics, `on_event` for
 connection state, and the deprecated `begin_game` callback as a successful

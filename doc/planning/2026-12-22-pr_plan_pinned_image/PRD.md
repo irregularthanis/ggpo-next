@@ -1,6 +1,6 @@
 # PRD — Pull-request plans use the pinned server image
 
-Status: In review
+Status: Merged (#79, 2026-12-22)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

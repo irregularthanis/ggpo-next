@@ -318,8 +318,9 @@ never uses runner hostnames or public IPs:
    peers are launched with each other's tailnet address on UDP `24872–24873`.
    Windows jobs open only those ports in the firewall for the run.
 5. Cleanup removes the firewall rules, cancels processes, marks the Deployment
-   inactive, deletes it and its transient environment, and logs the ephemeral
-   node out, including on failure.
+   inactive, deletes it (the environment stays; the workflow token cannot
+   delete environments), and logs the ephemeral node out, including on
+   failure.
 
 The control plane never carries GGPO input packets. It starts peers, observes
 state, releases finalization, collects results, and requests cleanup. Production
@@ -418,8 +419,8 @@ The control protocol accepts only `prepare`, `launch-peer`, `status`,
 - executable or artifact paths outside the workspace; and
 - results from another repository, SHA, run, attempt, or scenario.
 
-Secrets run only for owner-authored same-repository PRs, trusted `master`
-pushes, or manual dispatch. The workflow does not use `pull_request_target`.
+Secrets run only for same-repository PRs whose run the repository owner
+triggered (`github.actor`), trusted `master` pushes, or manual dispatch. The workflow does not use `pull_request_target`.
 
 ### Failure contracts
 
