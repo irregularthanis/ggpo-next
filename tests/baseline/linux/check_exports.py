@@ -3,6 +3,11 @@
 
 ELF (libGGPO.so) and Mach-O (libGGPO.dylib, whose C symbols carry a leading
 underscore) share one manifest.
+
+A C++-mangled global ggpo_* function (_Z<length>ggpo_..., for example
+_Z16ggpo_client_chat...) also fails: it is an entry point that lost its C
+linkage, which the manifest cannot see. Internal namespaces such as
+ggpo_platform:: are not entry points and are not checked here.
 """
 
 import argparse
@@ -31,13 +36,17 @@ def main():
                       if line.strip())
     for name in actual:
         print(f"export={name}")
+    mangled = sorted(set(re.findall(r"^\S+\s+\S\s+(_+Z\d+ggpo_\w*)$", symbols,
+                                    re.MULTILINE)))
+    for name in mangled:
+        print(f"C++-mangled ggpo_ export: {name}", file=sys.stderr)
     missing = sorted(set(expected) - set(actual))
     added = sorted(set(actual) - set(expected))
     for name in missing:
         print(f"missing export: {name}", file=sys.stderr)
     for name in added:
         print(f"unexpected export: {name}", file=sys.stderr)
-    return 1 if missing or added else 0
+    return 1 if missing or added or mangled else 0
 
 
 if __name__ == "__main__":

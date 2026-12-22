@@ -438,8 +438,10 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_close_session(GGPOSession *);
 /*
  * ggpo_set_frame_delay --
  *
- * Change the amount of frames ggpo will delay local input.  Must be called
- * before the first call to ggpo_synchronize_input.
+ * Change the amount of frames ggpo will delay local input.  Usually called
+ * once, before the first call to ggpo_synchronize_input.  Since 1.1.0 the
+ * delay may also be raised mid-session; lowering it mid-session drops that
+ * player's next local inputs until the queue catches up.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_frame_delay(GGPOSession *,
                                                     GGPOPlayerHandle player,
@@ -562,10 +564,10 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_disconnect_notify_start(GGPOSession *,
 /*
  * ggpo_log --
  *
- * Used to write to the ggpo.net log.  In the current versions of the
- * SDK, a log file is only generated if the "quark.log" environment
- * variable is set to 1.  This will change in future versions of the
- * SDK.
+ * Used to write to the GGPO log.  Nothing is written unless the
+ * "ggpo.log" environment variable is 1 (or true) and "ggpo.log.ignore" is
+ * not; the output goes to log-<pid>.log in the working directory, and
+ * "ggpo.log.timestamps=1" prefixes each line with the elapsed time.
  */
 GGPO_API void GGPO_CALL ggpo_log(GGPOSession *,
                                const char *fmt, ...);

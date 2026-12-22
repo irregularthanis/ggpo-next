@@ -916,7 +916,7 @@ packet flow, compatibility rules, security boundaries, and tests.
 
 1.1.0 is the first release that departs from the original GGPO (see
 [Compatibility with the original GGPO](../README.md#compatibility-with-the-original-ggpo)).
-Nothing was removed: existing code compiles unchanged, and the Windows
+Nothing declared in `ggponet.h` was removed: existing code compiles unchanged, and the Windows
 compatibility gate runs executables built against the original library with
 the new one. The wire format is unchanged apart from one opt-in message type,
 so 1.0.0 and 1.1.0 peers can play together.
@@ -934,6 +934,7 @@ so 1.0.0 and 1.1.0 peers can play together.
 | New: `env ggpo.debugger.wait=1` stops a Linux, macOS or Android process for a debugger after an assertion | Optional, for debugging |
 | New: a [diagnostic handler](#report-diagnostics) | Optional |
 | New: [application messages](#send-application-messages) | Optional; enable them only for players on 1.1.0 or newer |
+| The Linux, macOS and Android shared libraries no longer export the C++-mangled `ggpo_client_chat`, a no-op that `ggponet.h` never declared (Windows never exported it) | Nothing, unless you declared it yourself; drop the call |
 | The Linux packages need glibc 2.35 or newer (1.0.0 needed 2.38) | Nothing; more systems are supported |
 | The Android SDK is built with NDK r27 LTS and records it in `TOOLCHAIN.txt` | Build with NDK r27 or newer |
 

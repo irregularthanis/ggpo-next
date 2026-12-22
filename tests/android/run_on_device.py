@@ -11,7 +11,8 @@ peer runners, so the regular test suite runs unchanged on Android:
   files created on the device (ready, result) are pulled, files created on the
   host (the coordinator's finalize file) are pushed;
 - forwards GGPO_* and VW_HEADLESS_* environment variables (faults, run
-  identity, Vector War pacing);
+  identity, Vector War pacing) and ASAN_OPTIONS / UBSAN_OPTIONS, so the
+  sanitizer job's halt_on_error settings apply on the device;
 - streams output and returns the program's exit code. Devices below API 24 do
   not report exit codes through `adb shell`, so the code is read from a marker.
 
@@ -34,6 +35,31 @@ MARKER = "__GGPO_EXIT__"
 
 def adb(*arguments, check=True, **kwargs):
     return subprocess.run(["adb", *arguments], check=check, **kwargs)
+
+
+# Launcher settings stay on the host; everything else under these prefixes,
+# plus the sanitizer options, reaches the program.
+FORWARDED_PREFIXES = ("GGPO_", "VW_HEADLESS_")
+FORWARDED_NAMES = ("ASAN_OPTIONS", "UBSAN_OPTIONS")
+LAUNCHER_ONLY = ("GGPO_TEST_LAUNCHER", "GGPO_DEVICE_ROOT", "GGPO_LAUNCHER_LIB_DIRS")
+
+
+def forwarded_environment(environ, device_dir, mapped):
+    """Return the variables to set on the device. Absolute *_FILE paths
+    are rewritten into device_dir and recorded in mapped (device -> host)."""
+    forwarded = {}
+    for name, value in environ.items():
+        if name in LAUNCHER_ONLY:
+            continue
+        if not (name.startswith(FORWARDED_PREFIXES) or name in FORWARDED_NAMES):
+            continue
+        path = Path(value)
+        if name.endswith("_FILE") and path.is_absolute():
+            device_path = f"{device_dir}/{path.name}"
+            mapped[device_path] = path
+            value = device_path
+        forwarded[name] = value
+    return forwarded
 
 
 def main():
@@ -69,17 +95,7 @@ def main():
         else:
             arguments.append(argument)
 
-    forwarded = {}
-    for name, value in os.environ.items():
-        if not name.startswith(("GGPO_", "VW_HEADLESS_")) or name in ("GGPO_TEST_LAUNCHER", "GGPO_DEVICE_ROOT",
-                                                         "GGPO_LAUNCHER_LIB_DIRS"):
-            continue
-        path = Path(value)
-        if name.endswith("_FILE") and path.is_absolute():
-            device_path = f"{device_dir}/{path.name}"
-            mapped[device_path] = path
-            value = device_path
-        forwarded[name] = value
+    forwarded = forwarded_environment(os.environ, device_dir, mapped)
     environment = " ".join(f"{name}={shlex.quote(value)}"
                            for name, value in forwarded.items())
     command = (f"cd {device_dir} && chmod 755 {executable.name} && "
