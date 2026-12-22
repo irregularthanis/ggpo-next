@@ -253,6 +253,7 @@ add_test(NAME ${GGPO_SMOKE_PREFIX}_peer_schema2_loopback
 )
 set_tests_properties(${GGPO_SMOKE_PREFIX}_peer_schema2_loopback PROPERTIES
     TIMEOUT 90
+    LABELS "native;network"
 )
 
 # Negative contracts prove the runner rejects lifecycle and state failures.

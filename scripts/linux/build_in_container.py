@@ -16,6 +16,12 @@ def run(command, **kwargs):
 
 
 # Validate the host, then build and verify one Linux SDK configuration.
+# CTest selection for the Vector War tree (see the comment where it runs).
+VECTORWAR_TREE_TESTS = ("gui_host_contract|legend_contract|start_form_contract|"
+                        "vectorwar_frontend_smoke|vectorwar_headless_|"
+                        "vectorwar_matchmaking_loopback")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler", choices=("gcc", "clang"), default="gcc")
@@ -105,9 +111,10 @@ def main():
         commands.append(
             "python3 /src/scripts/ci/audit_linux_sdk.py /out/install "
             f"--max-glibc {args.max_glibc} --consumers /out/consumer")
-        # The Vector War SDL frontend and its host contract (legend, start
-        # screen) under SDL's dummy video driver; the SDK build above leaves
-        # Vector War off.
+        # The tests the SDK build above cannot register, since it leaves
+        # Vector War off: the SDL frontend's host contracts (legend, start
+        # screen) and its smoke under SDL's dummy video driver, and the
+        # headless app's loopback, matchmaking and negative contracts.
         commands.extend([
             f"cmake -S /src -B /out/vectorwar -G Ninja "
             f"-DCMAKE_C_COMPILER={cc} -DCMAKE_CXX_COMPILER={cxx} "
@@ -115,7 +122,7 @@ def main():
             "-DGGPO_RUN_TESTS_ON_BUILD=OFF -DBUILD_TESTING=ON",
             f"cmake --build /out/vectorwar --parallel {args.jobs}",
             "ctest --test-dir /out/vectorwar --output-on-failure "
-            "-R 'gui_host_contract|legend_contract|start_form_contract'",
+            f"-R '{VECTORWAR_TREE_TESTS}'",
         ])
     commands.extend([
         "ldd --version | head -n 1",

@@ -74,7 +74,8 @@ RULES = (
     (("src/platform/linux/*",), ("linux", "e2e", "nat")),
     (("src/platform/windows/*",), ("windows", "mingw", "e2e")),
     (("src/platform/android/*",), ("android", "e2e")),
-    (("src/platform/apple/*",), ("macos",)),
+    # The native E2E matrix has macOS peers built from this adapter.
+    (("src/platform/apple/*",), ("macos", "e2e")),
     # Vector War frontends, then its portable core.
     (("src/apps/vectorwar/android/*",), ("android",)),
     (tuple("src/apps/vectorwar/" + p for p in WIN32_FRONTEND), ("windows",)),

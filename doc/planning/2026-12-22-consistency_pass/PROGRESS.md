@@ -41,8 +41,15 @@ Status: In review
   bytes in unused fields (new `protocol_contract` case); Vector War's
   performance monitor divided KiB/s by 8.
 - [ ] M1-T05: Pull-request CI green.
-- [ ] M2-T01: Linux CI runs every Vector War test the docs list.
-- [ ] M2-T02: Apple adapter routing, prefixed-test labels, Infrastructure paths.
+- [x] M2-T01: Linux CI runs every Vector War test the docs list
+  (`VECTORWAR_TREE_TESTS` in `build_in_container.py`).
+- [x] M2-T02: Apple adapter routing, prefixed-test labels, Infrastructure paths;
+  new cases in `test_affected_areas.py` and `test_test_labels.py`, and
+  [`test_infrastructure_paths.py`](../../../.github/ci/tests/test_infrastructure_paths.py).
+- [x] M2-T04: The APK release job checks SDL2's pinned sha256, like
+  `build_sdl2.sh`; [`test_sdl2_pin.py`](../../../.github/ci/tests/test_sdl2_pin.py).
+- [ ] M2-T03: Pull-request CI green, including the Linux lanes with the new
+  Vector War tests.
 
 ## Evidence ledger
 
@@ -56,3 +63,7 @@ Status: In review
 | M1-T03 | `default_build_type_contract` without the `properties.cmake` change, then with it | Linux (Ninja) | `CMAKE_BUILD_TYPE=''`, fails; `'Release'`, passes |
 | M1-T04 | `protocol_contract` without the `UdpMsg` zeroing, then with it | Linux | 2 failures; passes |
 | M1 | Release shared build with tests and Vector War, `ctest -j2` | Linux | 63 of 63 pass |
+| M2-T01 | `ctest -N -R` with the new selection in a Vector War build, then those tests | Linux (host) | Selects the 7 tests; the 4 new ones pass |
+| M2-T02 | `test_test_labels.py` without the schema2 label | Linux | Fails listing `${GGPO_SMOKE_PREFIX}_peer_schema2_loopback` only |
+| M2-T02 | `test_infrastructure_paths.py` without the new paths | Linux | Fails listing the six missing paths |
+| M2 | `python3 -m unittest discover -s .github/ci/tests` | Linux | Pass |

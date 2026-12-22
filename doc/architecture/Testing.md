@@ -334,8 +334,12 @@ the installed Linux library.
 
 Those lanes build the library without Vector War, so each lane then configures
 a second tree with `GGPO_BUILD_VECTORWAR=ON` (SDL2 from the image) and runs
-`ctest -R 'gui_host_contract|legend_contract|start_form_contract'`; this is
-where `linux_vectorwar_gui_host_contract` runs in CI.
+the tests only that tree registers (`VECTORWAR_TREE_TESTS` in
+[`build_in_container.py`](../../scripts/linux/build_in_container.py)): the
+GUI host, legend and start-form contracts, `linux_vectorwar_frontend_smoke`,
+and, since 1.1.0, the headless `vectorwar_headless_loopback`,
+`vectorwar_matchmaking_loopback` and `vectorwar_headless_negative_contracts`,
+which the Linux lanes did not run before.
 
 [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml)
 runs manually and weekly. It uses the same image to instrument production GGPO,
@@ -570,7 +574,7 @@ libraries, which is the default.
 | `cross_host_orchestration_contract` | [`test_orchestration.py`](../../tests/e2e/test_orchestration.py) | E2E matrix completeness and control-request authentication |
 | `cross_host_rendezvous_contract` | [`test_rendezvous.py`](../../tests/e2e/test_rendezvous.py) | E2E rendezvous record fails closed on stale or duplicate data; discovery backs off, and a rate-limited request waits for the reset within a bounded budget |
 | `cross_host_rendezvous_cleanup_contract` | [`test_rendezvous_cleanup.py`](../../tests/e2e/test_rendezvous_cleanup.py) | The end-of-run cleanup removes exactly this run's rendezvous deployments |
-| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order, the partner waits and the one Intel role in each macOS–macOS pair ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), the release packaging pins (Ubuntu 22.04 image, glibc 2.35 ceiling, NDK r27; [`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py)), CTest labels on every fixed-name test ([`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py)), the Android sanitizer options and their forwarding to the device ([`test_android_sanitizer_options.py`](../../.github/ci/tests/test_android_sanitizer_options.py)), status functions only in `if:` in every workflow ([`test_workflow_expressions.py`](../../.github/ci/tests/test_workflow_expressions.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
+| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order, the partner waits and the one Intel role in each macOS–macOS pair ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), the release packaging pins (Ubuntu 22.04 image, glibc 2.35 ceiling, NDK r27; [`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py)), CTest labels on every fixed-name and platform-prefixed test ([`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py)), the Infrastructure push filter covering the public game's build ([`test_infrastructure_paths.py`](../../.github/ci/tests/test_infrastructure_paths.py)), the APK job checking the pinned SDL2 checksum ([`test_sdl2_pin.py`](../../.github/ci/tests/test_sdl2_pin.py)), the Android sanitizer options and their forwarding to the device ([`test_android_sanitizer_options.py`](../../.github/ci/tests/test_android_sanitizer_options.py)), status functions only in `if:` in every workflow ([`test_workflow_expressions.py`](../../.github/ci/tests/test_workflow_expressions.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
 | `public_multiplatform_game_contract` | [`test_public_multiplatform_game.py`](../../tests/e2e/test_public_multiplatform_game.py) | Public multi-platform game harness: server parsing, peer command line, and the validator that decides whether the live match converged |
 | `fake_platform_synctest` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp), [`platform_fake.cpp`](../../tests/platform/fake/platform_fake.cpp) | Production rollback core runs with no OS adapter at all |
 | `fake_platform_contract` | [`platform_fake_test.cpp`](../../tests/platform/fake/platform_fake_test.cpp) | The deterministic fake adapter itself: virtual time, fallbacks, failures |
@@ -1143,9 +1147,10 @@ ctest --test-dir build -L native --output-on-failure
 ctest --test-dir build -L abi --output-on-failure   # public/packet layout and export fixtures
 ```
 
-Since 1.1.0 every test registered under a fixed name has a label, the
-`cross_host_*` contracts included (`portable` and `e2e`), so `-L portable` runs
-them; [`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py) keeps
+Since 1.1.0 every test registered under a fixed name or a platform prefix has
+a label, the `cross_host_*` contracts (`portable` and `e2e`) and
+`<platform>_peer_schema2_loopback` (`native` and `network`) included, so `-L`
+selections run them; [`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py) keeps
 a new test from landing without one.
 
 ### Evidence and interpretation

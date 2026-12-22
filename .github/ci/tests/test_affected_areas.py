@@ -29,8 +29,16 @@ class Rules(unittest.TestCase):
         self.check("src/lib/ggpo/platform_posix.cpp", ("linux", "android", "macos", "e2e", "nat"))
         self.check("src/lib/ggpo/platform_windows.cpp", ("windows", "mingw", "e2e"))
         self.check("src/platform/android/Platform.cmake", ("android", "e2e"))
-        self.check("src/platform/apple/Platform.cmake", ("macos",))
+        self.check("src/platform/apple/Platform.cmake", ("macos", "e2e"))
         self.check("scripts/macos/audit_binaries.py", ("macos",))
+
+    def test_every_os_adapter_runs_the_native_e2e_matrix(self):
+        # Each adapter builds peers of the native E2E matrix; the Apple one
+        # selected only macos until 1.1.0.
+        for path in ("src/platform/linux/Platform.cmake", "src/platform/windows/Platform.cmake",
+                     "src/platform/android/Platform.cmake", "src/platform/apple/Platform.cmake"):
+            with self.subTest(path=path):
+                self.assertIn("e2e", a.areas_for(path))
 
     def test_vector_war_frontends(self):
         self.check("src/apps/vectorwar/win32_start_dialog.cpp", ("windows",))
