@@ -346,7 +346,7 @@ flowchart LR
     BM["Build native<br/>MinGW peer"]
     BMac["Build native<br/>macOS peer"]
     X["Matrix: execute<br/>44 jobs, max 12 at once<br/>Linux, Windows, MinGW,<br/>Android pairs"]
-    XM["Matrix: execute-macos<br/>28 jobs, max 4 at once<br/>macOS against Linux,<br/>Windows, Android, macOS<br/>(macOS–macOS on Intel)"]
+    XM["Matrix: execute-macos<br/>28 jobs, max 4 at once<br/>macOS against Linux,<br/>Windows, Android, macOS<br/>(macOS–macOS: Intel<br/>against Apple Silicon)"]
     F["Complete native<br/>E2E matrix"]
     C --> Builds
     C --> BM
@@ -365,7 +365,10 @@ Each scenario is two adjacent matrix entries (role 1 hosts player 1, role 2
 runs player 2 and validates). The caps keep a waiting role's partner next in
 line and stay below the 20-job account limit; macOS jobs are capped at two
 pairs, so at most four of the five macOS runners are held (when both
-macOS–macOS pairs run together). These invariants are
+macOS–macOS pairs run together). A role of the main matrix waits up to 20
+minutes for its partner; in the macOS matrix role 2 waits 12 minutes and
+role 1 stops after 15, which also covers the match (since 2026-12-22; see
+[macOS: execution](CrossPlatformTesting.md#macos-execution)). These invariants are
 checked by [`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py).
 To retry a failed scenario, re-run the whole workflow: re-running only the
 failed role leaves it waiting for a partner that already finished.

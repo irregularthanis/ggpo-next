@@ -43,21 +43,62 @@ class E2EMatrix(unittest.TestCase):
             self.assertEqual(cap % 2, 0)
         self.assertLess(sum(caps), 20)
 
+    def _waits(self, job):
+        """(job timeout in s, role 1 host agent limit, role 2 rendezvous wait)."""
+        section = self.text[self.text.index(job):]
+        section = section[:section.index("name: Upload role evidence")]
+        timeout = int(re.search(r"^\s*timeout-minutes:\s*(\d+)", section,
+                                re.MULTILINE).group(1))
+        host = re.search(r"host_agent\.py[\s\S]*?--timeout (\d+)", section)
+        pair = re.search(r"--rendezvous-timeout (\d+)", section)
+        return timeout * 60, int(host.group(1)), int(pair.group(1))
+
     def test_both_matrices_wait_twenty_minutes_within_the_job_timeout(self):
-        # A congested queue starts a pair's roles minutes apart, so both
-        # matrices wait 20 minutes for the partner, on both sides (role 1's
+        # A congested queue starts a pair's roles minutes apart, so the main
+        # matrix waits 20 minutes for the partner, on both sides (role 1's
         # host agent and role 2's rendezvous), and the job timeout leaves at
-        # least 10 minutes for setup, the match and cleanup.
-        for job in ("  execute:", "  execute-macos:"):
-            section = self.text[self.text.index(job):]
-            section = section[:section.index("name: Upload role evidence")]
-            timeout = int(re.search(r"^\s*timeout-minutes:\s*(\d+)", section,
-                                    re.MULTILINE).group(1))
-            host = re.search(r"host_agent\.py[\s\S]*?--timeout (\d+)", section)
-            pair = re.search(r"--rendezvous-timeout (\d+)", section)
-            self.assertEqual(int(host.group(1)), 1200, job)
-            self.assertEqual(int(pair.group(1)), 1200, job)
-            self.assertGreaterEqual(timeout * 60 - 1200, 600, job)
+        # least 10 minutes for setup, the match and cleanup. The macOS matrix
+        # waits less since 2026-12-22; see the test below.
+        job = "  execute:"
+        timeout, host, pair = self._waits(job)
+        self.assertEqual(host, 1200, job)
+        self.assertEqual(pair, 1200, job)
+        self.assertGreaterEqual(timeout - 1200, 600, job)
+
+    def test_macos_matrix_waits_twelve_minutes_and_role_1_covers_the_match(self):
+        # Every macOS half that started from 2026-12-08 to 12-22 did so within
+        # 10.9 minutes, so role 2 waits 12 minutes for role 1's record. Role
+        # 1's agent limit also covers the match (up to about 3 minutes once
+        # role 2 connects), so it gets 15; a partner that arrives at the end
+        # of the wait still finishes. The job timeout leaves at least 10
+        # minutes after role 1's limit for setup and cleanup.
+        job = "  execute-macos:"
+        timeout, host, pair = self._waits(job)
+        self.assertEqual(pair, 720, job)
+        self.assertEqual(host, 900, job)
+        self.assertGreaterEqual(host - pair, 180, job)
+        self.assertGreaterEqual(timeout - host, 600, job)
+
+    def test_macos_macos_pairs_play_intel_against_apple_silicon(self):
+        # Intel runners took about 49 minutes on average to start, so each
+        # macos-macos pair uses one: role 1 on Intel, role 2 on Apple Silicon,
+        # so the two architectures still play each other. No other macOS role
+        # uses Intel.
+        section = self.text[self.text.index("  execute-macos:"):]
+        section = section[:section.index("    steps:")]
+        seen = set()
+        for line in re.findall(r"^\s*-\s*\{.*\}$", section, re.MULTILINE):
+            scenario = re.search(r"\bscenario:\s*([\w-]+)", line).group(1)
+            role = re.search(r"\brole:\s*(\d)", line).group(1)
+            runner = re.search(r"\bos:\s*([\w.-]+)", line).group(1)
+            with self.subTest(scenario=scenario, role=role):
+                if scenario.endswith("macos-macos"):
+                    seen.add(scenario)
+                    self.assertEqual(
+                        runner, "macos-15-intel" if role == "1" else "macos-15")
+                else:
+                    self.assertNotIn("intel", runner)
+        self.assertEqual(seen, {"macos-macos", "vectorwar-macos-macos"})
 
     def test_macos_pairs_leave_a_macos_runner_free(self):
         # The account runs five macOS jobs at once. Worst case for the macOS
