@@ -1,6 +1,6 @@
 # PRD — Internet play for Vector War
 
-Status: Draft
+Status: Merged (#15, 2026-11-12)
 
 Source: `4587549` (`master` after v0.6.0)
 

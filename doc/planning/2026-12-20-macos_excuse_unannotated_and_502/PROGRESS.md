@@ -1,6 +1,6 @@
 # PROGRESS — macOS excuse: unannotated cancellations and 502 job lists
 
-Status: #68 merged; follow-up in review
+Status: Merged (#68, 2026-12-20); follow-up #70 merged 2026-12-21; #71 closed unmerged; open: M0-T05
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -21,7 +21,7 @@ Status: #68 merged; follow-up in review
   check excuses every macOS pair. #43's runs 50861550005 / 50865024688 failed
   "Complete native E2E matrix" with all 14 macOS pairs missing, although the
   build was excused.
-- [ ] M1-T02: Green on the follow-up pull request; #43's E2E passes on a
+- [x] M1-T02: Green on the follow-up pull request; #43's E2E passes on a
   re-run after merge.
 
 ## Evidence ledger
@@ -37,3 +37,4 @@ Status: #68 merged; follow-up in review
 | M1 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 116 tests pass (115 with the first commit). With only the `pairs \|= E2E_MACOS_PAIRS` line removed, both new cases fail, the manifest one with the same "incomplete fixture/scenario reports" error |
 | M1 | `RUN_CANCELLED=false runner_availability.py --scope e2e --pairs-out` on run 50865024688 (live API) | Linux | Build excused, 14 pairs written, exit 0 |
 | M1 | #70's own E2E run [50869694557](https://github.com/irregularthanis/ggpo-next/actions/runs/50869694557), "Complete native E2E matrix" | GitHub | Pass with the "macOS not qualified" warning: the build ran, `macos-15` roles got no runner; 24 jobs excused (no-runner roles and their partners), every other pair passed |
+| M1-T02 | #43's "Complete native E2E matrix" after #70 merged ([run 50981009922](https://github.com/irregularthanis/ggpo-next/actions/runs/50981009922)) | GitHub | Pass; #70 merged 2026-12-21 and #43 on 2026-12-22. The public-game follow-up, #71, was closed unmerged |

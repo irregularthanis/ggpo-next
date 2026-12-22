@@ -1,6 +1,6 @@
 # PROGRESS — Shared-core testing and CI consolidation
 
-Status: In progress
+Status: Merged (#7, 2026-11-08); open: M5-T03
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

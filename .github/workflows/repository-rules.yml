@@ -1,7 +1,7 @@
 name: Repository rules
 
-# The checks in .github/ci/tests (CI area rules, E2E matrix order, planning
-# trios and AGENTS.md) need no build, so they run on every pull request,
+# The checks in .github/ci/tests (all of them: CI area rules, E2E matrix
+# order, planning trios, AGENTS.md and the rest) need no build, so they run on every pull request,
 # documentation-only ones included, without change routing.
 on:
   push:

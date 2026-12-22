@@ -1,6 +1,6 @@
 # TECH_PLAN — Tolerate missing macOS runners
 
-Status: In review
+Status: Merged (#54, 2026-12-19)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

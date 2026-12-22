@@ -1,6 +1,6 @@
 # PROGRESS — Loopback tests start the matchmaking server reliably
 
-Status: In review
+Status: Merged (#63, 2026-12-20); open: M0-T05
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

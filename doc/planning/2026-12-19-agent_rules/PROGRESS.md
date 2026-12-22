@@ -1,6 +1,6 @@
 # PROGRESS — Rules for agents
 
-Status: In review
+Status: Merged (#53, 2026-12-19); every task done
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

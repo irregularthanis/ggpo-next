@@ -1,6 +1,6 @@
 # PROGRESS — Disconnect before any input
 
-Status: M0 and M1 implemented in #43; CI pending
+Status: Merged (#43, 2026-12-22). M0 and M1 done, CI green; open: M2-T01, M2-T02
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

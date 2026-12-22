@@ -1,6 +1,6 @@
 # TECH_PLAN — Diagnose the intermittent macOS loopback failures
 
-Status: In review
+Status: Merged (#59, 2026-12-20)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

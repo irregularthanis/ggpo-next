@@ -170,7 +170,8 @@ else()
 endif()
 
 # Runtime contracts: SyncTest isolates rollback, while peer loopback exercises
-# the public session API through two processes and real Windows UDP sockets.
+# the public session API through two processes and the platform's real UDP
+# sockets.
 set(GGPO_SYNCTEST_TARGET ggpo_${GGPO_SMOKE_PREFIX}_synctest_smoke)
 add_executable(${GGPO_SYNCTEST_TARGET}
     smoke/synctest_smoke.cpp
@@ -853,9 +854,10 @@ if(TARGET VectorWarHeadless)
         TIMEOUT ${GGPO_PEER_CTEST_TIMEOUT}
         LABELS "native;network;sample"
     )
-    # Real sessions through matchmaking: hole punching (2 and 3 players, every
-    # pair direct) and relay fallback, reaching the frozen checksum. Native
-    # builds only: the server runs on the build host's loopback.
+    # Real sessions through matchmaking: hole punching (2, 3 and 4 players,
+    # every pair direct), a POSIX stall-recovery round and relay fallback,
+    # reaching the frozen checksum. Native builds only: the server runs on the
+    # build host's loopback.
     if(NOT CMAKE_CROSSCOMPILING)
         add_test(NAME vectorwar_matchmaking_loopback
             COMMAND ${PYTHON_EXECUTABLE}

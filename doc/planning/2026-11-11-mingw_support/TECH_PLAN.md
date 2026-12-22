@@ -1,6 +1,6 @@
 # TECH_PLAN — MinGW-w64 SDK support
 
-Status: In progress
+Status: Merged (#10, 2026-11-11)
 
 Source: `02ac787240fe68dfe21ce60629fe6980f9885e3b`
 

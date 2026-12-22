@@ -8,8 +8,8 @@ add_common_flags(VectorWarCore)
 # VectorWarNet: matchmaking client and path proxy (see matchmade.h).
 target_link_libraries(VectorWarCore PUBLIC GGPO::GGPO VectorWarNet)
 target_include_directories(VectorWarCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-# Shown, editable, on every start screen; empty until the server's DuckDNS name
-# is chosen (see doc/architecture/Matchmaking.md).
+# Shown, editable, on every start screen; empty by default, and release builds
+# pass the public DuckDNS host (see doc/architecture/Matchmaking.md).
 set(GGPO_VECTORWAR_MATCHMAKING_HOST "" CACHE STRING
 	"Default matchmaking server (HOST[:PORT]) on the Vector War start screen")
 target_compile_definitions(VectorWarCore PRIVATE

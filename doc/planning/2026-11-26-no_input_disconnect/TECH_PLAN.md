@@ -1,6 +1,6 @@
 # TECH_PLAN — Disconnect before any input
 
-Status: Implemented in #43 (D1 and D2 decided 2026-12-21)
+Status: Implemented in #43 (D1 and D2 decided 2026-12-21). Merged 2026-12-22.
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

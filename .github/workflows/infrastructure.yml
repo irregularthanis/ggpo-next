@@ -265,7 +265,7 @@ jobs:
     secrets: inherit
 
   final-report:
-    # Keep one stable required check over validation and the event-specific
+    # Keep one stable aggregate check over validation and the event-specific
     # real-cloud gate. Manual dispatch performs validation only.
     name: Complete infrastructure checks
     if: always()

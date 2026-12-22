@@ -1,6 +1,6 @@
 # PROGRESS — Evidence from the embedder contracts
 
-Status: In review
+Status: Merged (#45, 2026-12-20); open: M0-T04
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

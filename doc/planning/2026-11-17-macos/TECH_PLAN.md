@@ -1,6 +1,6 @@
 # TECH_PLAN — macOS support
 
-Status: Draft
+Status: Merged (#36, 2026-11-18)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

@@ -1,6 +1,6 @@
 # PROGRESS — armeabi-v7a probe fails clearly when qemu cannot run the tests
 
-Status: In review
+Status: Merged (#66, 2026-12-20); open: M0-T04
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

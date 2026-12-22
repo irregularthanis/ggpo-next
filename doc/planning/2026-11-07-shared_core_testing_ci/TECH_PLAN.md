@@ -1,6 +1,6 @@
 # TECH_PLAN — Shared-core testing and CI consolidation
 
-Status: Planning only
+Status: Merged (#7, 2026-11-08)
 
 Source: `d427210dc4b68f30dc6747de1a912dd6af4a3397`
 

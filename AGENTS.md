@@ -17,13 +17,14 @@ Every change has a planning trio, or extends the trio it belongs to:
 
 - A new piece of work gets `doc/planning/YYYY-MM-DD-topic/` with `PRD.md`
   (why and what), `TECH_PLAN.md` (how, tests, decisions, risks) and
-  `PROGRESS.md` (milestones, tasks, evidence). Follow the newest trio as the
-  model, for example
+  `PROGRESS.md` (milestones, tasks, evidence). Follow a recent full trio as
+  the model, for example
   [`2026-12-14-embedder_support`](doc/planning/2026-12-14-embedder_support/PRD.md).
 - A change that belongs to existing work adds its tasks to that trio's
   `PROGRESS.md` and updates `TECH_PLAN.md` where the design moved.
 - Each file starts with its title, status and links to the other two, then
   `## Contents` with links to every section, before any other section.
+  Trios dated before 2026-12-19 predate this rule and are not checked for it.
 - `PROGRESS.md` ticks each task as it lands and adds an evidence row: what was
   run, on which platforms, the result, and CI run links.
 - Decisions that change scope, compatibility or coverage are the owner's.

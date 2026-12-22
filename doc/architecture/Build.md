@@ -88,7 +88,9 @@ python3 scripts/linux/build_in_container.py \
 ```
 
 CI builds the same Dockerfile with layer caching. To reproduce the release
-SDK, add `--dockerfile docker/linux-release/Dockerfile --max-glibc 2.35`.
+SDK, add `--dockerfile docker/linux-release/Dockerfile --image ggpo-linux-release:local --max-glibc 2.35`
+(GCC only; without its own `--image` tag the release image replaces the
+default `ggpo-linux-ci:local`).
 
 ## Configuration options
 
@@ -100,13 +102,18 @@ Declared in the [root build file](../../CMakeLists.txt):
 | `GGPO_BUILD_VECTORWAR` | `ON` (except MinGW) | Adds the portable Vector War core and headless fixture |
 | `GGPO_BUILD_VECTORWAR_GUI` | `ON` | Adds the Win32, Linux SDL2, Android SDL2 or macOS SDL2 (`VectorWar.app`) interactive frontend; disable for SDL-free headless builds |
 | `GGPO_VECTORWAR_MATCHMAKING_HOST` | empty | Server prefilled on the Vector War start screen (declared in [`src/apps/vectorwar/CMakeLists.txt`](../../src/apps/vectorwar/CMakeLists.txt)); the APK takes `-PmatchmakingHost=`. Release builds set it to the public DuckDNS server |
+| `GGPO_ANDROID_SDL2_SOURCE_DIR` | empty | SDL2 source tree for the Vector War APK's native build; the Gradle project sets it from `-PsdlDir` or `SDL2_SOURCE_DIR` (see the [Developer Guide](../DeveloperGuide.md#run-the-standalone-vector-war-sample)) |
 | `BUILD_SHARED_LIBS` | unset | Unset builds both libraries; `ON` builds only shared, `OFF` only static |
 | `GGPO_BUILD_SHARED` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_shared` (`GGPO.dll` + `GGPO.lib`, `libGGPO.so`) |
 | `GGPO_BUILD_STATIC` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_static` (`libGGPO.lib`, `libGGPO.a`) |
 | `GGPO_RUN_TESTS_ON_BUILD` | `ON` (`OFF` when cross-compiling, e.g. Android) | Runs the platform's self-contained CTests in the default build |
 
-Current Windows setup uses [`configure_windows.cmd`](../../configure_windows.cmd).
-The generated solution is described in the root [README](../../README.md).
+On Windows, configure with the Visual Studio 2022 generator as in the
+[Developer Guide](../DeveloperGuide.md#msvc-build-from-source).
+[`configure_windows.cmd`](../../configure_windows.cmd) and
+[`appveyor.yml`](../../appveyor.yml) are kept from the original GGPO: the
+script generates a Visual Studio 2019 solution for the static library only,
+and neither is part of the GitHub Actions CI or the release.
 
 ## SDK source composition
 
@@ -174,8 +181,9 @@ The SDK install rules in [`src/CMakeLists.txt`](../../src/CMakeLists.txt) place:
 Windows names depend on the toolchain (`MSVC` vs `MINGW`), never on `WIN32`
 alone. A MinGW `libGGPO.dll` is linked with `-static`, embedding libgcc,
 libstdc++ and winpthread. `GGPOConfig.cmake` records the building toolchain
-(`GGPO_TOOLCHAIN`: `msvc`, `mingw`, `android` or `gnu`) and rejects a Windows consumer
-built with the other one.
+(`GGPO_TOOLCHAIN`: `msvc`, `mingw`, `android` or `gnu` for Linux and macOS)
+and rejects a consumer built with a different one: MSVC against MinGW, or
+Android against a host build.
 
 Each built flavor installs its own export, `GGPOSharedTargets.cmake` or
 `GGPOStaticTargets.cmake`. [`GGPOConfig.cmake`](../../src/cmake/GGPOConfig.cmake.in)
@@ -196,8 +204,8 @@ application usage.
 
 ## Release packages
 
-Pushing a final tag such as `v0.2.0`, or a prerelease tag such as
-`v0.2.0-rc.1`, runs the
+Pushing a final tag such as `v1.1.0`, or a prerelease tag such as
+`v1.1.0-rc.1`, runs the
 [`Package release SDK`](../../.github/workflows/release-packages.yml) workflow.
 The tag must match the version declared by the root [`project()`](../../CMakeLists.txt).
 
@@ -211,7 +219,7 @@ SDK is built with a pinned NDK, r27 LTS (`27.3.13750724`), with 16 KB page
 alignment; `TOOLCHAIN.txt` at the archive root records it, and validation
 builds the installed consumers for every ABI and linkage from the extracted
 archive with that NDK, the minimum it supports. It also publishes standalone interactive Vector War archives
-for Windows x64/x86 and Linux x86-64, a multi-ABI Android APK, and a universal
+for Windows x64/x86 and Linux x86-64, a multi-ABI Android APK (a debug-signed build), and a universal
 macOS app. Windows
 publishes ZIP files; Android publishes a tar.gz SDK and APK; macOS publishes a
 universal (arm64 + x86_64) tar.gz SDK, consumer-tested after extraction, and

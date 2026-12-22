@@ -1,6 +1,6 @@
 # PRD — Diagnose the intermittent macOS loopback failures
 
-Status: In review
+Status: Merged (#59, 2026-12-20)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

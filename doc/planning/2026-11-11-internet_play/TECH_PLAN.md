@@ -1,6 +1,6 @@
 # TECH_PLAN — Internet play for Vector War
 
-Status: Draft
+Status: Merged (#15, 2026-11-12)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

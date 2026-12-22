@@ -1,6 +1,6 @@
 # PROGRESS — Matchmaking loopback players leave together
 
-Status: In review
+Status: Merged (#61, 2026-12-20); open: M0-T04
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

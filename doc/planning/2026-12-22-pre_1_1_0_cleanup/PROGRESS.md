@@ -1,6 +1,6 @@
 # PROGRESS — Code follow-ups from the 1.1.0 documentation pass
 
-Status: In review
+Status: Merged (#72, 2026-12-22); open: M0-T08
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -19,7 +19,7 @@ Status: In review
 - [x] M0-T04: `cross_host_*` labels; [`test_test_labels.py`](../../../.github/ci/tests/test_test_labels.py).
 - [x] M0-T05: `deploy-matchmaking.yml` input description.
 - [x] M0-T06: Testing, Developer Guide and README (EN, JA).
-- [ ] M0-T07: Pull-request CI green.
+- [x] M0-T07: Pull-request CI green.
 - [ ] M0-T08: A dispatched `sanitizer-qualification.yml` run on this branch
   passes with the new Android options.
 
@@ -33,3 +33,4 @@ Status: In review
 | M0-T04 | `test_test_labels.py` with the CMake labels reverted, then applied | Linux | Fails listing the four `cross_host_*` tests; OK |
 | M0 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 123 tests pass |
 | M0 | Release shared build with tests and Vector War, `ctest -j2` | Linux | 59 of 59 pass, including `linux_exports`; `ctest -N -L portable` lists the four `cross_host_*` tests |
+| M0-T07 | [#72](https://github.com/irregularthanis/ggpo-next/pull/72) checks | GitHub | Merged 2026-12-22 with every required check passing |

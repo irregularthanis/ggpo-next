@@ -237,6 +237,13 @@ also builds static GGPO with MSVC `/fsanitize=address` on x64 and runs the full
 Windows CTest suite, weekly and on demand. [`appveyor.yml`](../../appveyor.yml)
 runs CTest and captures evidence for its existing x64 Windows builds.
 
+The Windows workflow's GCC and Clang portable-header jobs (`portable-header`,
+run on Linux) also compile the public C11 and C++98
+consumers without linking an SDK. These remain header-portability gates.
+The Clang C++ gate suppresses only `-Wextern-c-compat`: C requires the documented
+one-byte `GGPOPlayer.local` placeholder while C++ retains the frozen empty-member
+Windows ABI. All other pedantic diagnostics remain errors.
+
 #### MSVC: frozen baseline
 
 [`windows_public_layout`](../../tests/baseline/windows/public_layout.cpp) prints
@@ -260,7 +267,9 @@ protocol-version compatibility; those require separate execution tests.
 #### MinGW: registered tests
 
 Runs every [shared test](#shared-tests) with the `windows_` prefix, except
-the two headless Vector War tests: MinGW builds neither Vector War's Win32/GDI
+the three headless Vector War tests (`vectorwar_headless_loopback`,
+`vectorwar_matchmaking_loopback`, `vectorwar_headless_negative_contracts`):
+MinGW builds neither Vector War's Win32/GDI
 frontend nor its headless app. Exports and runtime imports are checked in the
 [CI lane](#mingw-ci-lanes).
 
@@ -345,12 +354,6 @@ A sanitizer build
 configured by hand needs the same variables: without them UBSan prints its
 finding and carries on, the test still passes, and CTest hides the output.
 
-The GCC and Clang portable-header jobs also compile the public C11 and C++98
-consumers without linking an SDK. These remain header-portability gates.
-The Clang C++ gate suppresses only `-Wextern-c-compat`: C requires the documented
-one-byte `GGPOPlayer.local` placeholder while C++ retains the frozen empty-member
-Windows ABI. All other pedantic diagnostics remain errors.
-
 ### macOS
 
 The library is built for macOS 11 and later and tested on macOS 15 and 26, the
@@ -373,7 +376,6 @@ Runs every [shared test](#shared-tests) with the `macos_` prefix, plus:
 | Test | Code | What it tests |
 | --- | --- | --- |
 | `macos_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | `libGGPO.dylib` exports exactly the frozen `ggpo_*` symbols (Mach-O names without the leading underscore) and no C++-mangled global `ggpo_*` function (since 1.1.0) |
-
 | `macos_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | The app's SDL2 frontend on the dummy driver: bounds, renderer, input, clock, start screen and legend |
 | `macos_vectorwar_frontend_smoke` | `VectorWar.app --frontend-smoke` | The real app bundle opens and closes its SDL window and renderer |
 
@@ -542,7 +544,6 @@ libraries, which is the default.
 | `<platform>_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two processes play 180 frames over real UDP and finish with equal checksums |
 | `<platform>_peer_schema2_loopback` | [`run_schema2_loopback.py`](../../tests/e2e/run_schema2_loopback.py) | The cross-platform result schema and completion barrier, run locally |
 | `<platform>_peer_negative_contracts` | [`peer_runner_negative.py`](../../tests/smoke/peer_runner_negative.py) | The peer runner rejects startup failure, timeout, divergence and dirty shutdown |
-| `embedder_contract_harness` | [`test_embedder_contracts.py`](../../tests/smoke/test_embedder_contracts.py) | The [embedder contracts](#embedder-contracts) harness prints each run's output and results whenever an outcome differs from the expected one, and only then (peers stubbed) |
 | `<platform>_embedder_close-notice` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer closes its session; how soon the other one reports the disconnect ([embedder contracts](#embedder-contracts)) |
 | `<platform>_embedder_delay-increase` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
 | `<platform>_embedder_synctest-mismatch` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
@@ -563,6 +564,7 @@ libraries, which is the default.
 
 | Test | Code | What it tests |
 | --- | --- | --- |
+| `embedder_contract_harness` | [`test_embedder_contracts.py`](../../tests/smoke/test_embedder_contracts.py) | The [embedder contracts](#embedder-contracts) harness prints each run's output and results whenever an outcome differs from the expected one, and only then (peers stubbed) |
 | `cross_host_result_contract` | [`test_result_schema.py`](../../tests/e2e/test_result_schema.py) | E2E result schema and the independent state oracle |
 | `cross_host_orchestration_contract` | [`test_orchestration.py`](../../tests/e2e/test_orchestration.py) | E2E matrix completeness and control-request authentication |
 | `cross_host_rendezvous_contract` | [`test_rendezvous.py`](../../tests/e2e/test_rendezvous.py) | E2E rendezvous record fails closed on stale or duplicate data; discovery backs off, and a rate-limited request waits for the reset within a bounded budget |

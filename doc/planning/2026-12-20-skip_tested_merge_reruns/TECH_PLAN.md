@@ -1,6 +1,6 @@
 # TECH_PLAN — Skip master runs that repeat a tested merge
 
-Status: In review
+Status: Merged (#62, 2026-12-20)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

@@ -116,7 +116,7 @@ integer meaningful only within the session that returned it.
 | `size` | `sizeof(GGPOPlayer)`; retained as part of the public ABI even though current registration does not inspect it |
 | `type` | `LOCAL`, `REMOTE`, or `SPECTATOR` |
 | `player_num` | One-based participating slot from `1` through the session player count |
-| `u.remote.ip_address` | Null-terminated numeric IPv4 address accepted by the current Windows adapter; storage is 32 bytes |
+| `u.remote.ip_address` | Null-terminated numeric IPv4 address on every platform; storage is 32 bytes. Anything else (a host name, IPv6) fails an assertion and ends the process |
 | `u.remote.port` | Remote peer or spectator UDP port in host byte order |
 
 The `u.local` union member carries no application data. In C it contains a
@@ -127,10 +127,10 @@ retains the frozen empty-member layout.
 
 | Field | Unit | Interpretation |
 | --- | --- | --- |
-| `network.send_queue_len` | packets | Reliable UDP packets awaiting acknowledgement |
-| `network.recv_queue_len` | inputs | Remote inputs buffered but not yet validated |
+| `network.send_queue_len` | input frames | Local input frames sent but not yet acknowledged |
+| `network.recv_queue_len` | — | Reserved; always `0` (never implemented) |
 | `network.ping` | milliseconds | Estimated round-trip latency, including polling cadence |
-| `network.kbps_sent` | kilobits/second | Estimated outgoing bandwidth to the selected peer |
+| `network.kbps_sent` | KiB/second | Estimated outgoing bandwidth to the selected peer, including UDP headers |
 | `timesync.local_frames_behind` | frames | Estimated local lag relative to the remote simulation |
 | `timesync.remote_frames_behind` | frames | Estimated remote lag relative to the local simulation |
 
@@ -143,7 +143,7 @@ Every callback slot must be populated before creating a session.
 | `begin_game` | Backend construction | Deprecated; return success |
 | `save_game_state` | GGPO creates a rollback checkpoint | Allocate and return the complete deterministic state, length, and optional checksum |
 | `load_game_state` | GGPO restores a checkpoint | Replace current deterministic state from the supplied bytes |
-| `log_game_state` | SyncTest writes mismatch evidence | Produce a human-readable representation of a saved state |
+| `log_game_state` | SyncTest writes mismatch evidence, only after [`ggpo_set_synctest_logging`](#ggpo_set_synctest_logging) (since 1.1.0) | Produce a human-readable representation of a saved state |
 | `free_buffer` | A checkpoint slot is reused or destroyed | Release exactly the allocation returned by `save_game_state`; tolerate a null pointer because current teardown visits every slot |
 | `advance_frame` | Rollback replay requires one frame | Obtain synchronized inputs, advance exactly one simulation frame, and notify GGPO |
 | `on_event` | Session or peer state changes | Update host state without mutating GGPO internals |
@@ -381,7 +381,7 @@ which updates `GameState` and then calls `ggpo_advance_frame()`.
 
 | Function | Purpose |
 | --- | --- |
-| `ggpo_set_disconnect_timeout()` | Set time without packets before final disconnect; zero disables it |
+| `ggpo_set_disconnect_timeout()` | Set time without packets before final disconnect; zero disables it and the interruption events |
 | `ggpo_set_disconnect_notify_start()` | Set time without packets before interruption notification |
 | `ggpo_get_network_stats()` | Read queue lengths, ping, throughput, and frame advantage for a remote player |
 | `ggpo_log()` / `ggpo_logv()` | Write through the session/backend logging path |
@@ -392,7 +392,7 @@ which updates `GameState` and then calls `ggpo_advance_frame()`.
 ## Function reference
 
 All functions are declared in
-[`ggponet.h`](../../src/include/ggponet.h#L318-L718) and, unless stated
+[`ggponet.h`](../../src/include/ggponet.h#L326-L740) and, unless stated
 otherwise, implemented by the C entry points in
 [`main.cpp`](../../src/lib/ggpo/main.cpp). A `GGPOSession *` must refer to a
 live session returned by one of the three constructors. Passing a null session
@@ -452,10 +452,10 @@ checksums returned by `save_game_state`.
 | --- | --- | --- |
 | `session` | out | Receives the SyncTest session |
 | `callbacks` | in | Same complete callback table required by P2P |
-| `game` | in | Diagnostic name used in SyncTest logs |
+| `game` | in | Diagnostic name passed to `begin_game`; not part of synchronization |
 | `num_players` | in | Number of input slots in the local simulation |
 | `input_size` | in | Per-player input size used by the application calls |
-| `frames` | in | Replay/check distance; `1` gives the earliest mismatch detection |
+| `frames` | in | Replay/check distance, `1` to `9` (10 saved states are kept); `1` gives the earliest mismatch detection |
 
 **Returns:** `GGPO_OK` after construction. A mismatch is not a later
 `GGPOErrorCode`: it is reported as `GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH` (the
@@ -490,7 +490,7 @@ host and advances the same deterministic simulation locally.
 | --- | --- | --- |
 | `session` | out | Receives the spectator session |
 | `callbacks` | in | Application callbacks used to initialize, advance, and report events |
-| `game` | in | Diagnostic game name |
+| `game` | in | Diagnostic name passed to `begin_game`; not part of synchronization |
 | `num_players` | in | Number of players represented in every received input frame |
 | `input_size` | in | Bytes per player's input |
 | `local_port` | in | Local UDP listening port for this spectator |
@@ -500,7 +500,7 @@ host and advances the same deterministic simulation locally.
 **Returns:** `GGPO_OK` after construction. Connection progress and failure are
 reported asynchronously through events and frame-operation results.
 
-Source: [`ggpo_start_spectating()`](../../src/lib/ggpo/main.cpp#L184-L201).
+Source: [`ggpo_start_spectating()`](../../src/lib/ggpo/main.cpp#L175-L192).
 
 #### `ggpo_close_session`
 
@@ -522,7 +522,7 @@ the timeout.
 **Returns:** `GGPO_OK`, or `GGPO_ERRORCODE_INVALID_SESSION` for null. Close each
 successfully created session exactly once.
 
-Source: [`ggpo_close_session()`](../../src/lib/ggpo/main.cpp#L155-L164).
+Source: [`ggpo_close_session()`](../../src/lib/ggpo/main.cpp#L146-L155).
 
 ### Player registration and configuration
 
@@ -538,7 +538,8 @@ GGPOErrorCode ggpo_add_player(
 Registers one participant. Set `player->size = sizeof(GGPOPlayer)`, assign a
 one-based `player_num`, and fill the remote address for remote players or
 spectators. Store the returned handle; later calls use handles, not player
-numbers.
+numbers. A P2P spectator gets no handle (`*handle` is not written); its events
+carry `1000` + the spectator's zero-based index.
 
 | Backend | Behavior |
 | --- | --- |
@@ -709,8 +710,11 @@ GGPOErrorCode ggpo_set_disconnect_timeout(
 ```
 
 Sets the P2P interval without received packets before final disconnection.
-Zero disables automatic disconnect. Existing initialized endpoints are updated
-immediately; future endpoints inherit the stored value.
+Zero disables automatic disconnect and the
+`GGPO_EVENTCODE_CONNECTION_INTERRUPTED` events. The timeout applies only once
+a peer is running: a peer that never finishes synchronizing produces no event.
+Existing initialized players are updated immediately, spectators already added
+keep their value, and future players and spectators inherit the stored value.
 
 **Returns:** `GGPO_OK` for P2P, `UNSUPPORTED` for spectator/SyncTest, or
 `INVALID_SESSION` for null.
@@ -727,7 +731,9 @@ GGPOErrorCode ggpo_set_disconnect_notify_start(
 
 Sets the no-packet interval before GGPO emits
 `GGPO_EVENTCODE_CONNECTION_INTERRUPTED`. If traffic resumes before final
-disconnect, GGPO emits `GGPO_EVENTCODE_CONNECTION_RESUMED`.
+disconnect, GGPO emits `GGPO_EVENTCODE_CONNECTION_RESUMED`. It needs a non-zero
+disconnect timeout, applies only to running peers, and reaches existing
+spectators the same way as the disconnect timeout.
 
 **Returns:** `GGPO_OK` for P2P, `UNSUPPORTED` for spectator/SyncTest, or
 `INVALID_SESSION` for null.

@@ -1,6 +1,6 @@
 # PRD — Loopback tests start the matchmaking server reliably
 
-Status: In review
+Status: Merged (#63, 2026-12-20)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 
