@@ -20,6 +20,71 @@ static const int NETWORK_STATS_INTERVAL  = 1000;
 static const int UDP_SHUTDOWN_TIMER = 5000;
 static const int MAX_SEQ_DISTANCE = (1 << 15);
 
+/*
+ * GGPO's own random source for the magic number and the sync handshake.
+ * 1.0.0 used rand(), which only the Windows DLL seeded, so every other build
+ * started each process with the same values and a stale packet from an
+ * earlier session on the same ports could pass the magic-number check. Seeded
+ * once per process from the clock, the process ID and an address (ASLR);
+ * xorshift32. It leaves the game's rand() alone.
+ */
+static uint32
+ProtocolRandom()
+{
+   static uint32 state = 0;
+   if (state == 0) {
+      state = ggpo_platform::MonotonicTimeMs() ^
+              (ggpo_platform::ProcessId() * 2654435761u) ^
+              (uint32)(size_t)&state;
+      if (state == 0) {
+         state = 0x9E3779B9u;
+      }
+   }
+   state ^= state << 13;
+   state ^= state >> 17;
+   state ^= state << 5;
+   return state;
+}
+
+/*
+ * Walks an Input message's bit stream without using it, so a corrupt or
+ * crafted packet is dropped before it touches any state (since 1.1.0; 1.0.0
+ * wrote past GameInput::bits or failed an assertion). Mirrors the decoding
+ * loop in OnInput: per frame, (1, on, 8-bit button) entries end with a 0.
+ */
+static bool
+InputBitsAreValid(UdpMsg *msg, int last_received_frame)
+{
+   const int size = msg->u.input.input_size;
+   if (size < 1 || size > GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS) {
+      return false;
+   }
+   if (last_received_frame >= 0 && msg->u.input.start_frame > last_received_frame + 1) {
+      return false;
+   }
+   uint8 *bits = (uint8 *)msg->u.input.bits;
+   const int num_bits = msg->u.input.num_bits;
+   int offset = 0;
+   while (offset < num_bits) {
+      for (;;) {
+         if (offset >= num_bits) {
+            return false;
+         }
+         if (!BitVector_ReadBit(bits, &offset)) {
+            break;
+         }
+         if (offset + 1 + BITVECTOR_NIBBLE_SIZE > num_bits) {
+            return false;
+         }
+         BitVector_ReadBit(bits, &offset);
+         if (BitVector_ReadNibblet(bits, &offset) >= size * 8) {
+            return false;
+         }
+      }
+   }
+   return true;
+}
+
 UdpProtocol::UdpProtocol() :
    _udp(NULL),
    _magic_number(0),
@@ -67,6 +132,10 @@ UdpProtocol::UdpProtocol() :
 UdpProtocol::~UdpProtocol()
 {
    ClearSendQueue();
+   // A packet held back by the out-of-order test knob (since 1.1.0 freed
+   // here instead of leaking).
+   delete _oo_packet.msg;
+   _oo_packet.msg = NULL;
 }
 
 void
@@ -84,7 +153,7 @@ UdpProtocol::Init(Udp *udp,
    ASSERT(ggpo_platform::ParseUdpEndpoint(ip, port, &_peer_addr));
 
    do {
-      _magic_number = (uint16)rand();
+      _magic_number = (uint16)ProtocolRandom();
    } while (_magic_number == 0);
    poll.RegisterLoop(this);
 }
@@ -100,13 +169,20 @@ UdpProtocol::SendInput(GameInput &input)
          _timesync.advance_frame(input, _local_frame_advantage, _remote_frame_advantage);
 
          /*
-          * Save this input packet
-          *
-          * XXX: This queue may fill up for spectators who do not ack input packets in a timely
-          * manner.  When this happens, we can either resize the queue (ug) or disconnect them
-          * (better, but still ug).  For the meantime, make this queue really big to decrease
-          * the odds of this happening...
+          * Save this input packet until the peer acknowledges it. Players
+          * cannot fall this far behind (the prediction limit stops the
+          * sender first), but a spectator can: since 1.1.0 an endpoint whose
+          * queue is full is disconnected instead of failing an assertion.
           */
+         if (_pending_output.size() >= _pending_output.capacity() - 1) {
+            if (!_disconnect_event_sent) {
+               Log("Endpoint has not acknowledged %d frames.  Disconnecting.\n",
+                   _pending_output.size());
+               QueueEvent(Event(Event::Disconnected));
+               _disconnect_event_sent = true;
+            }
+            return;
+         }
          _pending_output.push(input);
       }
       SendPendingOutput();
@@ -191,6 +267,9 @@ UdpProtocol::OnLoopPoll(void *cookie)
       return true;
    }
 
+   // Elapsed times, not deadlines: "now - then > interval" stays right when
+   // the 32-bit millisecond clock wraps (every 49.7 days of uptime on
+   // Windows); "then + interval < now" does not (since 1.1.0).
    unsigned int now = ggpo_platform::MonotonicTimeMs();
    unsigned int next_interval;
 
@@ -198,7 +277,7 @@ UdpProtocol::OnLoopPoll(void *cookie)
    switch (_current_state) {
    case Syncing:
       next_interval = (_state.sync.roundtrips_remaining == NUM_SYNC_PACKETS) ? SYNC_FIRST_RETRY_INTERVAL : SYNC_RETRY_INTERVAL;
-      if (_last_send_time && _last_send_time + next_interval < now) {
+      if (_last_send_time && now - _last_send_time > next_interval) {
          Log("No luck syncing after %d ms... Re-queueing sync packet.\n", next_interval);
          SendSyncRequest();
       }
@@ -206,13 +285,13 @@ UdpProtocol::OnLoopPoll(void *cookie)
 
    case Running:
       // xxx: rig all this up with a timer wrapper
-      if (!_state.running.last_input_packet_recv_time || _state.running.last_input_packet_recv_time + RUNNING_RETRY_INTERVAL < now) {
+      if (!_state.running.last_input_packet_recv_time || now - _state.running.last_input_packet_recv_time > RUNNING_RETRY_INTERVAL) {
          Log("Haven't exchanged packets in a while (last received:%d  last sent:%d).  Resending.\n", _last_received_input.frame, _last_sent_input.frame);
          SendPendingOutput();
          _state.running.last_input_packet_recv_time = now;
       }
 
-      if (!_state.running.last_quality_report_time || _state.running.last_quality_report_time + QUALITY_REPORT_INTERVAL < now) {
+      if (!_state.running.last_quality_report_time || now - _state.running.last_quality_report_time > QUALITY_REPORT_INTERVAL) {
          UdpMsg *msg = new UdpMsg(UdpMsg::QualityReport);
          msg->u.quality_report.ping = ggpo_platform::MonotonicTimeMs();
          msg->u.quality_report.frame_advantage = (uint8)_local_frame_advantage;
@@ -220,18 +299,21 @@ UdpProtocol::OnLoopPoll(void *cookie)
          _state.running.last_quality_report_time = now;
       }
 
-      if (!_state.running.last_network_stats_interval || _state.running.last_network_stats_interval + NETWORK_STATS_INTERVAL < now) {
+      if (!_state.running.last_network_stats_interval || now - _state.running.last_network_stats_interval > NETWORK_STATS_INTERVAL) {
          UpdateNetworkStats();
          _state.running.last_network_stats_interval =  now;
       }
 
-      if (_last_send_time && _last_send_time + KEEP_ALIVE_INTERVAL < now) {
+      if (_last_send_time && now - _last_send_time > KEEP_ALIVE_INTERVAL) {
          Log("Sending keep alive packet\n");
          SendMsg(new UdpMsg(UdpMsg::KeepAlive));
       }
 
-      if (_disconnect_timeout && _disconnect_notify_start && 
-         !_disconnect_notify_sent && (_last_recv_time + _disconnect_notify_start < now)) {
+      // A notify start at or past the timeout would announce a negative
+      // countdown; the disconnect comes alone instead (since 1.1.0).
+      if (_disconnect_timeout && _disconnect_notify_start &&
+         _disconnect_notify_start < _disconnect_timeout &&
+         !_disconnect_notify_sent && (now - _last_recv_time > (unsigned int)_disconnect_notify_start)) {
          Log("Endpoint has stopped receiving packets for %d ms.  Sending notification.\n", _disconnect_notify_start);
          Event e(Event::NetworkInterrupted);
          e.u.network_interrupted.disconnect_timeout = _disconnect_timeout - _disconnect_notify_start;
@@ -239,7 +321,7 @@ UdpProtocol::OnLoopPoll(void *cookie)
          _disconnect_notify_sent = true;
       }
 
-      if (_disconnect_timeout && (_last_recv_time + _disconnect_timeout < now)) {
+      if (_disconnect_timeout && (now - _last_recv_time > (unsigned int)_disconnect_timeout)) {
          if (!_disconnect_event_sent) {
             Log("Endpoint has stopped receiving packets for %d ms.  Disconnecting.\n", _disconnect_timeout);
             QueueEvent(Event(Event::Disconnected));
@@ -249,7 +331,7 @@ UdpProtocol::OnLoopPoll(void *cookie)
       break;
 
    case Disconnected:
-      if (_shutdown_timeout < now) {
+      if ((int)(now - _shutdown_timeout) > 0) {
          Log("Shutting down udp connection.\n");
          _udp = NULL;
          _shutdown_timeout = 0;
@@ -352,7 +434,7 @@ UdpProtocol::OnAppMessage(UdpMsg *msg, int len)
 void
 UdpProtocol::SendSyncRequest()
 {
-   _state.sync.random = rand() & 0xFFFF;
+   _state.sync.random = ProtocolRandom() & 0xFFFF;
    UdpMsg *msg = new UdpMsg(UdpMsg::SyncRequest);
    msg->u.sync_request.random_request = _state.sync.random;
    SendMsg(msg);
@@ -617,6 +699,11 @@ UdpProtocol::OnSyncReply(UdpMsg *msg, int len)
 bool
 UdpProtocol::OnInput(UdpMsg *msg, int len)
 {
+   if (msg->u.input.num_bits && !InputBitsAreValid(msg, _last_received_input.frame)) {
+      Log("Dropping input that does not decode.\n");
+      return false;
+   }
+
    /*
     * If a disconnect is requested, go ahead and disconnect now.
     */
@@ -630,11 +717,17 @@ UdpProtocol::OnInput(UdpMsg *msg, int len)
    } else {
       /*
        * Update the peer connection status if this peer is still considered to be part
-       * of the network.
+       * of the network. A status that goes backwards, or input that does not
+       * decode, comes from a corrupt or crafted packet: drop it whole.
        */
       UdpMsg::connect_status* remote_status = msg->u.input.peer_connect_status;
       for (int i = 0; i < ARRAY_SIZE(_peer_connect_status); i++) {
-         ASSERT(remote_status[i].last_frame >= _peer_connect_status[i].last_frame);
+         if (remote_status[i].last_frame < _peer_connect_status[i].last_frame) {
+            Log("Dropping input with a connect status that goes backwards.\n");
+            return false;
+         }
+      }
+      for (int i = 0; i < ARRAY_SIZE(_peer_connect_status); i++) {
          _peer_connect_status[i].disconnected = _peer_connect_status[i].disconnected || remote_status[i].disconnected;
          _peer_connect_status[i].last_frame = MAX(_peer_connect_status[i].last_frame, remote_status[i].last_frame);
       }

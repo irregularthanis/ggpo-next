@@ -176,6 +176,7 @@ void ggpo_test::ResetFakePlatform()
 void ggpo_test::FailNextSocketOpen() { fail_next_socket_open = true; }
 void ggpo_test::FailNextSocketSend(ggpo_platform::IoResult result) { next_send_result = result; }
 void ggpo_test::FailNextSocketReceives(int count) { failed_receives_left = count; }
+void ggpo_test::SetFakeTimeMs(uint32 now) { fake_time_ms = now; }
 int ggpo_test::SocketReceiveCount() { return receive_calls; }
 int ggpo_test::SentPacketCount() { return sent_count; }
 int ggpo_test::SentPacket(int index, void *buffer, int capacity)

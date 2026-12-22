@@ -53,6 +53,7 @@ protected:
    bool                   _logging;
    int                    _mismatches;
    int                    _first_mismatch_frame;
+   int                    _last_mismatch_frame;
    char                   _game[128];
 
    GameInput                  _current_input;

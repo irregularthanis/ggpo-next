@@ -23,6 +23,8 @@ int AssertFailureCount();
 int AssertReportCount();
 int NetworkStartupCount();
 int NetworkShutdownCount();
+// Sets the virtual clock, e.g. just before the 32-bit wrap.
+void SetFakeTimeMs(uint32 now);
 
 }
 

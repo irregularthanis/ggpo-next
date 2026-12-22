@@ -20,7 +20,7 @@ public:
   } 
 
    T &front() {
-      ASSERT(_size != N);
+      ASSERT(_size > 0);
       return _elements[_tail];
    }
    
@@ -30,7 +30,7 @@ public:
    }
 
    void pop() {
-      ASSERT(_size != N);
+      ASSERT(_size > 0);
       _tail = (_tail + 1) % N;
       _size--;
    }
@@ -44,6 +44,11 @@ public:
 
    int size() {
       return _size;
+   }
+
+   // push() keeps one slot free, so at most capacity() - 1 items fit.
+   int capacity() {
+      return N;
    }
 
    bool empty() {

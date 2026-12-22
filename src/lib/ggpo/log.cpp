@@ -34,6 +34,11 @@ void Logv(const char *fmt, va_list args)
    if (!logfile) {
       snprintf(logbuf, ARRAY_SIZE(logbuf), "log-%u.log", ggpo_platform::ProcessId());
       logfile = fopen(logbuf, "w");
+      if (!logfile) {
+         // An unwritable directory drops the log instead of crashing
+         // (since 1.1.0); the next line tries again.
+         return;
+      }
    }
    Logv(logfile, fmt, args);
 }

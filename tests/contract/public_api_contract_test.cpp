@@ -257,10 +257,238 @@ static void TestInputSizeLimits()
          "spectating rejects players x input above 18 bytes");
 }
 
-int main()
+// Since 1.1.0: player counts and SyncTest distances outside what the
+// backends hold are rejected instead of failing an assertion or reading past
+// a buffer.
+static void TestArgumentLimits()
 {
-   TestInvalidSessionGuards();
-   TestBackendLifecycle();
-   TestInputSizeLimits();
+   GGPOSessionCallbacks callbacks = Callbacks();
+   GGPOSession *session = 0;
+   char game[] = "api-contract-limits";
+   char host[] = "127.0.0.1";
+   unsigned char input[18];
+   memset(input, 0, sizeof(input));
+
+   session = (GGPOSession *)&callbacks;
+   Check(ggpo_start_session(&session, &callbacks, game, 0, 1, 7020) ==
+            GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "P2P rejects zero players and returns no session");
+   session = (GGPOSession *)&callbacks;
+   Check(ggpo_start_session(&session, &callbacks, game, GGPO_MAX_PLAYERS + 1, 1,
+                            7020) == GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "P2P rejects more than GGPO_MAX_PLAYERS players");
+   session = (GGPOSession *)&callbacks;
+   Check(ggpo_start_synctest(&session, &callbacks, game, GGPO_MAX_PLAYERS + 1, 1,
+                             1) == GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "SyncTest rejects more than GGPO_MAX_PLAYERS players");
+   session = (GGPOSession *)&callbacks;
+   Check(ggpo_start_synctest(&session, &callbacks, game, 2, 1, 0) ==
+            GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "SyncTest rejects a check distance of 0");
+   session = (GGPOSession *)&callbacks;
+   Check(ggpo_start_synctest(&session, &callbacks, game, 2, 1, 10) ==
+            GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "SyncTest rejects a check distance past the 9 saved frames");
+   session = 0;
+   Check(ggpo_start_synctest(&session, &callbacks, game, 2, 1, 9) == GGPO_OK,
+         "SyncTest accepts a check distance of 9");
+   Check(ggpo_synchronize_input(session, input, -1, 0) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "SyncTest rejects a negative synchronize size");
+   Check(ggpo_synchronize_input(session, 0, 2, 0) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "SyncTest rejects a NULL synchronize buffer");
+   Check(ggpo_close_session(session) == GGPO_OK, "distance-9 SyncTest closes");
+   session = (GGPOSession *)&callbacks;
+   Check(ggpo_start_spectating(&session, &callbacks, game, GGPO_MAX_PLAYERS + 1, 1,
+                               7021, host, 7022) == GGPO_ERRORCODE_INVALID_REQUEST &&
+            session == 0,
+         "spectating rejects more than GGPO_MAX_PLAYERS players");
+}
+
+// Since 1.1.0: input buffers that do not match the session, and negative
+// frame delays, are rejected.
+static void TestInputArguments()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   GGPOSession *session = 0;
+   GGPOPlayer player;
+   GGPOPlayerHandle handle = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-input-arguments";
+   char host[] = "127.0.0.1";
+   unsigned char input[18];
+   memset(input, 0, sizeof(input));
+
+   session = 0;
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 2, 7023) == GGPO_OK,
+         "P2P starts with 2-byte inputs");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   Check(ggpo_add_player(session, &player, &handle) == GGPO_OK,
+         "P2P registers the local player");
+   Check(ggpo_add_local_input(session, handle, input, 1) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a local input shorter than the session's input size");
+   Check(ggpo_add_local_input(session, handle, input, 3) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a local input longer than the session's input size");
+   Check(ggpo_add_local_input(session, handle, 0, 2) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a NULL local input");
+   Check(ggpo_synchronize_input(session, input, 3, 0) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a synchronize buffer smaller than players x input size");
+   Check(ggpo_synchronize_input(session, 0, 4, 0) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a NULL synchronize buffer");
+   Check(ggpo_synchronize_input(session, input, 4, 0) ==
+            GGPO_ERRORCODE_NOT_SYNCHRONIZED,
+         "P2P keeps NOT_SYNCHRONIZED for a valid buffer before synchronizing");
+   Check(ggpo_set_frame_delay(session, handle, -1) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a negative frame delay");
+   Check(ggpo_set_frame_delay(session, handle, 0) == GGPO_OK,
+         "P2P accepts a frame delay of 0");
+   Check(ggpo_close_session(session) == GGPO_OK, "2-byte P2P session closes");
+
+   session = 0;
+   Check(ggpo_start_spectating(&session, &callbacks, game, 2, 2, 7024,
+                               host, 7025) == GGPO_OK,
+         "spectating starts with 2 players x 2 bytes");
+   Check(ggpo_synchronize_input(session, input, 3, 0) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "spectating rejects a synchronize buffer smaller than players x input size");
+   Check(ggpo_synchronize_input(session, 0, 4, 0) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "spectating rejects a NULL synchronize buffer");
+   Check(ggpo_close_session(session) == GGPO_OK, "spectator session closes");
+}
+
+// A save_game_state that fails and leaves no buffer: SyncTest keeps going
+// instead of copying from NULL (since 1.1.0). Only odd frames fail; with a
+// check distance of 2 SyncTest loads even frames alone, since loading a
+// frame whose save failed still ends the process, as in 1.0.0.
+static bool GGPO_CALL OddFramesFailSave(unsigned char **buffer, int *len,
+                                        int *checksum, int frame)
+{
+   if (frame % 2 == 1) {
+      *buffer = 0;
+      *len = 16;
+      *checksum = 0;
+      return false;
+   }
+   return SaveState(buffer, len, checksum, frame);
+}
+
+// Replays a frame the way a game does, so only the saves can differ.
+static GGPOSession *g_replay_session = 0;
+static bool GGPO_CALL ReplayAdvance(int)
+{
+   unsigned char input[2];
+   ggpo_synchronize_input(g_replay_session, input, 1, 0);
+   ggpo_advance_frame(g_replay_session);
+   return true;
+}
+
+static void TestSyncTestFailedSave()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   callbacks.save_game_state = OddFramesFailSave;
+   callbacks.advance_frame = ReplayAdvance;
+   GGPOSession *session = 0;
+   GGPOPlayer player;
+   GGPOPlayerHandle handle = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-failed-save";
+   unsigned char input[2] = { 0, 0 };
+
+   Check(ggpo_start_synctest(&session, &callbacks, game, 1, 1, 2) == GGPO_OK,
+         "SyncTest starts with saves that fail on odd frames");
+   g_replay_session = session;
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   ggpo_add_player(session, &player, &handle);
+   ggpo_idle(session, 0);
+   int frames = 0;
+   for (; frames < 6; frames++) {
+      if (ggpo_add_local_input(session, handle, input, 1) != GGPO_OK ||
+          ggpo_synchronize_input(session, input, 1, 0) != GGPO_OK ||
+          ggpo_advance_frame(session) != GGPO_OK) {
+         break;
+      }
+   }
+   Check(frames == 6, "SyncTest runs 6 frames, 3 of whose saves fail");
+   GGPOSyncTestResult result;
+   memset(&result, 0, sizeof(result));
+   Check(ggpo_get_synctest_result(session, &result) == GGPO_OK &&
+            result.mismatches == 0,
+         "frames whose saves failed replay without a mismatch");
+   Check(ggpo_close_session(session) == GGPO_OK, "failed-save SyncTest closes");
+}
+
+// A replay that skips ggpo_advance_frame differs in both frame number and
+// checksum; GGPOSyncTestResult counts that frame once (since 1.1.0).
+static GGPOSession *g_skip_session = 0;
+static int g_mismatch_reports = 0;
+static bool GGPO_CALL SkipAdvance(int) { return true; }
+static int GGPO_CALL CountReports(const GGPODiagnostic *diagnostic, void *)
+{
+   if (diagnostic->kind == GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH) {
+      ++g_mismatch_reports;
+   }
+   return 1;
+}
+
+static void TestSyncTestCountsFrames()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   callbacks.advance_frame = SkipAdvance;
+   GGPOPlayer player;
+   GGPOPlayerHandle handle = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-count-frames";
+   unsigned char input[2] = { 0, 0 };
+
+   ggpo_set_diagnostic_handler(CountReports, 0);
+   Check(ggpo_start_synctest(&g_skip_session, &callbacks, game, 1, 1, 1) == GGPO_OK,
+         "SyncTest starts with a replay that skips frames");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   ggpo_add_player(g_skip_session, &player, &handle);
+   ggpo_idle(g_skip_session, 0);
+   for (int frame = 0; frame < 2; frame++) {
+      ggpo_add_local_input(g_skip_session, handle, input, 1);
+      ggpo_synchronize_input(g_skip_session, input, 1, 0);
+      ggpo_advance_frame(g_skip_session);
+   }
+   GGPOSyncTestResult result;
+   memset(&result, 0, sizeof(result));
+   Check(ggpo_get_synctest_result(g_skip_session, &result) == GGPO_OK,
+         "the SyncTest result is readable");
+   Check(g_mismatch_reports == 2, "the skipped frame is reported twice");
+   Check(result.mismatches == 1, "the skipped frame counts once");
+   Check(ggpo_close_session(g_skip_session) == GGPO_OK, "skip-frame SyncTest closes");
+   ggpo_set_diagnostic_handler(0, 0);
+}
+
+// An optional argument runs one of the 1.1.0 sections (limits, inputs,
+// failed-save or count-frames), so each can be checked on its own against
+// the 1.0.0 code, which exits on its first assertion.
+int main(int argc, char **argv)
+{
+   const char *only = argc > 1 ? argv[1] : 0;
+   if (!only) {
+      TestInvalidSessionGuards();
+      TestBackendLifecycle();
+      TestInputSizeLimits();
+   }
+   if (!only || !strcmp(only, "limits")) TestArgumentLimits();
+   if (!only || !strcmp(only, "inputs")) TestInputArguments();
+   if (!only || !strcmp(only, "failed-save")) TestSyncTestFailedSave();
+   if (!only || !strcmp(only, "count-frames")) TestSyncTestCountsFrames();
    return failures == 0 ? 0 : 1;
 }

@@ -68,6 +68,9 @@ public:
    void Synchronize();
    bool GetPeerConnectStatus(int id, int *frame);
    bool IsInitialized() { return _udp != NULL; }
+   // Init ran: true for every remote player's endpoint, and it stays true
+   // after the shutdown timer clears _udp (since 1.1.0).
+   bool HasPeer() { return _local_connect_status != NULL; }
    bool IsSynchronized() { return _current_state == Running; }
    bool IsRunning() { return _current_state == Running; }
    void SendInput(GameInput &input);
