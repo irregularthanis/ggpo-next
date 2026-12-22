@@ -59,8 +59,11 @@ int main()
 
    int previous_sequence = -1;
    for (int i = before; i < before + 3 && i < ggpo_test::SentPacketCount(); ++i) {
-      char bytes[256];
-      const int length = ggpo_test::SentPacket(i, bytes, sizeof(bytes));
+      // A whole UdpMsg as the buffer: a member call through a smaller or
+      // misaligned char array is undefined behaviour (UBSan object-size check).
+      UdpMsg received(UdpMsg::Invalid);
+      char *bytes = (char *)&received;
+      const int length = ggpo_test::SentPacket(i, bytes, (int)sizeof(received));
       UdpMsg *msg = (UdpMsg *)bytes;
       Check(length > 0 && msg->IsValidPacketSize(length), "each packet is a valid message");
       Check(msg->hdr.type == UdpMsg::Input, "each packet is an Input message");
