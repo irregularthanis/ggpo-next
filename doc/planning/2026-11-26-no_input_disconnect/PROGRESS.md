@@ -42,7 +42,8 @@ flowchart LR
   unchanged. Docs: [Synchronization.md](../../architecture/Synchronization.md#disconnecting-a-player),
   [Testing.md](../../architecture/Testing.md#embedder-contracts).
 - [ ] M1-T03: All native CI lanes green; the weekly sanitizer workflow on the
-  branch.
+  branch. Native lanes green on `1cba857` (see [CI runs](#ci-runs)); the
+  sanitizer dispatch is still open.
 
 ### M2: Release (depends: M1)
 
@@ -68,4 +69,4 @@ flowchart LR
 
 | Head | Linux | Windows | MinGW | macOS | Android | E2E | NAT | Sanitizers |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pending | | | | | | | | |
+| `1cba857` | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038838) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038797) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038928) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038804) (no macOS runner, excused) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038744) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038738/job/157277187095) (attempt 2; attempt 1 failed only on a Tailscale connect timeout between two macOS runners in `vectorwar-macos-macos`, which passed on attempt 2) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038728) | Not run yet |
