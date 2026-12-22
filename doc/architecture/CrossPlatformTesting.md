@@ -185,17 +185,26 @@ with the pinned Xcode on `macos-15`, and uploads them as `e2e-peer-macos`.
 
 #### macOS: execution
 
-macOS roles run in a separate matrix job, `execute-macos`: the
-`macos-macos` pairs on Intel Macs (`macos-15-intel`) and every other macOS role
-on Apple Silicon (`macos-15`), so both architectures play across hosts. It is
+macOS roles run in a separate matrix job, `execute-macos`. In the two
+`macos-macos` pairs role 1 runs on an Intel Mac (`macos-15-intel`) and role 2
+on Apple Silicon (`macos-15`), so the two architectures play each other; every
+other macOS role runs on Apple Silicon. Before 2026-12-22 both roles of those
+pairs ran on Intel, whose runners took about 49 minutes on average to start
+(2026-12-08 to 12-22). It is
 capped at four jobs (two pairs). Every pair has a macOS role and the two
 `macos-macos` pairs have two, so at worst (both of those at once) the matrix
 holds four of the account's five macOS runners and other macOS work briefly
 queues. Runners for the two roles of a pair are assigned independently, and
 a congested queue can start one many minutes after the other: macOS runners
 especially, but on 2026-12-19 an Android pair also missed by 64 s with a
-10-minute wait. So each role, in both matrices, waits up to 20 minutes for
-its partner, and the role jobs time out after 30 minutes. Both matrices list each pair's roles
+10-minute wait. So each role of the main matrix waits up to 20 minutes for
+its partner. In the macOS matrix, every macOS half that started from
+2026-12-08 to 12-22 did so within 10.9 minutes of its partner, and three in
+four never got a runner (32 of 42 pairs), so since 2026-12-22 role 2 waits
+12 minutes for role 1's record and role 1's agent stops after 15, which
+covers that wait plus the match (about 3 minutes at most once role 2
+connects). Before, both roles waited 20 minutes. The role jobs time out after
+30 minutes. Both matrices list each pair's roles
 adjacently, and their caps sum to 16, below the 20-job account limit (checked
 by [`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)). The
 runners' application firewall is off, so no port rules are needed. On macOS the
@@ -420,7 +429,7 @@ pushes, or manual dispatch. The workflow does not use `pull_request_target`.
 | Agent authentication or identity mismatch | Control or rendezvous validation fails closed | Supervisor cancellation and action cleanup run |
 | Peer startup/crash | Nonzero process status before the completion barrier | Surviving child is terminated |
 | Peer timeout | Bounded rendezvous, control, execution, and job deadlines | Child, server, firewall, and ephemeral node cleanup run |
-| Missing paired role | Role 1 and role 2 fail after the rendezvous deadline: 20 minutes in both matrices | Published endpoint is retired and the surviving agent is stopped |
+| Missing paired role | Role 1 and role 2 fail after the rendezvous deadline: 20 minutes in the main matrix; in the macOS matrix 12 minutes for role 2 and 15 for role 1 (which also covers the match) | Published endpoint is retired and the surviving agent is stopped |
 | Cancelled or crashed role job | The role never reaches its own cleanup | The final job (`if: always()`, so also on cancellation) runs [`rendezvous_cleanup.py`](../../tests/e2e/rendezvous_cleanup.py), which retires and deletes every `ggpo-e2e-*` deployment whose record names this run and attempt; the public multi-platform game does the same |
 | GitHub API 5xx | Lookups, retiring and deleting retry three times (1 s, 3 s, 9 s); creating the deployment never retries, so a pair cannot publish twice | A persistent error still fails the role |
 | GitHub API rate limit (403 or 429 with `X-RateLimit-Remaining: 0`, `Retry-After`, or a "rate limit" message) | Every request, creation included, waits for the reset (`Retry-After`, else `X-RateLimit-Reset`, else 60 s) and tries again: GitHub did not act on a rate-limited request, so it cannot publish twice. Waits share a 5-minute budget per role and stop at the rendezvous deadline | A reset further away fails the role at once, and cleanup runs within the job timeout |

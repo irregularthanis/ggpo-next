@@ -224,8 +224,7 @@ jobs:
     # Role jobs are scheduled independently across three runner pools, and in
     # a congested queue a partner can start many minutes later (2026-12-19:
     # 64 s after the other role's 10-minute wait ended). Each role waits up to
-    # 20 minutes, as in the macOS matrix; the job allows that plus setup and
-    # the match.
+    # 20 minutes; the job allows that plus setup and the match.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -372,9 +371,13 @@ jobs:
     needs: [changes, build-linux, build-windows, build-android, build-macos]
     runs-on: ${{ matrix.os }}
     # macOS runners can take many minutes to be assigned while the partner's
-    # Linux or Windows runner starts at once, so each role waits up to 20
-    # minutes for its partner (as in the other matrix); the job allows that
-    # wait plus setup and the match.
+    # Linux or Windows runner starts at once. From 2026-12-08 to 12-22, every
+    # macOS half that started did so within 10.9 minutes of its partner, and
+    # three in four never got a runner, so a longer wait mostly holds the
+    # partner's runner for nothing. Role 2 waits up to 12 minutes for role 1's
+    # record; role 1's agent stops after 15, which covers that wait plus the
+    # match (at most about 3 minutes once role 2 connects). The job allows
+    # that plus setup and cleanup.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -382,8 +385,11 @@ jobs:
       # jobs are two pairs. Every pair has a macOS role and the two
       # macos-macos pairs have two each, so at worst (both of those at once)
       # four of the account's five macOS runners are held. Roles stay
-      # adjacent, as above. The macos-macos pairs run on Intel Macs and the
-      # rest on Apple Silicon, so both architectures play across hosts.
+      # adjacent, as above. In the macos-macos pairs role 1 runs on an Intel
+      # Mac and role 2 on Apple Silicon, so the two architectures play each
+      # other; every other macOS role runs on Apple Silicon. Intel runners
+      # took about 49 minutes on average to start, so one Intel role per pair
+      # instead of two.
       max-parallel: 4
       matrix:
         include:
@@ -400,7 +406,7 @@ jobs:
           - {fixture: smoke, scenario: android-macos, role: 1, platform: android, os: ubuntu-24.04-arm, player1: android, player2: macos, executable: peer/ggpo_peer_smoke, player1_executable: peer/ggpo_peer_smoke}
           - {fixture: smoke, scenario: android-macos, role: 2, platform: macos, os: macos-15, player1: android, player2: macos, executable: peer/ggpo_peer_smoke, player1_executable: peer/ggpo_peer_smoke}
           - {fixture: smoke, scenario: macos-macos, role: 1, platform: macos, os: macos-15-intel, player1: macos, player2: macos, executable: peer/ggpo_peer_smoke, player1_executable: peer/ggpo_peer_smoke}
-          - {fixture: smoke, scenario: macos-macos, role: 2, platform: macos, os: macos-15-intel, player1: macos, player2: macos, executable: peer/ggpo_peer_smoke, player1_executable: peer/ggpo_peer_smoke}
+          - {fixture: smoke, scenario: macos-macos, role: 2, platform: macos, os: macos-15, player1: macos, player2: macos, executable: peer/ggpo_peer_smoke, player1_executable: peer/ggpo_peer_smoke}
           - {fixture: vectorwar, scenario: vectorwar-macos-linux, role: 1, platform: macos, os: macos-15, player1: macos, player2: linux, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
           - {fixture: vectorwar, scenario: vectorwar-macos-linux, role: 2, platform: linux, os: ubuntu-24.04, player1: macos, player2: linux, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
           - {fixture: vectorwar, scenario: vectorwar-linux-macos, role: 1, platform: linux, os: ubuntu-24.04, player1: linux, player2: macos, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
@@ -414,7 +420,7 @@ jobs:
           - {fixture: vectorwar, scenario: vectorwar-android-macos, role: 1, platform: android, os: ubuntu-24.04-arm, player1: android, player2: macos, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
           - {fixture: vectorwar, scenario: vectorwar-android-macos, role: 2, platform: macos, os: macos-15, player1: android, player2: macos, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
           - {fixture: vectorwar, scenario: vectorwar-macos-macos, role: 1, platform: macos, os: macos-15-intel, player1: macos, player2: macos, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
-          - {fixture: vectorwar, scenario: vectorwar-macos-macos, role: 2, platform: macos, os: macos-15-intel, player1: macos, player2: macos, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
+          - {fixture: vectorwar, scenario: vectorwar-macos-macos, role: 2, platform: macos, os: macos-15, player1: macos, player2: macos, executable: peer/vectorwar_headless, player1_executable: peer/vectorwar_headless}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -479,7 +485,7 @@ jobs:
           python tests/e2e/host_agent.py \
             --workspace "$GITHUB_WORKSPACE" \
             --address "${{ steps.address.outputs.ipv4 }}" \
-            --session-id "${{ matrix.scenario }}" --timeout 1200
+            --session-id "${{ matrix.scenario }}" --timeout 900
       - name: Coordinate player 2 and validate the session
         if: matrix.role == 2
         shell: bash
@@ -493,7 +499,7 @@ jobs:
             --player1-executable "${{ matrix.player1_executable }}" \
             --local-address "${{ steps.address.outputs.ipv4 }}" \
             --session-id "${{ matrix.scenario }}" \
-            --rendezvous-timeout 1200 \
+            --rendezvous-timeout 720 \
             --scenario "${{ matrix.scenario }}" \
             --fixture "${{ matrix.fixture }}" \
             --player1-platform "${{ matrix.player1 }}" \
