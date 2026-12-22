@@ -1,6 +1,6 @@
 # TECH_PLAN — macOS excuse: unannotated cancellations and 502 job lists
 
-Status: In review
+Status: Merged (#68, #70)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

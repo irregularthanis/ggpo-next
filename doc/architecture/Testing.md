@@ -1004,6 +1004,13 @@ state divergence, absent rollback replay or nonzero process exit fails the
 gate. A successful `master` apply invokes required mode; manual runs default to
 optional mode.
 
+One exception: when GitHub gives no runner to the macOS build or the macOS
+player, the match cannot happen, and the run passes with a "macOS not
+qualified" warning instead of failing. The other three players then fail
+waiting or are skipped, and those jobs are excused too. Nothing is qualified
+by such a run; a macOS player that got a runner and failed still fails it. See
+[Missing macOS runners](CIWorkflows.md#missing-macos-runners).
+
 The result proves multi-platform interoperability and convergence, not an
 independent multiplayer gameplay oracle. Pairwise schema-2 E2E supplies the
 independent oracle, while the namespace NAT suite supplies controlled direct,

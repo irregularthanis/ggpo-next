@@ -257,6 +257,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
       deployments: write
     uses: ./.github/workflows/public-multiplatform-game.yml
     with:
@@ -271,7 +272,19 @@ jobs:
     if: always()
     needs: [changes, validation, plan, apply, public-game]
     runs-on: ubuntu-24.04
+    # Reads this run's jobs and their annotations to tell a missing macOS
+    # runner in the public game from a real failure.
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          # runner_availability.py uses the E2E transport (tests/e2e/rendezvous.py).
+          sparse-checkout: |
+            .github/ci
+            tests/e2e
       - name: Require the appropriate qualification path
         env:
           EVENT: ${{ github.event_name }}
@@ -282,6 +295,9 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           APPLY: ${{ needs.apply.result }}
           PUBLIC_GAME: ${{ needs.public-game.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+          # See RUN_CANCELLED in public-multiplatform-game.yml.
+          RUN_CANCELLED: ${{ job.status == 'cancelled' }}
           SAME_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           test "$VALIDATION" = success
@@ -296,5 +312,10 @@ jobs:
             fi
           elif test "$EVENT" = push; then
             test "$APPLY" = success
-            test "$PUBLIC_GAME" = success
+            if test "$PUBLIC_GAME" != success; then
+              # A called workflow fails when any of its jobs failed, including
+              # players excused because GitHub gave no macOS runner, so ask
+              # the same question the game's own final job asked.
+              python3 .github/ci/runner_availability.py --scope game
+            fi
           fi

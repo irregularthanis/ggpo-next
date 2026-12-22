@@ -392,5 +392,152 @@ class RunCancelledFromTheWorkflow(unittest.TestCase):
                               (root / name).read_text(encoding="utf-8"))
 
 
+
+class PublicGame(unittest.TestCase):
+    """The public multi-platform game: one four-player match. The shapes are
+    from run 50985546439 (attempt 1): "Play as macos" was never acquired
+    (job 157404517468) and the other three players failed waiting for it."""
+
+    PREFIX = "Qualify the deployed multi-platform game / "
+
+    def jobs(self, prefix=PREFIX, macos_play=None, **conclusions):
+        names = {"probe": ("Resolve DDNS and probe the public lobby", "ubuntu-24.04"),
+                 "build_linux": ("Build Linux Vector War peer", "ubuntu-24.04"),
+                 "build_windows": ("Build Windows MSVC Vector War peer", "windows-2022"),
+                 "build_android": ("Build Android Vector War peer", "ubuntu-24.04"),
+                 "build_macos": ("Build macOS Vector War peer", "macos-15"),
+                 "play_linux": ("Play as linux", "ubuntu-24.04"),
+                 "play_windows": ("Play as windows", "windows-2022"),
+                 "play_android": ("Play as android", "ubuntu-24.04")}
+        result = [job(prefix + name, conclusions.get(key, "success"), label)
+                  for key, (name, label) in names.items()]
+        result.append(macos_play or unacquired(prefix + "Play as macos"))
+        return result
+
+    def run_50985546439(self, prefix=PREFIX):
+        return self.jobs(prefix, play_linux="failure", play_windows="failure",
+                         play_android="failure")
+
+    def test_macos_player_without_runner_excuses_the_match(self):
+        ok, excused, genuine, pairs = r.assess(self.run_50985546439(), "game")
+        self.assertTrue(ok)
+        self.assertEqual(genuine, [])
+        self.assertEqual(excused, sorted(self.PREFIX + "Play as " + p
+                                         for p in ("linux", "windows", "android", "macos")))
+        self.assertEqual(pairs, [])
+
+    def test_names_without_the_caller_prefix(self):
+        # A manual dispatch of the game workflow runs it on its own.
+        ok, excused, _, _ = r.assess(self.run_50985546439(prefix=""), "game")
+        self.assertTrue(ok)
+        self.assertEqual(len(excused), 4)
+
+    def test_macos_player_that_ran_and_failed_still_fails(self):
+        jobs = self.jobs(macos_play=job(self.PREFIX + "Play as macos", "failure"),
+                         play_linux="failure", play_windows="failure", play_android="failure")
+        ok, excused, genuine, _ = r.assess(jobs, "game")
+        self.assertFalse(ok)
+        self.assertEqual(excused, [])
+        self.assertEqual(len(genuine), 4)
+
+    def test_macos_build_without_runner_excuses_the_skipped_players(self):
+        jobs = [j for j in self.jobs(play_linux="skipped", play_windows="skipped",
+                                     play_android="skipped",
+                                     macos_play=job(self.PREFIX + "Play as macos", "skipped"))
+                if not j["name"].endswith("Build macOS Vector War peer")]
+        jobs.append(unacquired(self.PREFIX + "Build macOS Vector War peer"))
+        ok, excused, genuine, _ = r.assess(jobs, "game")
+        self.assertTrue(ok, genuine)
+        self.assertEqual(len(excused), 5)
+
+    def test_other_builds_are_never_excused(self):
+        jobs = self.jobs(build_linux="failure", play_linux="skipped",
+                         play_windows="failure", play_android="failure")
+        ok, _, genuine, _ = r.assess(jobs, "game")
+        self.assertFalse(ok)
+        self.assertEqual(genuine, [self.PREFIX + "Build Linux Vector War peer: failure"])
+
+    def test_a_failed_validation_is_never_excused(self):
+        # In Infrastructure the game's own final job is one of the jobs read.
+        jobs = self.run_50985546439() + [
+            job(self.PREFIX + "Complete public multi-platform game", "failure", "ubuntu-24.04")]
+        ok, _, genuine, _ = r.assess(jobs, "game")
+        self.assertFalse(ok)
+        self.assertEqual(genuine, [self.PREFIX + "Complete public multi-platform game: failure"])
+
+    def test_the_running_final_job_is_ignored(self):
+        jobs = self.run_50985546439() + [
+            job(self.PREFIX + "Complete public multi-platform game", None, "ubuntu-24.04")]
+        self.assertTrue(r.assess(jobs, "game")[0])
+
+    def test_jobs_outside_the_game_are_not_read(self):
+        jobs = self.run_50985546439() + [
+            job("Apply real infrastructure / Matchmaking server apply", "failure", "ubuntu-24.04"),
+            unacquired("macOS universal build")]
+        ok, excused, genuine, _ = r.assess(jobs, "game")
+        self.assertTrue(ok)
+        self.assertEqual(genuine, [])
+        self.assertNotIn("macOS universal build", excused)
+
+    def test_a_game_that_was_not_played_for_another_reason_passes(self):
+        # Optional mode with no server: preflight skips every later job.
+        jobs = [dict(j, conclusion="skipped") for j in self.jobs(
+            macos_play=job(self.PREFIX + "Play as macos", "skipped")) if "Resolve" not in j["name"]]
+        ok, excused, genuine, _ = r.assess(jobs, "game")
+        self.assertTrue(ok)
+        self.assertEqual((excused, genuine), ([], []))
+
+    def test_unannotated_cancellation_follows_the_run_state(self):
+        bare = dict(unacquired(self.PREFIX + "Play as macos"), annotations=[])
+        jobs = self.jobs(macos_play=bare, play_linux="failure", play_windows="failure",
+                         play_android="failure")
+        self.assertTrue(r.assess(jobs, "game", run_cancelled=False)[0])
+        self.assertFalse(r.assess(jobs, "game", run_cancelled=True)[0])
+
+    def test_main_accepts_the_game_scope(self):
+        env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_TOKEN": "x", "GITHUB_RUN_ID": "1"}
+        out = io.StringIO()
+        with mock.patch.dict("os.environ", env, clear=True), \
+                mock.patch.object(r, "fetch_jobs", return_value=self.run_50985546439()), \
+                mock.patch("sys.stdout", out):
+            self.assertEqual(r.main(["--scope", "game"]), 0)
+        self.assertIn("macOS not qualified", out.getvalue())
+
+
+class PublicGameWorkflows(unittest.TestCase):
+    """The game's final job and Infrastructure's both consult the script."""
+
+    def read(self, name):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        return (root / "workflows" / name).read_text(encoding="utf-8")
+
+    def test_game_final_job(self):
+        text = self.read("public-multiplatform-game.yml")
+        self.assertIn("checks: read", text[:text.index("jobs:")])
+        final = text[text.index("name: Complete public multi-platform game"):]
+        self.assertIn("runner_availability.py --scope game", final)
+        self.assertIn("RUN_CANCELLED: ${{ job.status == 'cancelled' }}", final)
+        # The other platforms' builds are still required as before.
+        for needed in ('test "$PREFLIGHT" = success', 'test "$BUILD_LINUX" = success',
+                       'test "$BUILD_WINDOWS" = success', 'test "$BUILD_ANDROID" = success'):
+            self.assertIn(needed, final)
+        # The match is validated whenever it was played.
+        self.assertLess(final.index("runner_availability.py --scope game"),
+                        final.index("public_multiplatform_game.py validate"))
+
+    def test_infrastructure_final_job(self):
+        text = self.read("infrastructure.yml")
+        call = text[text.index("name: Qualify the deployed multi-platform game"):
+                    text.index("name: Complete infrastructure checks")]
+        self.assertIn("checks: read", call)
+        final = text[text.index("name: Complete infrastructure checks"):]
+        self.assertIn("runner_availability.py --scope game", final)
+        self.assertIn("checks: read", final)
+        self.assertIn("RUN_CANCELLED: ${{ job.status == 'cancelled' }}", final)
+        checkout = final[final.index("sparse-checkout"):final.index("- name:", final.index("sparse-checkout"))]
+        self.assertIn(".github/ci", checkout)
+        self.assertIn("tests/e2e", checkout)
+        self.assertIn('test "$APPLY" = success', final)
+
 if __name__ == "__main__":
     unittest.main()

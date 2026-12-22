@@ -1,6 +1,6 @@
 # PRD — macOS excuse: unannotated cancellations and 502 job lists
 
-Status: Merged (#68); follow-up for an unbuilt macOS peer in review
+Status: Merged (#68, #70)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

@@ -440,7 +440,9 @@ One real four-player Vector War match through the deployed server's DuckDNS
 name: Linux, Windows (MSVC), Android (on an emulator) and macOS, every pair
 forced through the relay. The preflight probes the lobby first; in `optional`
 mode (manual default) a missing server is a clean skip, in `required` mode
-(from Infrastructure) it fails. Details:
+(from Infrastructure) it fails. If GitHub gives no runner to the macOS build
+or the macOS player, the match is excused rather than failed (see
+[Missing macOS runners](#missing-macos-runners)). Details:
 [Public multi-platform game](Testing.md#public-multi-platform-game).
 
 ```mermaid
@@ -667,7 +669,8 @@ minute. The records are kept 30 days. The rule is tested in
 GitHub's free macOS runners are often unavailable: a job that waits too long
 ends cancelled, with no runner, no steps, and the annotation "The job was not
 acquired by Runner of type hosted even after multiple attempts". "Complete
-macOS compatibility" and "Complete native E2E matrix" do not fail for that
+macOS compatibility", "Complete native E2E matrix", "Complete public
+multi-platform game" and "Complete infrastructure checks" do not fail for that
 reason alone. When a macOS lane did not succeed, they run
 [`runner_availability.py`](../../.github/ci/runner_availability.py) on the
 run's jobs and pass only if every unsuccessful macOS job is one of:
@@ -678,6 +681,7 @@ run's jobs and pass only if every unsuccessful macOS job is one of:
 | A job that needs it | It was skipped because that job was never acquired |
 | The other role of a native E2E pair | Its macOS partner was never acquired, so it failed or timed out waiting |
 | Every macOS pair of the native E2E matrix | The macOS build was never acquired. GitHub then does not expand the pair matrix and reports one skipped job named `macos / ${{ matrix.fixture }} / ...`, so the script takes the pairs from the manifest's list (`MACOS_SCENARIOS` in [`validate_manifest.py`](../../tests/e2e/validate_manifest.py)) instead of from job names (run 50865024688) |
+| The Linux, Windows and Android players of the public game (`--scope game`) | The macOS build or the macOS player was never acquired. The match needs all four players, so the others failed waiting or were skipped, and the match did not happen (run 50985546439). The other platforms' builds, the lobby probe and the match's validation are never excused |
 
 Everything else still fails: a macOS job that got a runner and then failed
 or was cancelled, a run someone cancelled, and a runner shortage on any other
@@ -687,7 +691,12 @@ person cancels the whole run, so a job GitHub cancelled without a runner and
 without the annotation counts as missing only while that is `false` (run
 50642617324 had two such macOS roles). A run that passes
 this way shows a "macOS not qualified" warning, and the E2E manifest lists the
-pairs that did not run under `excused_no_macos_runner`.
+pairs that did not run under `excused_no_macos_runner`. A public game
+excused this way was not played at all, so no platform was qualified by it;
+its summary says "Public multi-platform game not played". "Complete
+infrastructure checks" asks the script the same question, because a called
+workflow's result is `failure` whenever any of its jobs failed, excused or
+not.
 
 ```mermaid
 flowchart TD

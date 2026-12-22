@@ -15,7 +15,13 @@ Excused, all on macOS labels only:
 - in the native E2E matrix, every macOS pair when the macOS build was never
   acquired. GitHub then does not expand the pair matrix: it reports one
   skipped job named "macos / ${{ matrix.fixture }} / ..." (run 50865024688),
-  so the pairs come from the manifest's list instead of from job names.
+  so the pairs come from the manifest's list instead of from job names;
+- in the public multi-platform game (a single four-player match, with one
+  player each on Linux, Windows, Android and macOS), the other players when the
+  macOS build or the macOS player was never acquired. They either wait for
+  the macOS player until their deadline or are skipped because the macOS
+  build is missing, so the match did not happen and nothing was qualified
+  (run 50985546439).
 
 The decision is made by `assess`, a pure function over the run's jobs, so it
 is unit-tested with recorded job data (tests/test_runner_availability.py).
@@ -36,6 +42,13 @@ from validate_manifest import MACOS_SCENARIOS  # noqa: E402
 
 NOT_ACQUIRED = "was not acquired by Runner"
 E2E_MACOS_JOB = re.compile(r"^macos / (?P<fixture>[\w-]+) / (?P<scenario>[\w-]+) / role \d$")
+
+# Jobs of the public multi-platform game. Called from Infrastructure, their names
+# carry the caller's prefix ("Qualify the deployed multi-platform game / ...").
+GAME_JOB = re.compile(r"(?:^|/ )(?P<job>Resolve DDNS and probe the public lobby"
+                      r"|Build [\w ]+ Vector War peer|Play as (?P<platform>\w+)"
+                      r"|Complete public multi-platform game)$")
+GAME_MACOS_JOBS = ("Build macOS Vector War peer", "Play as macos")
 
 
 # Every macOS pair of the native E2E matrix, as validate_manifest expects them.
@@ -73,13 +86,16 @@ def assess(jobs, scope, run_cancelled=True):
     """Decide whether the non-successful jobs in scope are all excused.
 
     jobs: dicts with name, conclusion, runner_id, steps, labels, annotations.
-    scope: "macos" (macOS compatibility: every job) or "e2e" (the macOS build
-    and the `macos / ...` pairs of the native E2E matrix).
+    scope: "macos" (macOS compatibility: every job), "e2e" (the macOS build
+    and the `macos / ...` pairs of the native E2E matrix) or "game" (the
+    public multi-platform game's jobs).
     run_cancelled: False only when the workflow says the run was not
     cancelled; then an unannotated cancelled macOS job without a runner is
     excused too (see never_acquired).
     Returns (ok, excused job names, genuine failures, excused E2E pairs).
     """
+    if scope == "game":
+        return assess_game(jobs, run_cancelled)
     if scope == "e2e":
         jobs = [j for j in jobs
                 if j["name"] == "Build native macOS peer" or E2E_MACOS_JOB.match(j["name"])]
@@ -121,6 +137,35 @@ def assess(jobs, scope, run_cancelled=True):
     return not genuine, sorted(excused), sorted(genuine), sorted(pairs)
 
 
+def assess_game(jobs, run_cancelled=True):
+    """The public game: one match needs all four players.
+
+    When the macOS build or the macOS player got no runner, the match could
+    not happen, so the other players' failures (waiting for the macOS player)
+    and skips (no macOS build) are excused. Builds for the other platforms,
+    the lobby probe and the final validation are never excused, and when the
+    macOS player did get a runner every failure counts.
+    """
+    jobs = [j for j in jobs if GAME_JOB.search(j["name"])]
+    unavailable = {j["name"] for j in jobs if never_acquired(j, run_cancelled)}
+    macos_missing = any(GAME_JOB.search(name)["job"] in GAME_MACOS_JOBS for name in unavailable)
+    excused, genuine = [], []
+    for job in jobs:
+        conclusion = job.get("conclusion")
+        if conclusion in ("success", None) and job["name"] not in unavailable:
+            continue
+        if job["name"] in unavailable:
+            excused.append(job["name"])
+        elif (macos_missing and GAME_JOB.search(job["name"])["platform"]
+              and conclusion in ("failure", "cancelled", "skipped")):
+            excused.append(job["name"])
+        elif conclusion == "skipped" and not unavailable:
+            continue  # not played for another reason (e.g. optional mode, no server)
+        else:
+            genuine.append(f"{job['name']}: {conclusion}")
+    return not genuine, sorted(excused), sorted(genuine), []
+
+
 def list_jobs(transport, run_id, page_sizes=PAGE_SIZES):
     """Every job of the run (latest attempt), retrying with smaller pages on 5xx."""
     for size in page_sizes:
@@ -153,7 +198,7 @@ def fetch_jobs(transport, run_id):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--scope", choices=("macos", "e2e"), required=True)
+    parser.add_argument("--scope", choices=("macos", "e2e", "game"), required=True)
     parser.add_argument("--exclude", action="append", default=[],
                         help="job name to ignore (the calling aggregate job)")
     parser.add_argument("--pairs-out", help="write excused E2E pairs, one fixture:scenario per line")

@@ -30,6 +30,8 @@ on:
 permissions:
   contents: read
   actions: read
+  # runner_availability.py reads the annotations of jobs that got no runner.
+  checks: read
   deployments: write
 
 concurrency:
@@ -284,13 +286,30 @@ jobs:
           BUILD_ANDROID: ${{ needs.build-android.result }}
           BUILD_MACOS: ${{ needs.build-macos.result }}
           PLAY: ${{ needs.play.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+          # true only if the run was cancelled (status functions such as
+          # cancelled() are allowed only in `if:`). While false, a macOS job
+          # GitHub cancelled without a runner counts as missing even
+          # without its "not acquired" annotation.
+          RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$PREFLIGHT" = success
           test "$BUILD_LINUX" = success
           test "$BUILD_WINDOWS" = success
           test "$BUILD_ANDROID" = success
-          test "$BUILD_MACOS" = success
-          test "$PLAY" = success
+          if test "$BUILD_MACOS" != success || test "$PLAY" != success; then
+            # The match needs all four players. It may be missing only
+            # because GitHub gave no runner to the macOS build or the macOS
+            # player; then the others are excused too. Any other failure
+            # still fails.
+            python3 .github/ci/runner_availability.py --scope game
+            {
+              echo "### Public multi-platform game not played"
+              echo ""
+              echo "GitHub gave no macOS runner, so the match did not happen and no platform was qualified in this run."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           python tests/e2e/public_multiplatform_game.py validate \
             --evidence evidence --output public-game-manifest.json
           {
