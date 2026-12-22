@@ -14,8 +14,8 @@ Status: In review
 - [x] M0-T01: The `plan` job passes no `container_image`.
 - [x] M0-T02: [`test_infrastructure_plan.py`](../../../.github/ci/tests/test_infrastructure_plan.py).
 - [x] M0-T03: Terraform README, CI workflows and Testing docs.
-- [ ] M0-T04: This pull request's `Plan real infrastructure` job reports no changes.
-- [ ] M0-T05: Pull-request CI green.
+- [x] M0-T04: This pull request's `Plan real infrastructure` job reports no changes.
+- [x] M0-T05: Pull-request CI green.
 
 ## Evidence ledger
 
@@ -25,3 +25,5 @@ Status: In review
 | M0 | Last eight `master` applies, through run [51138314281](https://github.com/irregularthanis/ggpo-next/actions/runs/51138314281) | OCI | `0 added, 0 changed, 0 destroyed` |
 | M0-T02 | `test_infrastructure_plan.py` against the old workflow, then the new one | Linux | 1 failure (`plan` passes `container_image`); 3 of 3 pass |
 | M0 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 128 tests pass |
+| M0-T04 | `Plan real infrastructure` on this pull request, run [51141361326](https://github.com/irregularthanis/ggpo-next/actions/runs/51141361326) (job [157938425120](https://github.com/irregularthanis/ggpo-next/actions/runs/51141361326/job/157938425120)) | OCI | `Server image: pinned default from envs/prod/variables.tf`; `No changes. Your infrastructure matches the configuration.` |
+| M0-T05 | Checks on this pull request at `ca8ab26` | All | 24 pass, 24 skipped (areas this change does not touch), none failing |
