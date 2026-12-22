@@ -10,6 +10,12 @@
 #include "backends/synctest.h"
 #include "backends/spectator.h"
 #include "ggponet.h"
+#include "game_input.h"
+
+// Every input crosses the library in a GameInput, whose buffer holds
+// GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS bytes: one player's input in a
+// session, all players' inputs in a SyncTest frame or a spectator's frame.
+static const int kMaxInputBytes = GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS;
 
 void
 ggpo_log(GGPOSession *ggpo, const char *fmt, ...)
@@ -36,6 +42,10 @@ ggpo_start_session(GGPOSession **session,
                    int input_size,
                    unsigned short localport)
 {
+   if (input_size < 1 || input_size > kMaxInputBytes) {
+      *session = NULL;
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    *session= (GGPOSession *)new Peer2PeerBackend(cb,
                                                  game,
                                                  localport,
@@ -65,6 +75,10 @@ ggpo_start_synctest(GGPOSession **ggpo,
                     int input_size,
                     int frames)
 {
+   if (input_size < 1 || num_players < 1 || input_size * num_players > kMaxInputBytes) {
+      *ggpo = NULL;
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    *ggpo = (GGPOSession *)new SyncTestBackend(cb, game, frames, num_players);
    return GGPO_OK;
 }
@@ -181,6 +195,10 @@ GGPOErrorCode ggpo_start_spectating(GGPOSession **session,
                                     char *host_ip,
                                     unsigned short host_port)
 {
+   if (input_size < 1 || num_players < 1 || input_size * num_players > kMaxInputBytes) {
+      *session = NULL;
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    *session= (GGPOSession *)new SpectatorBackend(cb,
                                                  game,
                                                  local_port,

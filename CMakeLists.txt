@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.10)
+# 3.13: target_link_options (MinGW static runtime).
+cmake_minimum_required(VERSION 3.13)
 
 # macOS binaries load on macOS 11 Big Sur and later. Must precede project().
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)

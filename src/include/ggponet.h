@@ -247,9 +247,11 @@ typedef struct {
    bool (GGPO_CALL *load_game_state)(unsigned char *buffer, int len);
 
    /*
-    * log_game_state - Used in diagnostic testing.  The client should use
-    * the ggpo_log function to write the contents of the specified save
-    * state in a human readible form.
+    * log_game_state - Used in diagnostic testing.  The client should write
+    * the contents of the specified save state, in a human readible form, to
+    * the file named by filename.  SyncTest calls it on a mismatch, once
+    * ggpo_set_synctest_logging is on.  (ggpo_log calls made while a frame
+    * runs go to that frame's synclogs/log-*.log file, since 1.1.0.)
     */
    bool (GGPO_CALL *log_game_state)(char *filename, unsigned char *buffer, int len);
 
@@ -343,6 +345,9 @@ typedef struct GGPONetworkStats {
  * disconnects, you must start a new session.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
+ * Since 1.1.0 it must be 1 to 18 bytes, or GGPO_ERRORCODE_INVALID_REQUEST is
+ * returned and *session is NULL.  A session with spectators also needs
+ * input_size * num_players <= 18; ggpo_add_player rejects a spectator otherwise.
  *
  * local_port - The port GGPO should bind to for UDP traffic.
  */
@@ -392,6 +397,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_player(GGPOSession *session,
  * disconnects, you must start a new session.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
+ * Since 1.1.0 input_size * num_players must be at most 18 bytes, or
+ * GGPO_ERRORCODE_INVALID_REQUEST is returned and *session is NULL.
  *
  * frames - The number of frames to run before verifying the prediction.  The
  * recommended value is 1; it must be between 1 and 9, because only 10 saved
@@ -422,6 +429,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_synctest(GGPOSession **session,
  * disconnects, you must start a new session.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
+ * Since 1.1.0 input_size * num_players must be at most 18 bytes, or
+ * GGPO_ERRORCODE_INVALID_REQUEST is returned and *session is NULL.
  *
  * local_port - The port GGPO should bind to for UDP traffic.
  *

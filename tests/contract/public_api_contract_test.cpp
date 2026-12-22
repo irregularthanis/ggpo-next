@@ -184,9 +184,83 @@ static void TestBackendLifecycle()
    Check(ggpo_close_session(session) == GGPO_OK, "spectator session closes");
 }
 
+// Since 1.1.0 inputs that do not fit GGPO's 18-byte input buffer are
+// rejected up front instead of overrunning it: one player's input in a
+// session, all players' inputs for SyncTest, spectating and spectators.
+static void TestInputSizeLimits()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   GGPOSession *session = 0;
+   GGPOPlayer player;
+   GGPOPlayerHandle handle = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-input-size";
+   char host[] = "127.0.0.1";
+   unsigned char input[19];
+   memset(input, 1, sizeof(input));
+
+   session = (GGPOSession *)&callbacks;
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 19, 7010) ==
+            GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "P2P rejects a per-player input above 18 bytes and returns no session");
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 0, 7010) ==
+            GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "P2P rejects an empty input");
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 18, 7010) == GGPO_OK &&
+            session != 0,
+         "P2P accepts an 18-byte per-player input");
+   Check(ggpo_close_session(session) == GGPO_OK, "18-byte P2P session closes");
+
+   session = 0;
+   Check(ggpo_start_session(&session, &callbacks, game, 4, 5, 7011) == GGPO_OK,
+         "P2P accepts 4 players x 5 bytes without spectators");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_SPECTATOR;
+   strcpy(player.u.remote.ip_address, host);
+   player.u.remote.port = 7012;
+   Check(ggpo_add_player(session, &player, &handle) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "P2P rejects a spectator when players x input exceeds 18 bytes");
+   Check(ggpo_close_session(session) == GGPO_OK, "4x5 P2P session closes");
+
+   session = 0;
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 9, 7013) == GGPO_OK,
+         "P2P accepts 2 players x 9 bytes");
+   Check(ggpo_add_player(session, &player, &handle) == GGPO_OK,
+         "P2P accepts a spectator when players x input is 18 bytes");
+   Check(ggpo_close_session(session) == GGPO_OK, "2x9 P2P session closes");
+
+   session = 0;
+   Check(ggpo_start_synctest(&session, &callbacks, game, 4, 5, 1) ==
+            GGPO_ERRORCODE_INVALID_REQUEST && session == 0,
+         "SyncTest rejects players x input above 18 bytes");
+   Check(ggpo_start_synctest(&session, &callbacks, game, 2, 9, 1) == GGPO_OK,
+         "SyncTest accepts 2 players x 9 bytes");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 2;
+   Check(ggpo_add_player(session, &player, &handle) == GGPO_OK,
+         "SyncTest registers player two");
+   ggpo_idle(session, 0);
+   Check(ggpo_add_local_input(session, handle, input, 10) ==
+            GGPO_ERRORCODE_INVALID_REQUEST,
+         "SyncTest rejects a local input that would end past the buffer");
+   Check(ggpo_add_local_input(session, handle, input, 9) == GGPO_OK,
+         "SyncTest accepts player two's 9-byte input");
+   Check(ggpo_close_session(session) == GGPO_OK, "SyncTest session closes");
+
+   session = 0;
+   Check(ggpo_start_spectating(&session, &callbacks, game, 4, 5, 7014,
+                                host, 7015) == GGPO_ERRORCODE_INVALID_REQUEST &&
+            session == 0,
+         "spectating rejects players x input above 18 bytes");
+}
+
 int main()
 {
    TestInvalidSessionGuards();
    TestBackendLifecycle();
+   TestInputSizeLimits();
    return failures == 0 ? 0 : 1;
 }

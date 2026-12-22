@@ -68,7 +68,10 @@ four-platform match through the deployed server.
 
 - A diagnostic handler: assertions, network failures and SyncTest mismatches
   reach the game instead of only GGPO's log or dialog.
-- SyncTest results through the API, with its per-frame logs opt-in.
+- SyncTest results through the API, with its per-frame logs opt-in; those
+  logs now carry the game's `ggpo_log` lines.
+- Inputs too large for GGPO's 18-byte input buffer are rejected with an error
+  code instead of overrunning it.
 - Closing a session tells the other players at once instead of leaving them
   to time out.
 - Raising the frame delay mid-session works.
