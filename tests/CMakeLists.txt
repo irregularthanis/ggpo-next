@@ -5,12 +5,14 @@ add_test(NAME cross_host_result_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_result_schema.py
 )
+set_tests_properties(cross_host_result_contract PROPERTIES LABELS "portable;e2e")
 
 # Reject incomplete matrices and unauthenticated or unsafe control requests.
 add_test(NAME cross_host_orchestration_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_orchestration.py
 )
+set_tests_properties(cross_host_orchestration_contract PROPERTIES LABELS "portable;e2e")
 
 # Vector War matchmaking server: protocol vectors, pairing rules, loopback UDP.
 add_test(NAME matchmaking_server_contract
@@ -39,12 +41,14 @@ add_test(NAME cross_host_rendezvous_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_rendezvous.py
 )
+set_tests_properties(cross_host_rendezvous_contract PROPERTIES LABELS "portable;e2e")
 
 # End-of-run cleanup removes exactly this run's rendezvous deployments.
 add_test(NAME cross_host_rendezvous_cleanup_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_rendezvous_cleanup.py
 )
+set_tests_properties(cross_host_rendezvous_cleanup_contract PROPERTIES LABELS "portable;e2e")
 
 # The embedder-contract harness prints each run's output and results whenever
 # an outcome differs from the expected one (peers stubbed, no build needed).

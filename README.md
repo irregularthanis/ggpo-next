@@ -118,8 +118,9 @@ platforms and packaging added around them.
 
 From 1.1.0 on, GGPO NEXT can change behavior, and in a later release could
 also change the ABI, where that fixes a bug or helps every game that embeds
-it. 1.1.0 changes behavior only, and its exports and public structures only
-gain additions: for example, SyncTest no longer writes log files unless asked
+it. 1.1.0 changes behavior only, and the exports and public structures of
+`ggponet.h` only gain additions (the one export removed, `ggpo_client_chat`,
+was never declared): for example, SyncTest no longer writes log files unless asked
 to, and closing a session now tells the other players at once. See
 [Upgrading from 1.0.0](doc/DeveloperGuide.md#upgrading-from-100) and each
 release's notes for what changed. If you need the original behavior, stay on 1.0.0.

@@ -132,15 +132,6 @@ ggpo_advance_frame(GGPOSession *ggpo)
 }
 
 GGPOErrorCode
-ggpo_client_chat(GGPOSession *ggpo, char *text)
-{
-   if (!ggpo) {
-      return GGPO_ERRORCODE_INVALID_SESSION;
-   }
-   return ggpo->Chat(text);
-}
-
-GGPOErrorCode
 ggpo_get_network_stats(GGPOSession *ggpo,
                        GGPOPlayerHandle player,
                        GGPONetworkStats *stats)

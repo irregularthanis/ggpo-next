@@ -301,7 +301,7 @@ are identical on LP64; see the
 
 | Test | Code | What it tests |
 | --- | --- | --- |
-| `linux_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) |
+| `linux_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) and no C++-mangled global `ggpo_*` function (since 1.1.0) |
 | `linux_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | SDL2 frontend with `SDL_VIDEODRIVER=dummy`: bounds, input, renderer, the start screen driven with synthetic input, and the legend swatch color read back |
 | `linux_vectorwar_frontend_smoke` | `VectorWar --frontend-smoke` | The SDL app opens and closes its window and renderer (`SDL_VIDEODRIVER=dummy`) |
 
@@ -335,10 +335,13 @@ UBSan.
 Sanitizer findings fail immediately and the workflow retains CTest evidence.
 On Linux the script sets `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1` and
 `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`; the Windows MSVC job sets
-`ASAN_OPTIONS=halt_on_error=1:detect_stack_use_after_return=1`. The Android job
-sets neither, and the device launcher forwards only `GGPO_*` and
-`VW_HEADLESS_*` variables, so an Android UBSan finding is printed but does not
-fail its test (ASan errors still abort). A sanitizer build
+`ASAN_OPTIONS=halt_on_error=1:detect_stack_use_after_return=1`. Since 1.1.0 the
+Android job sets `ASAN_OPTIONS=halt_on_error=1` and the Linux `UBSAN_OPTIONS`,
+and [`run_on_device.py`](../../tests/android/run_on_device.py) forwards both to
+the device, so an Android UBSan finding fails its test too. It leaves out
+`detect_leaks`: LLVM builds no LeakSanitizer into Android runtimes for API
+levels below 28, and `detect_leaks=1` there aborts every process at startup.
+A sanitizer build
 configured by hand needs the same variables: without them UBSan prints its
 finding and carries on, the test still passes, and CTest hides the output.
 
@@ -369,7 +372,7 @@ Runs every [shared test](#shared-tests) with the `macos_` prefix, plus:
 
 | Test | Code | What it tests |
 | --- | --- | --- |
-| `macos_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | `libGGPO.dylib` exports exactly the frozen `ggpo_*` symbols (Mach-O names without the leading underscore) |
+| `macos_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | `libGGPO.dylib` exports exactly the frozen `ggpo_*` symbols (Mach-O names without the leading underscore) and no C++-mangled global `ggpo_*` function (since 1.1.0) |
 
 | `macos_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | The app's SDL2 frontend on the dummy driver: bounds, renderer, input, clock, start screen and legend |
 | `macos_vectorwar_frontend_smoke` | `VectorWar.app --frontend-smoke` | The real app bundle opens and closes its SDL window and renderer |
@@ -446,7 +449,7 @@ packaged app.
 
 | Test | Code | What it tests |
 | --- | --- | --- |
-| `android_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) |
+| `android_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) and no C++-mangled global `ggpo_*` function (since 1.1.0) |
 | `android_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | The APK's SDL2 frontend on the dummy driver: bounds, renderer, input, clock, start screen and legend |
 
 #### Android: run locally
@@ -564,7 +567,7 @@ libraries, which is the default.
 | `cross_host_orchestration_contract` | [`test_orchestration.py`](../../tests/e2e/test_orchestration.py) | E2E matrix completeness and control-request authentication |
 | `cross_host_rendezvous_contract` | [`test_rendezvous.py`](../../tests/e2e/test_rendezvous.py) | E2E rendezvous record fails closed on stale or duplicate data; discovery backs off, and a rate-limited request waits for the reset within a bounded budget |
 | `cross_host_rendezvous_cleanup_contract` | [`test_rendezvous_cleanup.py`](../../tests/e2e/test_rendezvous_cleanup.py) | The end-of-run cleanup removes exactly this run's rendezvous deployments |
-| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), the release packaging pins (Ubuntu 22.04 image, glibc 2.35 ceiling, NDK r27; [`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py)), status functions only in `if:` in every workflow ([`test_workflow_expressions.py`](../../.github/ci/tests/test_workflow_expressions.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
+| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), the release packaging pins (Ubuntu 22.04 image, glibc 2.35 ceiling, NDK r27; [`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py)), CTest labels on every fixed-name test ([`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py)), the Android sanitizer options and their forwarding to the device ([`test_android_sanitizer_options.py`](../../.github/ci/tests/test_android_sanitizer_options.py)), status functions only in `if:` in every workflow ([`test_workflow_expressions.py`](../../.github/ci/tests/test_workflow_expressions.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
 | `public_multiplatform_game_contract` | [`test_public_multiplatform_game.py`](../../tests/e2e/test_public_multiplatform_game.py) | Public multi-platform game harness: server parsing, peer command line, and the validator that decides whether the live match converged |
 | `fake_platform_synctest` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp), [`platform_fake.cpp`](../../tests/platform/fake/platform_fake.cpp) | Production rollback core runs with no OS adapter at all |
 | `fake_platform_contract` | [`platform_fake_test.cpp`](../../tests/platform/fake/platform_fake_test.cpp) | The deterministic fake adapter itself: virtual time, fallbacks, failures |
@@ -1136,8 +1139,10 @@ ctest --test-dir build -L native --output-on-failure
 ctest --test-dir build -L abi --output-on-failure   # public/packet layout and export fixtures
 ```
 
-The `cross_host_*` contracts have no label, so `-L` selections skip them; run
-them by name (`ctest -R cross_host_`).
+Since 1.1.0 every test registered under a fixed name has a label, the
+`cross_host_*` contracts included (`portable` and `e2e`), so `-L portable` runs
+them; [`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py) keeps
+a new test from landing without one.
 
 ### Evidence and interpretation
 

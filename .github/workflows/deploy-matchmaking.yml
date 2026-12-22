@@ -28,7 +28,7 @@ on:
         options: [apply, plan, destroy]
         default: apply
       container_image:
-        description: "Image to run, pinned by digest; empty = current :latest resolved to its digest"
+        description: "Image to run, pinned by digest; empty = the digest pinned in infra/terraform/envs/prod/variables.tf"
         type: string
         required: false
         default: ""
