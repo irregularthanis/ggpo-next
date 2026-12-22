@@ -16,6 +16,9 @@
 // GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS bytes: one player's input in a
 // session, all players' inputs in a SyncTest frame or a spectator's frame.
 static const int kMaxInputBytes = GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS;
+// SyncTest rolls back `frames` frames into Sync's saved-state ring
+// (MAX_PREDICTION_FRAMES + 2 slots), which must still hold the oldest one.
+static const int kMaxSyncTestFrames = MAX_PREDICTION_FRAMES + 1;
 
 void
 ggpo_log(GGPOSession *ggpo, const char *fmt, ...)
@@ -42,7 +45,8 @@ ggpo_start_session(GGPOSession **session,
                    int input_size,
                    unsigned short localport)
 {
-   if (input_size < 1 || input_size > kMaxInputBytes) {
+   if (input_size < 1 || input_size > kMaxInputBytes ||
+       num_players < 1 || num_players > GGPO_MAX_PLAYERS) {
       *session = NULL;
       return GGPO_ERRORCODE_INVALID_REQUEST;
    }
@@ -75,7 +79,9 @@ ggpo_start_synctest(GGPOSession **ggpo,
                     int input_size,
                     int frames)
 {
-   if (input_size < 1 || num_players < 1 || input_size * num_players > kMaxInputBytes) {
+   if (input_size < 1 || num_players < 1 || num_players > GGPO_MAX_PLAYERS ||
+       input_size * num_players > kMaxInputBytes ||
+       frames < 1 || frames > kMaxSyncTestFrames) {
       *ggpo = NULL;
       return GGPO_ERRORCODE_INVALID_REQUEST;
    }
@@ -195,7 +201,8 @@ GGPOErrorCode ggpo_start_spectating(GGPOSession **session,
                                     char *host_ip,
                                     unsigned short host_port)
 {
-   if (input_size < 1 || num_players < 1 || input_size * num_players > kMaxInputBytes) {
+   if (input_size < 1 || num_players < 1 || num_players > GGPO_MAX_PLAYERS ||
+       input_size * num_players > kMaxInputBytes) {
       *session = NULL;
       return GGPO_ERRORCODE_INVALID_REQUEST;
    }

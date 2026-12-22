@@ -122,6 +122,20 @@ int main()
          "polling without a buffer");
    Check(ggpo_poll_app_message(session, NULL, NULL, NULL, data, NULL) == 0,
          "nothing waiting");
+
+   // Since 1.1.0 a remote player who left stays NOT_SYNCHRONIZED, also after
+   // the 5-second shutdown timer; 1.0.0 then reported an invalid handle.
+   Check(ggpo_disconnect_player(session, remote) == GGPO_OK, "the remote player leaves");
+   Check(ggpo_send_app_message(session, remote, 0, 0, data, 1) == GGPO_ERRORCODE_NOT_SYNCHRONIZED,
+         "a player who left is not synchronized");
+   ggpo_test::SetFakeTimeMs(ggpo_platform::MonotonicTimeMs() + 6000);
+   ggpo_idle(session, 0);
+   Check(ggpo_send_app_message(session, remote, 0, 0, data, 1) == GGPO_ERRORCODE_NOT_SYNCHRONIZED,
+         "a player who left is still not synchronized after the shutdown timer");
+   Check(ggpo_enable_app_messages(session, remote, 0) == GGPO_OK,
+         "a player who left can still be disabled");
+   Check(ggpo_send_app_message(session, remote, 0, 0, data, 1) == GGPO_ERRORCODE_INVALID_REQUEST,
+         "a player who left and is disabled is refused as not enabled");
    ggpo_close_session(session);
 
    if (failures == 0) {

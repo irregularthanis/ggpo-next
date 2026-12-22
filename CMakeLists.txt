@@ -89,13 +89,15 @@ if(BUILD_TESTING AND GGPO_BUILD_SDK)
 				ggpo_windows_public_layout
 				ggpo_windows_packet_layout
 				ggpo_windows_synctest_smoke
-				ggpo_windows_peer_smoke)
+				ggpo_windows_peer_smoke
+				ggpo_windows_spectator_smoke)
 		else()
 			set(GGPO_PLATFORM_TEST_TARGETS
 				ggpo_${GGPO_POSIX_TEST_PREFIX}_public_layout
 				ggpo_${GGPO_POSIX_TEST_PREFIX}_packet_layout
 				ggpo_${GGPO_POSIX_TEST_PREFIX}_synctest_smoke
-				ggpo_${GGPO_POSIX_TEST_PREFIX}_peer_smoke)
+				ggpo_${GGPO_POSIX_TEST_PREFIX}_peer_smoke
+				ggpo_${GGPO_POSIX_TEST_PREFIX}_spectator_smoke)
 		endif()
 		# The registered frontend lifecycle test must not race its executable link.
 		if(TARGET VectorWar)

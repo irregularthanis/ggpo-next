@@ -93,7 +93,11 @@ the `Synchronzied` event (spelled as in
 state in that enum is never entered. The disconnect timeouts are checked only
 in `Running`, so a peer that never answers the handshake stays in `Syncing`
 until the game disconnects it. Handshake requests carry a random value, which
-replies echo; the endpoint's identity is the header's `magic`. The request's
+replies echo; the endpoint's identity is the header's `magic`. Since 1.1.0
+both come from GGPO's own generator, seeded once per process, instead of the
+C library's `rand()`, so GGPO no longer draws from a game's `rand()`
+sequence, and builds other than the Windows DLL, which seeds `rand()` when it
+loads as in 1.0.0, no longer start every process with the same values. The request's
 `remote_magic` and `remote_endpoint` fields are in the layout but unused. See
 [`OnSyncRequest`](../../src/lib/ggpo/network/udp_proto.cpp) and
 [`OnSyncReply`](../../src/lib/ggpo/network/udp_proto.cpp).
@@ -139,6 +143,19 @@ piggybacked acknowledgement. Peers always carry the acknowledgement on an
 `Input` message, resent every `RUNNING_RETRY_INTERVAL` even when it holds no new
 frames; only a spectator, which sends no input, acknowledges with `InputAck`.
 
+Since 1.1.0 an `Input` message is checked before it changes anything, and
+dropped whole when it fails: an input size outside 1 to 18 bytes, a bit
+stream that ends inside an entry or names a bit past the input size, a first
+frame past the next one expected, or a connect status that goes backwards.
+1.0.0 failed an assertion or wrote past its input buffer on such a packet. A
+dropped packet does not count as traffic for the disconnect timers. The
+backends also drop a decoded input whose size is not the session's.
+
+The unacknowledged history holds 64 frames. Players never reach that (the
+prediction limit stops the sender first), but a spectator that stops
+acknowledging can: since 1.1.0 its endpoint is then disconnected, as if it
+had timed out, instead of failing an assertion in the host.
+
 ```mermaid
 sequenceDiagram
     participant A as Peer A
@@ -171,8 +188,21 @@ an interruption. The peer backend maps
 these to public [`GGPOEvent`](../../src/include/ggponet.h) notifications and updates
 the per-player connect-status frame used by synchronization.
 
+Since 1.1.0 the timers compare elapsed time (`now - last > interval`), so they
+stay right when the 32-bit millisecond clock wraps; on Windows that clock
+counts from boot and wraps every 49.7 days, and in 1.0.0 every running peer
+that had sent a packet in the last timeout's span before the wrap was
+disconnected at once. A notify start at or past the disconnect timeout sends no
+`NetworkInterrupted` event, whose countdown would be zero or negative; the
+disconnect comes alone.
+
+A spectator session watches its host with the same timers since 1.1.0: a
+5000 ms disconnect timeout with the notice at 750 ms, P2P's defaults. In
+1.0.0 a spectator had no timeout and waited forever for a host that was gone.
+
 A peer that closes its session says goodbye (since 1.1.0):
-`ggpo_close_session` makes every running player endpoint send three `Input`
+`ggpo_close_session` makes every running player endpoint, and since 1.1.0
+every spectator endpoint, send three `Input`
 messages with `disconnect_requested` set, each with its own sequence number,
 and nothing more afterwards. The receiver already treats that bit as "the
 peer left" and disconnects it at once, so this needs no new message type and
@@ -184,6 +214,9 @@ lost datagram; if all three are lost, the disconnect timeout still applies.
 The current protocol has no encryption, authentication, replay protection, relay,
 or NAT traversal (Vector War layers relay and hole punching around it in the
 application; see [Matchmaking](Matchmaking.md)). It accepts application-provided IPv4 endpoints and exchanges
-packed native structures over UDP. A production integration should treat remote
+packed native structures over UDP. `Input` messages are validated since 1.1.0
+(see [Input delivery and acknowledgement](#input-delivery-and-acknowledgement)),
+which stops a malformed packet from corrupting memory, but not a peer that
+sends valid, false inputs. A production integration should treat remote
 packets as untrusted and assess length validation, endian assumptions, structure
 layout, denial-of-service limits, and protocol versioning before Internet exposure.

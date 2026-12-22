@@ -24,12 +24,18 @@ struct ggpo_platform::UdpSocket::Impl {
    Impl() : socket(INVALID_SOCKET), last_error(0) { }
 };
 
+#ifdef GGPO_SDK_EXPORT
+// Only GGPO.dll has an entry point, as in 1.0.0: it seeds the C library's
+// rand() of the loading thread, which a game may rely on. The static library
+// has none since 1.1.0, so it links into a consumer DLL that defines its own
+// DllMain. GGPO's protocol no longer uses rand() (udp_proto.cpp).
 BOOL WINAPI
 DllMain(HINSTANCE, DWORD, LPVOID)
 {
    srand(ggpo_platform::MonotonicTimeMs() + ggpo_platform::ProcessId());
    return TRUE;
 }
+#endif
 
 uint32
 ggpo_platform::MonotonicTimeMs()

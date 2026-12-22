@@ -24,6 +24,7 @@ SyncTestBackend::SyncTestBackend(GGPOSessionCallbacks *cb,
    _logging = false;
    _mismatches = 0;
    _first_mismatch_frame = GameInput::NullFrame;
+   _last_mismatch_frame = GameInput::NullFrame;
    _current_input.erase();
    snprintf(_game, ARRAY_SIZE(_game), "%s", gamename);
 
@@ -43,6 +44,12 @@ SyncTestBackend::SyncTestBackend(GGPOSessionCallbacks *cb,
 
 SyncTestBackend::~SyncTestBackend()
 {
+   // Frames saved since the last check are still queued (since 1.1.0 they
+   // are freed here instead of leaking).
+   while (!_saved_frames.empty()) {
+      free(_saved_frames.front().buf);
+      _saved_frames.pop();
+   }
 }
 
 GGPOErrorCode
@@ -91,6 +98,9 @@ SyncTestBackend::SyncInput(void *values,
                            int size,
                            int *disconnect_flags)
 {
+   if (!values || size < 0) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    BeginLog(false);
    if (_rollingback) {
       _last_input = _saved_frames.front().input;
@@ -131,9 +141,15 @@ SyncTestBackend::IncrementFrame(void)
    SavedInfo info;
    info.frame = frame;
    info.input = _last_input;
-   info.cbuf = _sync.GetLastSavedFrame().cbuf;
-   info.buf = (char *)malloc(info.cbuf);
-   memcpy(info.buf, _sync.GetLastSavedFrame().buf, info.cbuf);
+   // A save_game_state that failed may leave no buffer; keep an empty copy
+   // instead of copying from NULL (since 1.1.0).
+   info.cbuf = 0;
+   info.buf = NULL;
+   if (_sync.GetLastSavedFrame().buf && _sync.GetLastSavedFrame().cbuf > 0) {
+      info.cbuf = _sync.GetLastSavedFrame().cbuf;
+      info.buf = (char *)malloc(info.cbuf);
+      memcpy(info.buf, _sync.GetLastSavedFrame().buf, info.cbuf);
+   }
    info.checksum = _sync.GetLastSavedFrame().checksum;
    _saved_frames.push(info);
 
@@ -179,8 +195,13 @@ SyncTestBackend::RaiseSyncError(int frame, const char *fmt, ...)
    vsnprintf(buf, ARRAY_SIZE(buf), fmt, args);
    va_end(args);
 
-   if (_mismatches++ == 0) {
-      _first_mismatch_frame = frame;
+   // Count frames, not reports: a frame whose number and checksum both
+   // differ is one mismatch (since 1.1.0).
+   if (frame != _last_mismatch_frame) {
+      if (_mismatches++ == 0) {
+         _first_mismatch_frame = frame;
+      }
+      _last_mismatch_frame = frame;
    }
    puts(buf);
    EndLog();

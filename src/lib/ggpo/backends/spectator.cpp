@@ -7,6 +7,10 @@
 
 #include "spectator.h"
 
+// The same defaults as Peer2PeerBackend (p2p.cpp).
+static const int SPECTATOR_DISCONNECT_TIMEOUT      = 5000;
+static const int SPECTATOR_DISCONNECT_NOTIFY_START = 750;
+
 SpectatorBackend::SpectatorBackend(GGPOSessionCallbacks *cb,
                                    const char* gamename,
                                    uint16 localport,
@@ -34,6 +38,10 @@ SpectatorBackend::SpectatorBackend(GGPOSessionCallbacks *cb,
     * Init the host endpoint
     */
    _host.Init(&_udp, _poll, 0, hostip, hostport, NULL);
+   // Since 1.1.0 a spectator notices a host that went silent, with P2P's
+   // defaults; 1.0.0 had no timeout, so it waited forever.
+   _host.SetDisconnectTimeout(SPECTATOR_DISCONNECT_TIMEOUT);
+   _host.SetDisconnectNotifyStart(SPECTATOR_DISCONNECT_NOTIFY_START);
    _host.Synchronize();
 
    /*
@@ -60,6 +68,9 @@ SpectatorBackend::SyncInput(void *values,
                             int size,
                             int *disconnect_flags)
 {
+   if (!values || size < _input_size * _num_players) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    // Wait until we've started to return inputs.
    if (_synchronizing) {
       return GGPO_ERRORCODE_NOT_SYNCHRONIZED;
@@ -76,7 +87,6 @@ SpectatorBackend::SyncInput(void *values,
       return GGPO_ERRORCODE_GENERAL_FAILURE;
    }
 
-   ASSERT(size >= _input_size * _num_players);
    memcpy(values, input.bits, _input_size * _num_players);
    if (disconnect_flags) {
       *disconnect_flags = 0; // xxx: should get them from the host!
@@ -156,6 +166,12 @@ SpectatorBackend::OnUdpProtocolEvent(UdpProtocol::Event &evt)
 
    case UdpProtocol::Event::Input:
       GameInput& input = evt.u.input.input;
+      if (input.size != _input_size * _num_players) {
+         // A host configured differently, or a corrupt packet.
+         Log("dropping host input of %d bytes (expected %d)\n",
+             input.size, _input_size * _num_players);
+         break;
+      }
 
       _host.SetLocalFrameNumber(input.frame);
       _host.SendInputAck();

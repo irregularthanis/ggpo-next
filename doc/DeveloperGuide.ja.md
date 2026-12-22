@@ -826,6 +826,13 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 | 新機能: [アプリケーションメッセージ](#send-application-messages) | 任意。有効にするのは1.1.0以降のプレイヤーに対してだけにしてください |
 | Linux、macOS、Androidの共有ライブラリは、C++のマングル名でエクスポートされていた`ggpo_client_chat`をエクスポートしなくなりました。これは`ggponet.h`で宣言されたことのない、何もしない関数です（Windowsではエクスポートされていませんでした） | 自分で宣言して呼び出していない限り、対応は不要です。呼び出している場合は削除してください |
 | GGPOの18バイトの入力バッファーに収まらない入力は拒否されます。`input_size`が18を超える`ggpo_start_session`、`input_size × num_players`が18を超える`ggpo_start_synctest`・`ggpo_start_spectating`、およびそのようなP2Pセッションへの観戦者の追加は`GGPO_ERRORCODE_INVALID_REQUEST`を返します | 収まる入力では対応は不要です。1.0.0ではアサーションに失敗するか、メモリを越えて書き込んでいました |
+| 不正な引数がさらに`GGPO_ERRORCODE_INVALID_REQUEST`で拒否されます。すべての`ggpo_start_*`で1から`GGPO_MAX_PLAYERS`の範囲外の`num_players`、1から9の範囲外のSyncTestの`frames`、`ggpo_add_local_input`（P2P）と`ggpo_synchronize_input`へのNULLまたはサイズの合わないバッファー、負の`ggpo_set_frame_delay`が対象です | 正しい呼び出しでは対応は不要です。1.0.0ではアサーションに失敗するか、バッファーの外を読むか、入力を誤ったフレームに置いていました |
+| 壊れた`Input`パケットや細工された`Input`パケットは破棄され、確認応答を返さなくなった観戦者は切断されます（[ネットワーク](architecture/Networking.md#input-delivery-and-acknowledgement)（英語）を参照） | 対応は不要です。1.0.0ではアサーションに失敗するか、入力バッファーの外に書き込んでいました |
+| 観戦者はホストの退出を知ることができます。ホストのセッションを閉じると観戦者に通知され、観戦セッションは5000 ms（750 msで通知）でタイムアウトします | 観戦セッションでも`GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`を処理してください。1.0.0では観戦者には届きませんでした |
+| 切断タイマーは32ビットのミリ秒クロックの一周（Windowsでは起動から49.7日）を越えても正しく動きます。通知開始がタイムアウト以上の場合は`GGPO_EVENTCODE_CONNECTION_INTERRUPTED`を送りません | 対応は不要です |
+| 退出したリモートプレイヤーは`ggpo_send_app_message`で`NOT_SYNCHRONIZED`のままで、`ggpo_enable_app_messages`も受け付けます。届いていたメッセージは引き続き受け取れます | 5秒のシャットダウンタイマーの後の`INVALID_PLAYER_HANDLE`を「退出」とみなしていた場合は、代わりに切断イベントを使ってください |
+| SyncTestは、フレーム番号とチェックサムの両方が異なるフレームを1回と数えます。バッファーを残さずに失敗した`save_game_state`でクラッシュしなくなりました | 対応は不要です |
+| Windowsの静的ライブラリには`DllMain`がなくなり、`DllMain`を定義するDLLにもリンクできます。`GGPO.dll`には残っています | 対応は不要です |
 | SyncTestのログを有効にすると、`ggpo_log`の行はそのフレームの`synclogs/`のファイルに書き込まれます | 対応は不要です。[SyncTestの節](#use-the-ggpo-synctest-feature--a-lot)のとおり比較できます |
 | シングル構成のCMakeビルド（Ninja、Makefile）で`CMAKE_BUILD_TYPE`を指定しない場合はReleaseになります。ソースからGGPOをビルドするにはCMake 3.13が必要です（このガイドの`cmake --install`コマンドには3.15が必要です） | 最適化しないビルドには`-DCMAKE_BUILD_TYPE=Debug`を指定してください |
 | Linuxパッケージにはglibc 2.35以降が必要です（1.0.0は2.38が必要でした） | 対応は不要です。対応するシステムが増えました |

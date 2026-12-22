@@ -342,7 +342,9 @@ typedef struct GGPONetworkStats {
  *
  * num_players - The number of players which will be in this game.  The number of players
  * per session is fixed.  If you need to change the number of players or any player
- * disconnects, you must start a new session.
+ * disconnects, you must start a new session.  Since 1.1.0 it must be 1 to
+ * GGPO_MAX_PLAYERS, or GGPO_ERRORCODE_INVALID_REQUEST is returned and *session
+ * is NULL.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
  * Since 1.1.0 it must be 1 to 18 bytes, or GGPO_ERRORCODE_INVALID_REQUEST is
@@ -394,7 +396,9 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_player(GGPOSession *session,
  *
  * num_players - The number of players which will be in this game.  The number of players
  * per session is fixed.  If you need to change the number of players or any player
- * disconnects, you must start a new session.
+ * disconnects, you must start a new session.  Since 1.1.0 it must be 1 to
+ * GGPO_MAX_PLAYERS, or GGPO_ERRORCODE_INVALID_REQUEST is returned and *session
+ * is NULL.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
  * Since 1.1.0 input_size * num_players must be at most 18 bytes, or
@@ -402,7 +406,7 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_player(GGPOSession *session,
  *
  * frames - The number of frames to run before verifying the prediction.  The
  * recommended value is 1; it must be between 1 and 9, because only 10 saved
- * states are kept.
+ * states are kept (enforced since 1.1.0: GGPO_ERRORCODE_INVALID_REQUEST).
  *
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_synctest(GGPOSession **session,
@@ -426,7 +430,9 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_synctest(GGPOSession **session,
  *
  * num_players - The number of players which will be in this game.  The number of players
  * per session is fixed.  If you need to change the number of players or any player
- * disconnects, you must start a new session.
+ * disconnects, you must start a new session.  Since 1.1.0 it must be 1 to
+ * GGPO_MAX_PLAYERS, or GGPO_ERRORCODE_INVALID_REQUEST is returned and *session
+ * is NULL.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
  * Since 1.1.0 input_size * num_players must be at most 18 bytes, or
@@ -438,6 +444,10 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_synctest(GGPOSession **session,
  * player partcipating in the session can serve as a host.
  *
  * host_port - The port of the session on the host
+ *
+ * Since 1.1.0 a spectator reports GGPO_EVENTCODE_DISCONNECTED_FROM_PEER when
+ * the host closes its session, or after 5000 ms without packets from it
+ * (GGPO_EVENTCODE_CONNECTION_INTERRUPTED at 750 ms).
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_spectating(GGPOSession **session,
                                                      GGPOSessionCallbacks *cb,
@@ -451,7 +461,9 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_spectating(GGPOSession **session,
 /*
  * ggpo_close_session --
  * Used to close a session.  You must call ggpo_close_session to
- * free the resources allocated in ggpo_start_session.
+ * free the resources allocated in ggpo_start_session.  Since 1.1.0 a P2P
+ * session first tells its running remote players and spectators that it is
+ * leaving.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_close_session(GGPOSession *);
 
@@ -462,7 +474,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_close_session(GGPOSession *);
  * Change the amount of frames ggpo will delay local input.  Usually called
  * once, before the first call to ggpo_synchronize_input.  Since 1.1.0 the
  * delay may also be raised mid-session; lowering it mid-session drops that
- * player's next local inputs until the queue catches up.
+ * player's next local inputs until the queue catches up.  A negative delay
+ * returns GGPO_ERRORCODE_INVALID_REQUEST since 1.1.0; large ones are not capped.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_frame_delay(GGPOSession *,
                                                     GGPOPlayerHandle player,
@@ -493,7 +506,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_idle(GGPOSession *,
  * values - The controller inputs for this player.
  *
  * size - The size of the controller inputs.  This must be exactly equal to the
- * size passed into ggpo_start_session.
+ * size passed into ggpo_start_session.  Since 1.1.0 a P2P session returns
+ * GGPO_ERRORCODE_INVALID_REQUEST for any other size or a NULL values.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_local_input(GGPOSession *,
                                                     GGPOPlayerHandle player,
@@ -510,7 +524,9 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_local_input(GGPOSession *,
  * inputs for this frame for all players.  The values array must be at
  * least (size * players) large.
  *
- * size - The size of the values array.
+ * size - The size of the values array.  Since 1.1.0 a NULL values, or a size
+ * below input_size * players (P2P and spectator) or below 0 (SyncTest),
+ * returns GGPO_ERRORCODE_INVALID_REQUEST.
  *
  * disconnect_flags - Indicated whether the input in slot (1 << flag) is
  * valid.  If a player has disconnected, the input in the values array for
@@ -708,7 +724,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_synctest_logging(GGPOSession *,
  * ggpo_enable_app_messages --
  *
  * Enables (non-zero) or disables messages to and from one remote player.
- * Disabling discards that player's waiting messages.
+ * Disabling discards that player's waiting messages.  A remote player who has
+ * left keeps its handle here (since 1.1.0).
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_enable_app_messages(GGPOSession *,
                                                         GGPOPlayerHandle player,

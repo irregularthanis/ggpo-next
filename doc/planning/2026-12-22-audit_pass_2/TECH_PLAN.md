@@ -36,6 +36,34 @@ flowchart LR
 
 A doc fix that only becomes true with a later PR lands in that PR.
 
+### M1: library robustness
+
+| Case | 1.0.0 | Since 1.1.0 |
+| --- | --- | --- |
+| A spectator stops acknowledging (A1) | The host fails an assertion when its 64-frame history fills | The spectator's endpoint is disconnected once |
+| A crafted or corrupt `Input` packet (A2) | Assertion, or a write past the input buffer | Dropped whole before it changes anything |
+| Wrong-size or null input buffers (A3) | Assertion, short copy or a read past the buffer | `INVALID_REQUEST`, checked first |
+| `num_players` outside 1–4 (A4) | Accepted; 5 or more overrun 4-entry arrays such as the connect status, and 0 divides by zero in the app-message poll | `INVALID_REQUEST`, `*session` set to `NULL` |
+| SyncTest `frames` outside 1–9 (A5) | Accepted; more saved states than are kept | `INVALID_REQUEST` |
+| Protocol randomness (A6) | The C library's `rand()`, seeded only by the Windows DLL; the static library defines `DllMain` | GGPO's own generator; `DllMain` only in `GGPO.dll` |
+| The host leaves a spectator (A7) | No goodbye, no timeout: the spectator waits forever | Goodbye on close; 5000 ms timeout, notice at 750 ms |
+| A save that leaves no buffer, in SyncTest (A8) | Copy from `NULL` (crash) | Empty copy; loading that frame still stops at an assertion (D2) |
+| Small fixes (A9) | Negative frame delay accepted; timers break at the clock wrap; a zero or negative countdown event; app messages to a departed player return `INVALID_PLAYER_HANDLE` after 5 s; a frame counted twice; leaked saved frames and held-back packet; a NULL log file written to | Rejected; elapsed-time comparisons; no event; `NOT_SYNCHRONIZED` and messages still delivered; counted once; freed; skipped |
+
+```mermaid
+flowchart LR
+    Packet["Input packet"] --> Check{"size, bits,<br/>frame, status<br/>valid?"}
+    Check -- no --> Drop["drop whole<br/>(no timer reset)"]
+    Check -- yes --> Decode["decode and<br/>queue events"]
+    Decode --> Backend{"input size<br/>= session's?"}
+    Backend -- no --> Drop
+    Backend -- yes --> Sync["rollback core"]
+```
+
+Nothing in the ABI changes: no exported function, structure or enum value is
+added, removed or resized. The behavior changes are the return codes and
+events in the table, each documented with "since 1.1.0".
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -53,6 +81,9 @@ skipped frames when the delay rises, among others).
 | `save_game_state` / `load_game_state` results | Return `false` on errors | Documented as ignored (D2); no behavior change |
 | `ggpo_set_frame_delay` range | Changes the delay at run time | The cap must allow its values |
 | `DllMain` in the static library | Links GGPO into its own binaries | Removing it avoids a `DllMain` clash |
+| Packet validation, spectator timeout and goodbye, clock wrap | Two to four players over P2P; spectators relayed by the app | Valid traffic is unchanged; the wire format is unchanged, so its vendored peers interoperate |
+| `ggpo_synchronize_input` buffer checks | Passes players × (input + 4 check bytes) | None |
+| `ggpo_set_frame_delay` negative | Clamps 0–4 | None |
 
 ## Tests
 

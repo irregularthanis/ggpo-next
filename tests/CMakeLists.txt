@@ -267,6 +267,26 @@ set_tests_properties(${GGPO_SMOKE_PREFIX}_peer_negative_contracts PROPERTIES
     LABELS "native;negative"
 )
 
+# Since 1.1.0 a spectator learns that its host left: from the goodbye that
+# ggpo_close_session sends, or after a 5-second timeout when the host goes
+# silent. In-process over loopback; each case owns two fixed ports.
+set(GGPO_SPECTATOR_TARGET ggpo_${GGPO_SMOKE_PREFIX}_spectator_smoke)
+add_executable(${GGPO_SPECTATOR_TARGET} smoke/spectator_smoke.cpp)
+ggpo_configure_test(${GGPO_SPECTATOR_TARGET})
+target_link_libraries(${GGPO_SPECTATOR_TARGET} PRIVATE GGPO::GGPO)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_spectator_host_close
+    COMMAND ${GGPO_SPECTATOR_TARGET} close 24880)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_spectator_host_close PROPERTIES
+    PASS_REGULAR_EXPRESSION "spectator smoke close: pass"
+    TIMEOUT 60
+    LABELS "native;network")
+add_test(NAME ${GGPO_SMOKE_PREFIX}_spectator_host_silent
+    COMMAND ${GGPO_SPECTATOR_TARGET} silent 24882)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_spectator_host_silent PROPERTIES
+    PASS_REGULAR_EXPRESSION "spectator smoke silent: pass"
+    TIMEOUT 60
+    LABELS "native;network")
+
 # Embedder-support contracts (doc/planning/2026-12-14-embedder_support).
 # "master-failure" passes only on the failure measured on master; the
 # milestone that fixes a contract switches it to "pass".
@@ -485,6 +505,16 @@ set_property(TEST app_message_contract APPEND PROPERTY LABELS protocol)
 ggpo_add_portable_contract(ggpo_protocol_contract
     unit/protocol_test.cpp protocol_contract)
 set_property(TEST protocol_contract APPEND PROPERTY LABELS protocol)
+# Since 1.1.0: bad Input packets are dropped, a peer that stops
+# acknowledging is disconnected, and the timers survive the clock wrap.
+ggpo_add_portable_contract(ggpo_robustness_contract
+    unit/robustness_test.cpp robustness_contract)
+target_include_directories(ggpo_robustness_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+# ASSERT exits with status 0, so require the explicit pass line as well.
+set_tests_properties(robustness_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "robustness contract: pass")
+set_property(TEST robustness_contract APPEND PROPERTY LABELS protocol)
 
 # Public wrappers run against production backends and the fake platform so
 # lifecycle/error contracts remain deterministic and socket-free.
@@ -933,6 +963,7 @@ set(GGPO_PORTABLE_TEST_TARGETS
     ggpo_udp_receive_contract
     ggpo_goodbye_contract
     ggpo_app_message_contract
+    ggpo_robustness_contract
     ggpo_app_message_api_contract
     ggpo_public_api_contract
     ggpo_diagnostics_contract
