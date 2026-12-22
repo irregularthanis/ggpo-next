@@ -51,15 +51,27 @@ ProtocolRandom()
  * crafted packet is dropped before it touches any state (since 1.1.0; 1.0.0
  * wrote past GameInput::bits or failed an assertion). Mirrors the decoding
  * loop in OnInput: per frame, (1, on, 8-bit button) entries end with a 0.
+ * expected_size is the input size the backend uses for this endpoint (0 while
+ * unknown).  A peer's first input frame is its frame delay, so the first
+ * packet must start between 0 and GGPO_MAX_FRAME_DELAY (since 1.1.0; 1.0.0
+ * failed an assertion in the input queue, or indexed a spectator's buffer
+ * with a negative frame).
  */
 static bool
-InputBitsAreValid(UdpMsg *msg, int last_received_frame)
+InputBitsAreValid(UdpMsg *msg, int last_received_frame, int expected_size)
 {
    const int size = msg->u.input.input_size;
    if (size < 1 || size > GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS) {
       return false;
    }
-   if (last_received_frame >= 0 && msg->u.input.start_frame > last_received_frame + 1) {
+   if (expected_size > 0 && size != expected_size) {
+      return false;
+   }
+   if (last_received_frame >= 0) {
+      if (msg->u.input.start_frame > (uint32)(last_received_frame + 1)) {
+         return false;
+      }
+   } else if (msg->u.input.start_frame > (uint32)GGPO_MAX_FRAME_DELAY) {
       return false;
    }
    uint8 *bits = (uint8 *)msg->u.input.bits;
@@ -89,6 +101,7 @@ UdpProtocol::UdpProtocol() :
    _udp(NULL),
    _magic_number(0),
    _queue(-1),
+   _expected_input_size(0),
    _remote_magic_number(0),
    _connected(false),
    _send_latency(0),
@@ -207,6 +220,15 @@ UdpProtocol::SendPendingOutput()
       ASSERT(last.frame == -1 || last.frame + 1 == msg->u.input.start_frame);
       for (j = 0; j < _pending_output.size(); j++) {
          GameInput &current = _pending_output.item(j);
+         /*
+          * A frame costs at most (2 + nibble) bits per input bit, plus its
+          * end marker.  Since 1.1.0 frames that might not fit wait for a
+          * later packet (the peer acks what it got); 1.0.0 failed the
+          * assertion below once enough noisy frames were pending.
+          */
+         if (j > 0 && offset + current.size * 8 * (2 + BITVECTOR_NIBBLE_SIZE) + 1 >= MAX_COMPRESSED_BITS) {
+            break;
+         }
          if (memcmp(current.bits, last.bits, current.size) != 0) {
             ASSERT((GAMEINPUT_MAX_BYTES * GAMEINPUT_MAX_PLAYERS * 8) < (1 << BITVECTOR_NIBBLE_SIZE));
             for (i = 0; i < current.size * 8; i++) {
@@ -699,7 +721,16 @@ UdpProtocol::OnSyncReply(UdpMsg *msg, int len)
 bool
 UdpProtocol::OnInput(UdpMsg *msg, int len)
 {
-   if (msg->u.input.num_bits && !InputBitsAreValid(msg, _last_received_input.frame)) {
+   /*
+    * Since 1.1.0 input is ignored until this endpoint has synchronized: the
+    * peer resends it, since nothing is acked yet.  1.0.0 handed it to the
+    * backend, which could fail an assertion before the session started.
+    */
+   if (_current_state == Syncing) {
+      Log("Dropping input received while synchronizing.\n");
+      return false;
+   }
+   if (msg->u.input.num_bits && !InputBitsAreValid(msg, _last_received_input.frame, _expected_input_size)) {
       Log("Dropping input that does not decode.\n");
       return false;
    }
@@ -717,19 +748,23 @@ UdpProtocol::OnInput(UdpMsg *msg, int len)
    } else {
       /*
        * Update the peer connection status if this peer is still considered to be part
-       * of the network. A status that goes backwards, or input that does not
-       * decode, comes from a corrupt or crafted packet: drop it whole.
+       * of the network.  A connected entry only moves forward (an older packet
+       * may arrive late).  A peer that disconnects a player may lower that
+       * player's last frame to where it stopped, so a disconnected entry
+       * takes the lowest frame reported (since 1.1.0; 1.0.0 kept the higher,
+       * stale frame).
        */
       UdpMsg::connect_status* remote_status = msg->u.input.peer_connect_status;
       for (int i = 0; i < ARRAY_SIZE(_peer_connect_status); i++) {
-         if (remote_status[i].last_frame < _peer_connect_status[i].last_frame) {
-            Log("Dropping input with a connect status that goes backwards.\n");
-            return false;
+         if (remote_status[i].disconnected) {
+            if (!_peer_connect_status[i].disconnected ||
+                remote_status[i].last_frame < _peer_connect_status[i].last_frame) {
+               _peer_connect_status[i].last_frame = remote_status[i].last_frame;
+            }
+            _peer_connect_status[i].disconnected = 1;
+         } else if (!_peer_connect_status[i].disconnected) {
+            _peer_connect_status[i].last_frame = MAX(_peer_connect_status[i].last_frame, remote_status[i].last_frame);
          }
-      }
-      for (int i = 0; i < ARRAY_SIZE(_peer_connect_status); i++) {
-         _peer_connect_status[i].disconnected = _peer_connect_status[i].disconnected || remote_status[i].disconnected;
-         _peer_connect_status[i].last_frame = MAX(_peer_connect_status[i].last_frame, remote_status[i].last_frame);
       }
    }
 
@@ -754,6 +789,16 @@ UdpProtocol::OnInput(UdpMsg *msg, int len)
           */
          ASSERT(currentFrame <= (_last_received_input.frame + 1));
          bool useInputs = currentFrame == _last_received_input.frame + 1;
+
+         /*
+          * Since 1.1.0 decoding stops while the event queue is nearly full;
+          * the peer resends the rest, as the ack covers only what was
+          * queued.  1.0.0 failed an assertion on a packet of 64 new frames.
+          */
+         if (useInputs && _event_queue.size() >= _event_queue.capacity() - EVENT_QUEUE_RESERVE) {
+            Log("Event queue full, deferring frame %d.\n", currentFrame);
+            break;
+         }
 
          while (BitVector_ReadBit(bits, &offset)) {
             int on = BitVector_ReadBit(bits, &offset);

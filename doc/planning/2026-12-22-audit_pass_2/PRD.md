@@ -28,6 +28,13 @@ matchmaking server, Terraform and the planning trios. They found 66 issues
 | E. Samples | The matchmaking client ignores "server full"; Win32 and SDL Vector War do not bound player and spectator counts |
 | F. Planning and docs | Merged trios still "In review"; stale deploy text; docs that state what the code does not do |
 
+A third pass, after #80 and #81 merged, ran the same four reviews on
+`master` at `13a3079` and found 54 more issues. Nine are in the library, and
+three of those came from #81 itself: its connect-status check drops a
+3–4 player peer's input, and the backend's input-size check runs after the
+endpoint has moved on. Milestone M6 fixes the library ones first, as a
+follow-up to M1 (F1–F10); the others join M2–M5 by area.
+
 **Golden rule (owner, 2026-12-22):** every fix must stay compatible with the
 planned Frame Perfect port. Each change records its effect on Frame Perfect,
 checked against Frame Perfect's
@@ -38,6 +45,8 @@ and its vendored GGPO patches.
 
 - The library rejects bad arguments and bad packets with error codes instead of
   overrunning memory or stopping the process.
+- Valid traffic is never dropped by those checks, in games of any size, and
+  the frame delay has a documented, configurable bound.
 - The 1.1.0 packages are named and versioned from the tag on every platform.
 - CI cleanup and routing do what the docs say.
 - The matchmaking server keeps its placement across applies.

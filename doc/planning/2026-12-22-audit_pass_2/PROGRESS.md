@@ -18,7 +18,8 @@ Status: In review
   `cmake --install`, build options, the Android archive tree, ignored
   save/load results, spectator disconnect flags, handles per backend.
 - [x] M0-T03: A table of contents in `tests/baseline/windows/README.md`.
-- [ ] M0-T04: Pull-request CI green.
+- [x] M0-T04: Pull-request CI green: #80, 100 checks pass; only the two
+  macOS jobs failed, cancelled with no runner.
 - [x] M1-T01: Packets and peers: `Input` messages validated before use (A2);
   a spectator that stops acknowledging is disconnected (A1); spectators get
   the goodbye and a 5 s timeout (A7); timers compare elapsed time (A9); no
@@ -34,11 +35,24 @@ Status: In review
   `app_message_api_contract` cases, `<platform>_spectator_host_*`), each
   failing on the 1.0.0 code; docs (API, Networking, Testing, header comments,
   Developer Guide EN/JA).
-- [ ] M1-T06: Pull-request CI green.
+- [x] M1-T06: Pull-request CI green: #81, 92 checks pass after a re-run of
+  the Windows Vector War pair (a known flake, to be fixed in M5); only the two
+  macOS jobs failed, cancelled with no runner.
 - [ ] M2: Build and release (B1–B6).
 - [ ] M3: CI and the E2E harness (C1–C3, C5–C7).
 - [ ] M4: Terraform placement (D1–D3).
 - [ ] M5: Vector War and the matchmaking client (E1–E2).
+- [x] M6-T01: Connect status merge (F1); first frame, input size and
+  input-while-syncing checks in the endpoint (F2–F4).
+- [x] M6-T02: Event-queue and packet-size limits (F5, F6); 32 spectators
+  (F7); SyncTest NULL input and the spectator frame guard (F9).
+- [x] M6-T03: Frame delay: remote handles, the session maximum and
+  `ggpo_set_max_frame_delay` (F8, D7, D8); export baselines.
+- [x] M6-T04: Tests failing on `master` before each fix; sanitizer
+  `FAIL_REGULAR_EXPRESSION`; unknown sections fail (F10).
+- [x] M6-T05: Docs: API, Networking, Runtime, Testing, header and source
+  comments, Developer Guide EN/JA (F10).
+- [ ] M6-T06: Pull-request CI green.
 
 ## Evidence ledger
 
@@ -50,3 +64,8 @@ Status: In review
 | M1 | Each new section against the 1.0.0 library (`git stash` of `src/lib`, `ring_buffer.h` kept for `capacity()`) | Linux | `robustness_contract`: `input` and `queue` exit 1 on an assertion, `wrap` and `notify` fail their checks. `public_api_contract`: `limits` and `failed-save` crash (SIGSEGV), `inputs` fails 8 checks, `count-frames` counts the frame twice. `app_message_api_contract`: 3 checks fail. Spectator close and silent: no disconnect within 1 s and 8 s |
 | M1 | The four new or extended test programs with `-fsanitize=address,undefined` | Linux | All pass; no leak or undefined-behaviour report |
 | M1 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 134 tests pass |
+| M0, M1 | `gh pr checks 80` and `81`; the failed jobs' runner and steps | GitHub | #80: 100 pass, #81: 92 pass; both failures per PR are macOS jobs cancelled with no runner and no steps |
+| M6 | Four read-only reviews of `master` at `13a3079` | Linux | 54 findings; the library ones re-checked against the code |
+| M6 | `ctest -j2` in a Debug build with the fixes | Linux (GCC 16) | 66 of 66 pass |
+| M6 | Each new section against `master`'s library (`git stash` of `src/lib`, keeping `main.cpp`, `backend.h` and `udp_proto.h` so the tests build) | Linux | `robustness_contract`: `status`, `first-frame`, `size`, `syncing` fail their checks, `flood` and `sender` exit 1 on an assertion; the edited `input` checks fail. `public_api_contract`: `frame-delay` fails its checks, `spectators` exits 1 on an assertion, `synctest-null` crashes (SIGSEGV) |
+| M6 | Whole suite with `-fsanitize=address,undefined` | Linux (GCC 16) | 58 of 58 pass; no sanitizer report |

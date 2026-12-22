@@ -101,6 +101,15 @@ ggpo_set_frame_delay(GGPOSession *ggpo,
 }
 
 GGPOErrorCode
+ggpo_set_max_frame_delay(GGPOSession *ggpo, int max_frame_delay)
+{
+   if (!ggpo) {
+      return GGPO_ERRORCODE_INVALID_SESSION;
+   }
+   return ggpo->SetMaxFrameDelay(max_frame_delay);
+}
+
+GGPOErrorCode
 ggpo_idle(GGPOSession *ggpo, int timeout)
 {
    if (!ggpo) {
