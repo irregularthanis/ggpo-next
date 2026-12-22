@@ -23,6 +23,9 @@ Status: In review
   tables, workflow and CMake comments.
 - [x] M0-T05: Terraform README and example tfvars.
 - [x] M0-T06: Trio statuses and verified ticks; `AGENTS.md` wording.
+- [x] M0-T08: `test_android_sanitizer_options.py` (from #72) used `/tmp/...`,
+  which is not absolute on Windows, so `ci_area_rules_contract` failed on
+  the Windows and MinGW lanes; the test now uses the host's temp directory.
 - [ ] M0-T07: Pull-request CI green.
 - [ ] M1-T01: SyncTest `Logv` override, mismatch messages, with a test.
 - [ ] M1-T02: Input-size limits enforced and documented, with a test.
@@ -36,3 +39,4 @@ Status: In review
 | --- | --- | --- | --- |
 | M0 | Four read-only reviews of `master` at `97cdb29` | Linux | 79 findings; the ones used here re-checked against the code |
 | M0 | `python3 -m unittest discover -s .github/ci/tests` | Linux | Pass |
+| M0-T08 | #73's first Windows and MinGW runs ([51100902476](https://github.com/irregularthanis/ggpo-next/actions/runs/51100902476), [51100902553](https://github.com/irregularthanis/ggpo-next/actions/runs/51100902553)) | Windows, MinGW | `FAIL: test_existing_forwarding_is_unchanged`; fixed in the next commit |

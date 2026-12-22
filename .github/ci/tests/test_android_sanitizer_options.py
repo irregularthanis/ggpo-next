@@ -6,6 +6,7 @@ only GGPO_* and VW_HEADLESS_* variables reached it, so UBSan only printed)."""
 import importlib.util
 import pathlib
 import re
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -42,18 +43,20 @@ class TestLauncherForwarding(unittest.TestCase):
         self.assertEqual(mapped, {})
 
     def test_existing_forwarding_is_unchanged(self):
+        # A host path that is absolute on this OS ("/tmp/..." is not on
+        # Windows, which ran this test with nothing rewritten).
+        result = pathlib.Path(tempfile.gettempdir()).resolve() / "run" / "result.json"
         mapped = {}
         forwarded = self.launcher.forwarded_environment(
             {"GGPO_FAULT": "drop", "VW_HEADLESS_FRAMES": "600",
-             "GGPO_RESULT_FILE": "/tmp/run/result.json",
+             "GGPO_RESULT_FILE": str(result),
              "GGPO_TEST_LAUNCHER": "/x/run_on_device.py", "GGPO_DEVICE_ROOT": "/data/x",
              "GGPO_LAUNCHER_LIB_DIRS": "/sdk/lib", "PATH": "/usr/bin",
              "LSAN_OPTIONS": "verbosity=1"},
             "/data/local/tmp/ggpo/run", mapped)
         self.assertEqual(forwarded, {"GGPO_FAULT": "drop", "VW_HEADLESS_FRAMES": "600",
                                      "GGPO_RESULT_FILE": "/data/local/tmp/ggpo/run/result.json"})
-        self.assertEqual(mapped, {"/data/local/tmp/ggpo/run/result.json":
-                                  pathlib.Path("/tmp/run/result.json")})
+        self.assertEqual(mapped, {"/data/local/tmp/ggpo/run/result.json": result})
 
 
 class TestAndroidJobOptions(unittest.TestCase):
