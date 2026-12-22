@@ -143,7 +143,7 @@ flowchart TD
 | `mingw` | MinGW compatibility | `platform_windows.cpp`, `src/platform/windows/` |
 | `android` | Android compatibility | `platform_posix.cpp`, `src/platform/android/`, SDL frontend, `tests/android/` |
 | `macos` | macOS compatibility | `platform_posix.cpp`, `src/platform/apple/`, SDL frontend, `scripts/macos/`, `src/apps/vectorwar/macos/` |
-| `e2e` | Native cross-platform E2E | Both platform adapters, `tests/e2e/` |
+| `e2e` | Native cross-platform E2E | Every platform adapter (`src/platform/apple/` since 1.1.0), `tests/e2e/` |
 | `nat` | NAT traversal | `platform_posix.cpp`, `tests/nat/`, matchmaking server |
 | `infra` | Infrastructure (its jobs; its trigger is a path filter) | `infra/`, matchmaking server |
 
