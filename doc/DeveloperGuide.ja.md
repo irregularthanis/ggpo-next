@@ -127,7 +127,7 @@ GGPOは5つのプラットフォームをサポートしています。以下に
 
 | プラットフォーム | リリースのダウンロード |
 | --- | --- |
-| [Windows（MSVC）](#windows-with-msvc)（Visual Studio、clang-cl） | `ggpo-1.0.0-windows-x64.zip`、`ggpo-1.0.0-windows-x86.zip` |
+| [Windows（MSVC）](#windows-with-msvc)（Visual Studio 2022以降。clang-clはDLLで利用） | `ggpo-1.0.0-windows-x64.zip`、`ggpo-1.0.0-windows-x86.zip` |
 | [Windows（MinGW-w64）](#windows-with-mingw-w64)（MSYS2、クロスコンパイラー） | `ggpo-1.0.0-windows-x64-mingw.zip`、`ggpo-1.0.0-windows-x86-mingw.zip` |
 | [Linux](#linux)（x86_64、GCCまたはClang） | `ggpo-1.0.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
 | [Android](#android)（arm64-v8a、armeabi-v7a、x86_64、API 21以上） | `ggpo-1.0.0-android.tar.gz` |
@@ -138,12 +138,12 @@ GGPOは5つのプラットフォームをサポートしています。以下に
 <a id="windows-with-msvc"></a>
 ### Windows（MSVC）
 
-Visual Studioおよびclang-clのアプリケーション向けです。
+Visual Studioのアプリケーション、およびDLLをリンクするclang-clのアプリケーション向けです。静的ライブラリは`/GL`（リンク時コード生成）でコンパイルされているため、リンクできるのはVisual Studio 2022（ツールセットv143）以降のMSVCリンカーだけです。`lld-link`や古いVisual Studioではリンクできません。
 
 <a id="msvc-release-sdk"></a>
 #### MSVC: リリースSDK
 
-`windows-x64.zip`（64ビット）または`windows-x86.zip`（32ビット）をダウンロードし、`Get-FileHash -Algorithm SHA256`で`SHA256SUMS`と照合してから、`C:/ggpo-sdk`のような専用のフォルダーに展開します。
+`ggpo-1.0.0-windows-x64.zip`（64ビット）または`ggpo-1.0.0-windows-x86.zip`（32ビット）をダウンロードし、`Get-FileHash -Algorithm SHA256`で`SHA256SUMS`と照合してから、`C:/ggpo-sdk`のような専用のフォルダーに展開します。
 
 ```text
 C:/ggpo-sdk/
@@ -221,7 +221,7 @@ GCCベースのMinGW-w64アプリケーション向けです。MSYS2のシェル
 <a id="mingw-release-sdk"></a>
 #### MinGW: リリースSDK
 
-`windows-x64-mingw.zip`（64ビット）または`windows-x86-mingw.zip`（32ビット）をダウンロードし、`C:/ggpo-sdk-mingw`（MSYS2では`/c/ggpo-sdk-mingw`）のような専用のフォルダーに展開します。`bin/libGGPO.dll`、インポートライブラリ`lib/libGGPO.dll.a`、静的ライブラリ`lib/libGGPO.a`、そしてビルドに使ったツールチェーンを記した`share/GGPO/TOOLCHAIN.txt`が含まれます。MSVC SDKとは決して混在させないでください。MinGWのリンカーは`.lib`の名前も検索し、MinGWプロジェクトでMSVC SDKを指定すると`find_package(GGPO)`がエラーにします。
+`ggpo-1.0.0-windows-x64-mingw.zip`（64ビット）または`ggpo-1.0.0-windows-x86-mingw.zip`（32ビット）をダウンロードし、`C:/ggpo-sdk-mingw`（MSYS2では`/c/ggpo-sdk-mingw`）のような専用のフォルダーに展開します。`bin/libGGPO.dll`、インポートライブラリ`lib/libGGPO.dll.a`、静的ライブラリ`lib/libGGPO.a`、そしてビルドに使ったツールチェーンを記した`share/GGPO/TOOLCHAIN.txt`が含まれます。MSVC SDKとは決して混在させないでください。MinGWのリンカーは`.lib`の名前も検索し、MinGWプロジェクトでMSVC SDKを指定すると`find_package(GGPO)`がエラーにします。
 
 どちらのSDKもMSVCRTのCランタイムを使います。x64はMSYS2の`MINGW64`、x86は`MINGW32`でビルドされており、FBNeoなど既存のMinGWプロジェクトと一致します。お使いのツールチェーンで利用できるかどうかは次のとおりです。
 
@@ -398,13 +398,16 @@ python3 scripts/linux/build_in_container.py \
 
 両方のライブラリがビルド、テストされ、`build/linux-gcc/install`にインストールされます。検証済みのDEB、RPM、素のアーカイブは`build/linux-gcc/packages`に出力されます。`--compiler clang`でclangを選べます。`--library shared`または`--library static`を指定すると、片方の形式だけをビルドします。
 
-このイメージはUbuntu 24.04なので、これらのパッケージにはglibc 2.39が必要です。リリースと同じパッケージ（glibc 2.35以降）をビルドするには、リリース用のイメージと上限を指定します。
+このイメージはUbuntu 24.04なので、これらのパッケージにはglibc 2.39が必要です。リリースと同じパッケージ（glibc 2.35以降）をビルドするには、リリース用のイメージと上限を指定します（GCCのみ。このイメージにはClangがありません）。
 
 ```bash
 python3 scripts/linux/build_in_container.py \
   --compiler gcc --packages --out build/linux-release \
-  --dockerfile docker/linux-release/Dockerfile --max-glibc 2.35
+  --dockerfile docker/linux-release/Dockerfile --image ggpo-linux-release:local \
+  --max-glibc 2.35
 ```
+
+上のように、リリース用のイメージには`--image`で別のタグを付けてください。付けないと、デフォルトの`ggpo-linux-ci:local`イメージが置き換えられます。
 
 同じイメージで拡張サニタイザー検証を実行するには次のようにします。
 
@@ -499,12 +502,14 @@ Android Studioまたはコマンドライン版SDKを、NDK、CMake、Ninjaと�
 cmake -S . -B build/android -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
   -DCMAKE_BUILD_TYPE=Release -DGGPO_BUILD_VECTORWAR=OFF \
   -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/android-install"
 cmake --build build/android --parallel
 cmake --install build/android
 ```
 
+`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`は、リリース版のライブラリと同じ16 KBのページアラインメントを保ちます。NDK r27はこの指定がないと4 KBでアラインし、r28以降はデフォルトで16 KBにアラインします。
 他のリリースABIには`armeabi-v7a`または`x86_64`を使います。通常のリポジトリのCIはAndroidのテストスイートもビルドして実行します。上の`BUILD_TESTING=OFF`は、接続されたデバイスなしでアプリケーション用SDKをビルドする場合のためのものです。
 
 <a id="android-dynamic-linking"></a>
@@ -567,6 +572,7 @@ ggpo-1.0.0-macos-universal/
 ├── include/ggponet.h
 ├── lib/libGGPO.a, libGGPO.1.0.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
 ├── lib/cmake/GGPO/
+├── share/GGPO/  (LICENSE, README.md)
 └── LICENSE
 ```
 
@@ -746,10 +752,12 @@ GGPOがピアの同期を保てるのは、すべてのピアのゲームシミ�
 
 | プラットフォーム | アーカイブ | 実行方法 |
 | --- | --- | --- |
-| Windows x64 / x86 | `vectorwar-windows-x64.zip`、`vectorwar-windows-x86.zip`（Win32/GDI） | `VectorWar.exe`、引数はLinuxと同じ |
-| Linux x86_64 | `vectorwar-linux-x86_64.tar.gz`（SDL2） | 下記を参照 |
-| Android、全ABI | `vectorwar-android.apk`（SDL2） | `adb install ggpo-1.0.0-vectorwar-android.apk` |
-| macOS 11以降、Apple SiliconとIntel | `vectorwar-macos.dmg`（SDL2） | 下記を参照 |
+| Windows x64 / x86 | `ggpo-1.0.0-vectorwar-windows-x64.zip`、`ggpo-1.0.0-vectorwar-windows-x86.zip`（Win32/GDI） | `VectorWar.exe`、引数はLinuxと同じ |
+| Linux x86_64、glibc 2.39以降（Ubuntu 24.04以降） | `ggpo-1.0.0-vectorwar-linux-x86_64.tar.gz`（SDL2） | 下記を参照 |
+| Android、全ABI | `ggpo-1.0.0-vectorwar-android.apk`（SDL2。デバッグ署名のデバッグ可能なビルド） | `adb install ggpo-1.0.0-vectorwar-android.apk` |
+| macOS 11以降、Apple SiliconとIntel | `ggpo-1.0.0-vectorwar-macos.dmg`（SDL2） | 下記を参照 |
+
+LinuxのサンプルはUbuntu 24.04でビルドされるため、SDK（glibc 2.35）とは異なり、Ubuntu 22.04、Debian 12、Linux Mint 21では動作しません。
 
 Linuxでは、SDL2のランタイムをインストールしてアーカイブを展開し、2人のローカルプレイヤーを別々のターミナルで起動します。
 
@@ -765,7 +773,16 @@ macOSでは、`.dmg`を開いてVector Warをアプリケーションフォル�
 "/Applications/Vector War.app/Contents/MacOS/VectorWar" 7000 2 local 127.0.0.1:7001
 ```
 
-矢印キーで操縦、`D`で射撃、`S`で爆弾、ファンクションキーでプレイヤーの切断、Escapeで終了します。Androidのランチャーも同じローカルポート、プレイヤー数、ピアのエンドポイントを受け付けます。タッチ操作は同じ操縦、射撃、爆弾の入力に対応しています。Vector WarはMinGWではビルドされません。サンプルのアーカイブには、ライセンスと詳細な[Vector Warアーキテクチャガイド](architecture/VectorWar.md)が含まれます。
+矢印キーで操縦、`D`で射撃、ファンクションキーでプレイヤーの切断、Escapeで終了します。`S`（およびタッチの爆弾ボタン）は爆弾の入力を送りますが、ゲームはこれを使いません。Androidのランチャーも同じローカルポート、プレイヤー数、ピアのエンドポイントを受け付けます。タッチ操作は同じ操縦と射撃の入力に対応しています。Vector WarはMinGWではビルドされません。WindowsとLinuxのアーカイブには、ライセンスと詳細な[Vector Warアーキテクチャガイド](architecture/VectorWar.md)が含まれます。`.dmg`に含まれるのはライセンスだけで、APKにはどちらも含まれません。
+
+APKをソースからビルドするには、JDK 17、Gradle、NDKを含むAndroid SDKをインストールし、[SDL2 2.30.9のソース](https://github.com/libsdl-org/SDL/releases/tag/release-2.30.9)を展開して、ビルドにその場所を指定します（リリースジョブも同じ方法です）。
+
+```bash
+gradle -p src/apps/vectorwar/android assembleDebug \
+  -PsdlDir=/path/to/SDL2-2.30.9 [-PmatchmakingHost=HOST[:PORT]]
+```
+
+`-PsdlDir`の代わりに環境変数`SDL2_SOURCE_DIR`も使えます。APKは`src/apps/vectorwar/android/app/build/outputs/apk/debug/`に出力されます。
 
 <a id="play-vector-war-over-the-internet"></a>
 ### インターネット経由でVector Warを遊ぶ
@@ -1119,7 +1136,7 @@ GGPOはロールバック中に、advance frameコールバックを何度も呼
 
 この同期テストセッションは、シミュレーション決定論におけるエラーを探すために設計された特別なシングルプレイヤーセッションです。同期テストセッションで実行すると、GGPOは全てのフレームに対して1フレームのロールバックを行います。フレームが最初に実行されたときのステートとロールバック中に実行されたステートを比較し、それらが異なっていた場合はエラーを発生させます。ゲーム実行中に`ggpo_log`関数を使用すると、初回フレームのログとロールバックフレームのログを比較してエラーを追跡することができます。
 
-1.1.0以降、`synclogs/`以下のフレームごとのログはデフォルトで無効です。書き出すには、`ggpo_start_synctest`の後に`ggpo_set_synctest_logging(session, 1)`を呼び出してください。不一致が見つかってもセッションは止まりません。`ggpo_get_synctest_result`は、異なっていたフレームの数と最初のフレームを返すので、自動実行の最後に確認できます。無人実行では、[診断ハンドラー](#report-diagnostics)でダイアログを置き換えられます。
+1.1.0以降、`synclogs/`以下のフレームごとのログはデフォルトで無効です。書き出すには、`ggpo_start_synctest`の後に`ggpo_set_synctest_logging(session, 1)`を呼び出してください。1.0.0と同じく、不一致が見つかってもセッションは止まりません。1.1.0からは不一致が数えられ、`ggpo_get_synctest_result`は、異なっていたフレームの数と最初のフレームを返すので、自動実行の最後に確認できます。無人実行では、[診断ハンドラー](#report-diagnostics)でダイアログを置き換えられます。
 
 ゲームコードを書いている時に開発システム上で同期テストを継続的に実行することで、同期ズレの原因となったバグをすぐに見つけることができます。
 

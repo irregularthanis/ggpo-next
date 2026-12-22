@@ -1,6 +1,6 @@
 # TECH_PLAN — armeabi-v7a tests on any arm64 runner
 
-Status: In review
+Status: Merged (#57, 2026-12-19)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

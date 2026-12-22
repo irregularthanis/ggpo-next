@@ -1,6 +1,6 @@
 # TECH_PLAN — Loopback tests start the matchmaking server reliably
 
-Status: In review
+Status: Merged (#63, 2026-12-20)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

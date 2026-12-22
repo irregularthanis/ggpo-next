@@ -1,6 +1,6 @@
 # PRD — Native cross-platform end-to-end CI
 
-Status: Clean native matrix qualified; impairment testing remains follow-up work
+Status: Merged (#5, 2026-11-10). Clean native matrix qualified; impairment testing remains follow-up work
 
 Source: inspected `3ae20afbda22f245d15ac28d67f9bd9d732100ab`; supplied Option B handoff identified `8a0b40fcbd0145837cbef7e40206eaad7c6397ff`
 

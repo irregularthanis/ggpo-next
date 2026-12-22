@@ -1,6 +1,6 @@
 # TECH_PLAN — Evidence from the embedder contracts
 
-Status: In review
+Status: Merged (#45, 2026-12-20)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

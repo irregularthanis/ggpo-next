@@ -1,6 +1,6 @@
 # PROGRESS — Embedder support
 
-Status: In progress
+Status: M0–M5 merged (#44–#51); open: M6-T01, M6-T02, M6-T03, M6-T04 (the 1.1.0 release)
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

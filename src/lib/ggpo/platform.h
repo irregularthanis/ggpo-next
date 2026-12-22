@@ -17,10 +17,10 @@ void WaitMs(int timeout_ms);
 uint32 ProcessId();
 int GetConfigInt(const char *name, int fallback);
 bool GetConfigBool(const char *name, bool fallback);
-// Reports an assertion or SyncTest mismatch. The plain-text trace (stderr on
-// POSIX) always goes out; show_ui is false when the embedder's diagnostic
-// handler took over, and then only the blocking UI (the Windows message box)
-// is skipped. With ggpo.debugger.wait set, POSIX stops the process for a
+// Reports an assertion or SyncTest mismatch. On POSIX the stderr trace always
+// goes out; Windows has only the message box, which is skipped when show_ui
+// is false (the embedder's diagnostic handler took over), leaving the
+// ggpo.log file as the only trace. With ggpo.debugger.wait set, POSIX stops the process for a
 // debugger after the trace, whatever the handler returned.
 void AssertFailed(const char *message, bool show_ui);
 bool EnsureDirectory(const char *path);

@@ -1,6 +1,6 @@
 # TECH_PLAN — Matchmaking loopback players leave together
 
-Status: In review
+Status: Merged (#61, 2026-12-20)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

@@ -1,6 +1,6 @@
 # PRD — Disconnect before any input
 
-Status: Approved 2026-12-21 (D1 and D2 decided). Fix in #43, for 1.1.0.
+Status: Approved 2026-12-21 (D1 and D2 decided). Fix in #43, for 1.1.0. Merged 2026-12-22.
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

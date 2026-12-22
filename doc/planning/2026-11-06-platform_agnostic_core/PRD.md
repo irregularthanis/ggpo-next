@@ -1,6 +1,6 @@
 # PRD — Platform-agnostic GGPO core and Windows build layer
 
-Status: Draft  
+Status: Merged (#1, 2026-11-07)
 Source: [`ggpo-next` master at `004ffd7`](https://github.com/irregularthanis/ggpo-next/tree/004ffd7f47603d3bae4abd1d541501d715e03279)  
 Scope: Portable core/API boundaries and the first explicit platform layer for Windows; excludes Linux, Apple, mobile, console, and portable Vector War implementations.
 

@@ -132,7 +132,7 @@ options, floating point, Vector War) follows in
 
 | Platform | Release download |
 | --- | --- |
-| [Windows with MSVC](#windows-with-msvc) (Visual Studio, clang-cl) | `ggpo-1.0.0-windows-x64.zip`, `ggpo-1.0.0-windows-x86.zip` |
+| [Windows with MSVC](#windows-with-msvc) (Visual Studio 2022+; clang-cl with the DLL) | `ggpo-1.0.0-windows-x64.zip`, `ggpo-1.0.0-windows-x86.zip` |
 | [Windows with MinGW-w64](#windows-with-mingw-w64) (MSYS2, cross compilers) | `ggpo-1.0.0-windows-x64-mingw.zip`, `ggpo-1.0.0-windows-x86-mingw.zip` |
 | [Linux](#linux) (x86_64, GCC or Clang) | `ggpo-1.0.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
 | [Android](#android) (arm64-v8a, armeabi-v7a, x86_64; API 21+) | `ggpo-1.0.0-android.tar.gz` |
@@ -144,11 +144,14 @@ forms, with separate SDKs for MSVC and MinGW-w64.
 
 ### Windows with MSVC
 
-For Visual Studio and clang-cl applications.
+For Visual Studio applications, and clang-cl applications that link the DLL.
+The static library is compiled with `/GL` (link-time code generation), so only
+the MSVC linker from Visual Studio 2022 (toolset v143) or newer can link it;
+`lld-link` and older Visual Studio versions cannot.
 
 #### MSVC: release SDK
 
-Download `windows-x64.zip` (64-bit) or `windows-x86.zip` (32-bit), verify it
+Download `ggpo-1.0.0-windows-x64.zip` (64-bit) or `ggpo-1.0.0-windows-x86.zip` (32-bit), verify it
 with `Get-FileHash -Algorithm SHA256` against `SHA256SUMS`, and extract it to
 its own folder such as `C:/ggpo-sdk`:
 
@@ -237,7 +240,7 @@ For GCC-based MinGW-w64 applications: MSYS2 shells, standalone toolchains, and
 
 #### MinGW: release SDK
 
-Download `windows-x64-mingw.zip` (64-bit) or `windows-x86-mingw.zip` (32-bit)
+Download `ggpo-1.0.0-windows-x64-mingw.zip` (64-bit) or `ggpo-1.0.0-windows-x86-mingw.zip` (32-bit)
 and extract it to its own folder, such as `C:/ggpo-sdk-mingw`
 (`/c/ggpo-sdk-mingw` in MSYS2). It contains `bin/libGGPO.dll`, the import
 library `lib/libGGPO.dll.a`, the static `lib/libGGPO.a`, and
@@ -457,13 +460,17 @@ builds a single flavor instead.
 
 This image is Ubuntu 24.04, so these packages need glibc 2.39. To build
 packages that match the release (glibc 2.35 and newer), use the release image
-and ceiling:
+and ceiling (GCC only; that image has no Clang):
 
 ```bash
 python3 scripts/linux/build_in_container.py \
   --compiler gcc --packages --out build/linux-release \
-  --dockerfile docker/linux-release/Dockerfile --max-glibc 2.35
+  --dockerfile docker/linux-release/Dockerfile --image ggpo-linux-release:local \
+  --max-glibc 2.35
 ```
+
+Give the release image its own `--image` tag, as above; otherwise it replaces
+the default `ggpo-linux-ci:local` image.
 
 Run the extended sanitizer qualification with the same image:
 
@@ -568,12 +575,16 @@ Build one ABI at a time; API 21 is the supported floor:
 cmake -S . -B build/android -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
   -DCMAKE_BUILD_TYPE=Release -DGGPO_BUILD_VECTORWAR=OFF \
   -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/android-install"
 cmake --build build/android --parallel
 cmake --install build/android
 ```
 
+`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON` keeps the 16 KB page alignment that
+the release libraries have; NDK r27 links with 4 KB alignment without it, and
+r28 or newer aligns to 16 KB by default.
 Use `armeabi-v7a` or `x86_64` for the other release ABIs. Normal repository CI
 also builds and runs the Android test suite; `BUILD_TESTING=OFF` above is only
 for an application SDK build without a connected device.
@@ -637,6 +648,7 @@ ggpo-1.0.0-macos-universal/
 ├── include/ggponet.h
 ├── lib/libGGPO.a, libGGPO.1.0.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
 ├── lib/cmake/GGPO/
+├── share/GGPO/  (LICENSE, README.md)
 └── LICENSE
 ```
 
@@ -836,10 +848,13 @@ Release pages also attach Vector War builds, independent of the SDK linkage:
 
 | Platform | Archive | Run |
 | --- | --- | --- |
-| Windows x64 / x86 | `vectorwar-windows-x64.zip`, `vectorwar-windows-x86.zip` (Win32/GDI) | `VectorWar.exe`, same arguments as Linux |
-| Linux x86_64 | `vectorwar-linux-x86_64.tar.gz` (SDL2) | See below |
-| Android, all ABIs | `vectorwar-android.apk` (SDL2) | `adb install ggpo-1.0.0-vectorwar-android.apk` |
-| macOS 11+, Apple Silicon and Intel | `vectorwar-macos.dmg` (SDL2) | See below |
+| Windows x64 / x86 | `ggpo-1.0.0-vectorwar-windows-x64.zip`, `ggpo-1.0.0-vectorwar-windows-x86.zip` (Win32/GDI) | `VectorWar.exe`, same arguments as Linux |
+| Linux x86_64, glibc 2.39+ (Ubuntu 24.04 or newer) | `ggpo-1.0.0-vectorwar-linux-x86_64.tar.gz` (SDL2) | See below |
+| Android, all ABIs | `ggpo-1.0.0-vectorwar-android.apk` (SDL2; a debug-signed, debuggable build) | `adb install ggpo-1.0.0-vectorwar-android.apk` |
+| macOS 11+, Apple Silicon and Intel | `ggpo-1.0.0-vectorwar-macos.dmg` (SDL2) | See below |
+
+The Linux sample is built on Ubuntu 24.04, so unlike the SDK (glibc 2.35) it
+does not run on Ubuntu 22.04, Debian 12 or Linux Mint 21.
 
 On Linux, install the SDL2 runtime, extract the archive, and launch two local
 players in separate terminals:
@@ -864,11 +879,25 @@ line, run the executable inside the bundle:
 "/Applications/Vector War.app/Contents/MacOS/VectorWar" 7000 2 local 127.0.0.1:7001
 ```
 
-Arrow keys steer, `D` fires, `S` bombs, function keys disconnect players, and
-Escape exits. The Android launcher accepts the same local port, player count,
-and peer endpoints; touch controls map to the same steering, fire, and bomb
-inputs. Vector War is not built with MinGW. The sample archives include the
-license and the detailed [Vector War architecture guide](architecture/VectorWar.md).
+Arrow keys steer, `D` fires, function keys disconnect players, and Escape
+exits; `S` (and the touch bomb button) sends a bomb input that the game does
+not use. The Android launcher accepts the same local port, player count, and
+peer endpoints; touch controls map to the same steering and fire inputs.
+Vector War is not built with MinGW. The Windows and Linux archives include the
+license and the detailed [Vector War architecture guide](architecture/VectorWar.md);
+the `.dmg` includes the license only, and the APK neither.
+
+To build the APK from source, install JDK 17, Gradle and the Android SDK with
+an NDK, extract the [SDL2 2.30.9 source](https://github.com/libsdl-org/SDL/releases/tag/release-2.30.9),
+and point the build at it (the release job does the same):
+
+```bash
+gradle -p src/apps/vectorwar/android assembleDebug \
+  -PsdlDir=/path/to/SDL2-2.30.9 [-PmatchmakingHost=HOST[:PORT]]
+```
+
+`SDL2_SOURCE_DIR` in the environment works instead of `-PsdlDir`; the APK is
+written to `src/apps/vectorwar/android/app/build/outputs/apk/debug/`.
 
 ### Play Vector War over the Internet
 
@@ -1275,7 +1304,7 @@ Once you've ported your application to GGPO, you can use the `ggpo_start_synctes
 
 The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors.  
 
-Since 1.1.0 those per-frame logs under `synclogs/` are off by default: call `ggpo_set_synctest_logging(session, 1)` after `ggpo_start_synctest` to write them. A mismatch no longer stops the session. `ggpo_get_synctest_result` returns how many frames differed and the first one, so an automated run can check it at the end, and a [diagnostic handler](#report-diagnostics) can replace the dialog for unattended runs.
+Since 1.1.0 those per-frame logs under `synclogs/` are off by default: call `ggpo_set_synctest_logging(session, 1)` after `ggpo_start_synctest` to write them. As in 1.0.0, a mismatch does not stop the session; since 1.1.0 it is also counted: `ggpo_get_synctest_result` returns how many frames differed and the first one, so an automated run can check it at the end, and a [diagnostic handler](#report-diagnostics) can replace the dialog for unattended runs.
 
 By running synctest on developer systems continuously when writing game code, you can identify desync causing bugs immediately after they're introduced.
 

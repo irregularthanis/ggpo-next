@@ -1,6 +1,6 @@
 # TECH_PLAN — Linux SDK support
 
-Status: Planning only
+Status: Merged (#3, 2026-11-07)
 
 Source: `2c339c056c4a210638d88b55083e641e78370ca9`
 

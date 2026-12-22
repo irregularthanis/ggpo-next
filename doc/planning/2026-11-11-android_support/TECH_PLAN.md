@@ -1,6 +1,6 @@
 # TECH_PLAN — Android support
 
-Status: Implementation and qualification
+Status: Merged (#11, 2026-11-12)
 
 Baseline: `a9407a88ffbd9d593806e6d520e00c3d3ad0b0f6` (`v0.5.0`)
 

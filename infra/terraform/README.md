@@ -40,7 +40,8 @@ Plan and decisions: [internet play technical plan](../../doc/planning/2026-11-11
    token as `TF_VAR_duckdns_token`.
 5. **Variables:** copy `envs/prod/terraform.tfvars.example` to
    `terraform.tfvars` and fill it in. `container_image` defaults to the pinned
-   server image (see [updating the server image](#updating-the-server-image)).
+   server image (see [updating the server image](#updating-the-server-image));
+   the example's commented-out line is only for overriding it.
 
 `backend.hcl`, `terraform.tfvars` and all state files are git-ignored. Never
 commit them.
@@ -172,7 +173,7 @@ tflint --recursive --config "$PWD/.tflint.hcl"
 | [`envs/prod/tests/prod.tftest.hcl`](envs/prod/tests/prod.tftest.hcl) | After a mocked apply, state exposes the `name:port` Vector War uses, the relay range and the instance IP, including with a custom port |
 
 The `Infrastructure` workflow runs all of these, the matchmaking server tests,
-and a multi-architecture image build on every code change; its aggregate check
+and a multi-architecture image build whenever its path filter matches; its aggregate check
 is **Complete infrastructure checks**.
 
 ## Cost guardrails

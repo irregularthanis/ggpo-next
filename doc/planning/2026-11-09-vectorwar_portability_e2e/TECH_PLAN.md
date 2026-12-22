@@ -1,6 +1,6 @@
 # TECH_PLAN — Portable Vector War and application E2E
 
-Status: Implementation in progress
+Status: Merged (#8, 2026-11-10)
 
 Source: `5184cbf2d0e094c063d704e139631a6db94323bc`
 

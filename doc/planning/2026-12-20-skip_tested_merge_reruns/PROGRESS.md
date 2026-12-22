@@ -1,6 +1,6 @@
 # PROGRESS — Skip master runs that repeat a tested merge
 
-Status: In review
+Status: Merged (#62, 2026-12-20); open: M0-T05
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

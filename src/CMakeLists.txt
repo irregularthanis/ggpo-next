@@ -15,7 +15,7 @@ else()
 	set(GGPO_BUILD_SHARED_DEFAULT ON)
 	set(GGPO_BUILD_STATIC_DEFAULT ON)
 endif()
-option(GGPO_BUILD_SHARED "Build the shared GGPO library (.dll/.so)" ${GGPO_BUILD_SHARED_DEFAULT})
+option(GGPO_BUILD_SHARED "Build the shared GGPO library (.dll/.so/.dylib)" ${GGPO_BUILD_SHARED_DEFAULT})
 option(GGPO_BUILD_STATIC "Build the static GGPO library (libGGPO.lib/libGGPO.a)" ${GGPO_BUILD_STATIC_DEFAULT})
 if(NOT GGPO_BUILD_SHARED AND NOT GGPO_BUILD_STATIC)
 	message(FATAL_ERROR "Enable GGPO_BUILD_SHARED, GGPO_BUILD_STATIC, or both")
@@ -60,7 +60,9 @@ set(GGPO_LIBRARY_TARGETS)
 if(GGPO_BUILD_SHARED)
 	ggpo_add_library(GGPO_shared SHARED shared)
 	# MSVC: GGPO.dll + GGPO.lib (import library). MinGW: libGGPO.dll +
-	# libGGPO.dll.a. Linux: libGGPO.so.
+	# libGGPO.dll.a. Linux and Android: libGGPO.so (Linux adds the versioned
+	# libGGPO.so.1 and libGGPO.so.<version>). macOS: libGGPO.dylib links to
+	# libGGPO.1.dylib and libGGPO.<version>.dylib.
 	set_target_properties(GGPO_shared PROPERTIES OUTPUT_NAME GGPO)
 	list(APPEND GGPO_LIBRARY_TARGETS GGPO_shared)
 endif()

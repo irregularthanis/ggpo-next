@@ -1,6 +1,6 @@
 # TECH_PLAN — Embedder support
 
-Status: Approved 2026-12-14 (D1 revised 2026-12-20). M0–M2 merged; M3–M5 in review
+Status: Approved 2026-12-14 (D1 revised 2026-12-20). M0–M5 merged (#44–#51); M6, the 1.1.0 release, open
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

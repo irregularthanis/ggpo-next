@@ -1,6 +1,6 @@
 # PRD — MinGW-w64 SDK support
 
-Status: Draft
+Status: Merged (#10, 2026-11-11)
 
 Source: `02ac787240fe68dfe21ce60629fe6980f9885e3b` (stacked on [PR #9](https://github.com/irregularthanis/ggpo-next/pull/9))
 

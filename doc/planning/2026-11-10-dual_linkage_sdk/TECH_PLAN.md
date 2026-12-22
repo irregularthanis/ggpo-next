@@ -1,6 +1,6 @@
 # TECH_PLAN — Dual-linkage SDK and CI consolidation
 
-Status: In progress
+Status: Merged (#9, 2026-11-11)
 
 Source: `59d831be59b1a6ff5a35bde31f112cfe7a3837ca`
 

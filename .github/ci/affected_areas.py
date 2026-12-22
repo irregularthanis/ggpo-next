@@ -6,7 +6,9 @@ expensive jobs otherwise; its aggregate check still reports, so required
 checks never wait. Rules are ordered, most specific first, and the first
 matching rule decides a path. Anything unmatched affects every area, so a new
 directory can never silently skip testing. Pushes to master and manual runs
-bypass this and run everything (see classify-changes.yml).
+bypass this; manual runs run everything, and a master push still skips a
+documentation-only diff or a tree its pull request already tested (see
+classify-changes.yml).
 """
 
 import argparse

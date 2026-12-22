@@ -150,11 +150,19 @@ flowchart TD
 The shared core, public header, build system, Vector War's portable core and
 `tests/` select every platform plus `e2e` and `nat`; a change to the classifier
 ([`affected_areas.py`](../../.github/ci/affected_areas.py), its test, or
-`classify-changes.yml`) selects everything. The other files in
-[`.github/ci/tests`](../../.github/ci/tests) select no build: the
-[Repository rules](#repository-rules) workflow runs them on every PR. Pushes to `master` and manual runs skip
-routing and run everything, except that a `master` push skips a workflow
-whose pull request already ran it in full on the same tree (see
+`classify-changes.yml`) selects everything, and so do
+[`tested_merge.py`](../../.github/ci/tested_merge.py),
+[`stack_scope.py`](../../.github/ci/stack_scope.py) and any unmatched path such
+as `release-packages.yml`;
+[`runner_availability.py`](../../.github/ci/runner_availability.py) selects
+`macos` and `e2e`, and [`arm32_exec.sh`](../../.github/ci/arm32_exec.sh) selects
+`android`. The other files under `.github/ci`, including
+[`.github/ci/tests`](../../.github/ci/tests), select no build: the
+[Repository rules](#repository-rules) workflow runs them on every PR. Manual
+runs skip routing and run everything. Pushes to `master` skip area routing
+but not the documentation-only rule: a push that changes only `doc/`, `docs/`
+or `*.md` files runs nothing, and a push skips a workflow whose pull request
+already ran it in full on the same tree (see
 [Master runs after a tested merge](#master-runs-after-a-tested-merge)).
 A pull request stacked on another one gets only the cheap checks until it
 is next to merge (see [Stacked pull requests](#stacked-pull-requests)). The rules are tested by
@@ -166,7 +174,8 @@ The `master` ruleset (**Master PR and CI baseline**) requires one stable
 aggregate check per workflow, never individual matrix lanes: a lane skipped on
 a documentation-only change never reports its expanded name, so requiring it
 would wait forever. Each aggregate job (`final-report`) runs with
-`if: always()`, fails if its classifier failed, passes at once for a change
+`if: always()` (the native E2E one only for pushes, manual runs and the
+owner's own same-repository pull requests), fails if its classifier failed, passes at once for a change
 outside its area, and otherwise requires every lane of its workflow, except
 macOS lanes that GitHub gave no runner (see
 [Missing macOS runners](#missing-macos-runners)).
@@ -396,7 +405,8 @@ flowchart LR
 Tests the Terraform configuration and the matchmaking server, builds the
 server image, then, on a push to `master`, applies the real OCI
 infrastructure and qualifies it with the public multi-platform game. A pull
-request only produces a Terraform plan. Its push trigger also includes the
+request only runs the mocked checks, plus a Terraform plan when the owner opens
+it from this repository. Its push trigger also includes the
 GGPO library and Vector War, so the deployed game is re-qualified whenever the
 game code changes. Details: [Terraform README](../../infra/terraform/README.md).
 
@@ -554,8 +564,8 @@ A reusable workflow (`workflow_call` only), so it has no runs of its own; it
 appears inside each caller as `changes / classify`. It outputs `code=true`
 when the caller's area is affected and the pull request is not stacked on
 another one, always for manual runs, and for pushes to
-`master` unless the pull request already ran the caller in full on the same
-tree. See [Change routing](#change-routing) and
+`master` that change more than documentation, unless the pull request already
+ran the caller in full on the same tree. See [Change routing](#change-routing) and
 [Master runs after a tested merge](#master-runs-after-a-tested-merge).
 
 ### Fork owner approval policy

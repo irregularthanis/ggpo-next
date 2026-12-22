@@ -1,6 +1,6 @@
 # PROGRESS — Android support
 
-Status: In progress
+Status: Merged (#11, 2026-11-12); every task done
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

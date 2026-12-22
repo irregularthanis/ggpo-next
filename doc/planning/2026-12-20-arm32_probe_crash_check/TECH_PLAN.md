@@ -1,6 +1,6 @@
 # TECH_PLAN — armeabi-v7a probe fails clearly when qemu cannot run the tests
 
-Status: In review
+Status: Merged (#66, 2026-12-20)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

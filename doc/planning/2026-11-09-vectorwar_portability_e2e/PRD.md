@@ -1,6 +1,6 @@
 # PRD — Portable Vector War and application E2E
 
-Status: Draft
+Status: Merged (#8, 2026-11-10)
 
 Source: inspected `5184cbf2d0e094c063d704e139631a6db94323bc`; native
 cross-host infrastructure is tracked by [PR #5](https://github.com/irregularthanis/ggpo-next/pull/5)

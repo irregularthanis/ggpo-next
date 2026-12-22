@@ -40,6 +40,7 @@ flowchart TD
     Callbacks["Copy<br/>application<br/>callbacks"]
     Queues["Create Sync<br/>and input<br/>queues"]
     Socket["Bind local<br/>UDP socket"]
+    StateRing["Create Sync<br/>(saved states<br/>only)"]
 
     Start --> P2P --> P2PBackend
     Start --> Spectate --> SpectatorBackend
@@ -48,8 +49,11 @@ flowchart TD
     P2PBackend --> Socket
     SpectatorBackend --> Callbacks
     SpectatorBackend --> Socket
-    SyncTestBackend --> Callbacks --> Queues
+    SyncTestBackend --> Callbacks --> StateRing
 ```
+
+SyncTest creates no input queues: it configures `Sync` with zero players and
+keeps the current frame's input itself.
 
 For peer-to-peer sessions, the constructor initializes [`Sync`](../../src/lib/ggpo/sync.cpp),
 the shared [`Udp`](../../src/lib/ggpo/network/udp.cpp) socket, and an endpoint per

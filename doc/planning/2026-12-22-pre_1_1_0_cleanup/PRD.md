@@ -1,6 +1,6 @@
 # PRD — Code follow-ups from the 1.1.0 documentation pass
 
-Status: In review
+Status: Merged (#72, 2026-12-22)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 
