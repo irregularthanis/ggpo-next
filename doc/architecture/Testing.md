@@ -1092,10 +1092,12 @@ flowchart LR
   creates namespaces.
 - The path-filtered `Infrastructure` workflow runs Terraform `fmt`, `validate`,
   mocked `terraform test`, `tflint`, server tests and a multi-arch image smoke.
-  Trusted owner pull requests then run a real cloud plan with a non-deployable
-  placeholder image digest; the separate image lane builds and smoke-tests the
-  candidate. Matching `master` merges publish the image, resolve its real
-  digest, apply Terraform, verify DuckDNS plus a lobby answer, then require one
+  Trusted owner pull requests then run a real cloud plan with the image digest
+  pinned in `infra/terraform/envs/prod/variables.tf`, so the plan shows what
+  merging would change (since 2026-12-22; before, a placeholder digest made
+  every plan replace the server); the separate image lane builds and
+  smoke-tests the candidate. Matching `master` merges publish the image, apply
+  Terraform with the pinned digest, verify DuckDNS plus a lobby answer, then require one
   public Linux/Windows/Android/macOS relay match. Its aggregate is
   `Complete infrastructure checks`.
 - **Deploy matchmaking server** remains manually dispatchable for explicit
