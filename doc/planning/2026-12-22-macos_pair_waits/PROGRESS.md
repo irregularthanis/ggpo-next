@@ -26,4 +26,4 @@ Status: In review
 | --- | --- | --- | --- |
 | M0 | Job queue times from every completed run, 2026-12-08 to 12-22, through the Actions API | — | The tables in the [PRD](PRD.md#motivation) |
 | M0-T03 | `test_e2e_matrix.py` against the old workflow, then the new one | Linux | 3 failures (both `macos-macos` role 2 runners, the macOS waits); 7 of 7 pass |
-| M0 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 131 tests pass |
+| M0 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 125 tests pass (on `master`) |
