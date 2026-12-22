@@ -41,9 +41,9 @@ flowchart LR
 - [x] M1-T02: Implemented; the contract switched to `pass`; existing tests
   unchanged. Docs: [Synchronization.md](../../architecture/Synchronization.md#disconnecting-a-player),
   [Testing.md](../../architecture/Testing.md#embedder-contracts).
-- [ ] M1-T03: All native CI lanes green; the weekly sanitizer workflow on the
-  branch. Native lanes green on `1cba857` (see [CI runs](#ci-runs)); the
-  sanitizer dispatch is still open.
+- [x] M1-T03: All native CI lanes green; the weekly sanitizer workflow on the
+  branch. Both green on `c113684`, after the rebase onto #69 (see
+  [CI runs](#ci-runs)).
 
 ### M2: Release (depends: M1)
 
@@ -69,4 +69,5 @@ flowchart LR
 
 | Head | Linux | Windows | MinGW | macOS | Android | E2E | NAT | Sanitizers |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `1cba857` | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038838) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038797) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038928) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038804) (no macOS runner, excused) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038744) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038738/job/157277187095) (attempt 2; attempt 1 failed only on a Tailscale connect timeout between two macOS runners in `vectorwar-macos-macos`, which passed on attempt 2) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038728) | Not run yet |
+| `1cba857` | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038838) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038797) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038928) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038804) (no macOS runner, excused) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038744) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038738/job/157277187095) (attempt 2; attempt 1 failed only on a Tailscale connect timeout between two macOS runners in `vectorwar-macos-macos`, which passed on attempt 2) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50901038728) | [Linux failed](https://github.com/irregularthanis/ggpo-next/actions/runs/50969271129) on `goodbye_contract` and `app_message_contract` only, the test-buffer bug #69 fixed; Windows and Android passed |
+| `c113684` (rebased onto #69) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976288945) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976288956) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976288798) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976288863) (no macOS runner, excused) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976288803) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976288820/job/157381085012) (macOS peer build had no runner, excused) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976288908) | [pass](https://github.com/irregularthanis/ggpo-next/actions/runs/50976327724): Linux ASan + UBSan, Windows MSVC ASan, Android ASan + UBSan |
