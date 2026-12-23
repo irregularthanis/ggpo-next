@@ -113,7 +113,7 @@ Status: Merged (#15, 2026-11-12); open: M0-T01, M0-T05, M3-T03, M3-T05, M6-T01, 
   Matching `master` merges publish the image and apply the pinned digest
   (since cc9acfe), verify DuckDNS plus lobby health, leave the service
   deployed, and manual destroy clears the record.
-- [ ] M6-T01: First `terraform apply` (deploy workflow or local); record the
+- [x] M6-T01: First `terraform apply` (deploy workflow or local); record the
   plan and outputs, verify the service, and leave it deployed. Use the manual
   `destroy` action only when intentionally taking the service down.
 - [x] M6-T02: Set the compiled default server to the DuckDNS name
@@ -121,8 +121,8 @@ Status: Merged (#15, 2026-11-12); open: M0-T01, M0-T05, M3-T03, M3-T05, M6-T01, 
 - [ ] M6-T03: Friends trial (checklist below), every platform pair in both
   player orders.
 - [ ] M6-T04: Add **Complete infrastructure checks** to the `master` ruleset.
-- [x] M6-T05: Add the post-apply multi-platform public game: Linux, Windows/MSVC and
-  Android join one DuckDNS lobby and converge at frame 180 through forced OCI
+- [x] M6-T05: Add the post-apply multi-platform public game: Linux, Windows/MSVC,
+  Android and macOS join one DuckDNS lobby and converge at frame 180 through forced OCI
   relay paths. Manual optional mode skips before builds when no server exists;
   post-apply required mode and every started match fail closed.
 
@@ -177,6 +177,7 @@ For each session, record:
 
 | ID | Evidence | Result |
 |---|---|---|
+| M6-T01 | [Infrastructure run `51164493736`](https://github.com/irregularthanis/ggpo-next/actions/runs/51164493736) | `master` applies succeed and leave the service deployed: "Apply complete! Resources: 0 added, 0 changed, 0 destroyed" |
 | M1-T01, M3-T01 | [`vw_net_protocol`](../../../src/apps/vectorwar/net/vw_net_protocol.cpp), [`vw_udp`](../../../src/apps/vectorwar/net/vw_udp.cpp), [`vectorwar_net_contract`](../../../tests/vectorwar/net_contract_test.cpp) | Implemented in the shared client and exercised by CTest |
 | M5-T02 (local) | `python3 tests/vectorwar/run_matchmaking_loopback.py ...` | 2/3/4-player real UDP sessions passed; every peer in each group agreed and the two-player checksum was `b3381958` |
 | M5-T02, M5-T03 | [NAT run `43611369802`](https://github.com/irregularthanis/ggpo-next/actions/runs/43611369802), [`run_nat_matrix.py`](../../../tests/nat/run_nat_matrix.py), [`nat-traversal.yml`](../../../.github/workflows/nat-traversal.yml) | PASS: 2–4 players, mixed NAT, fallback, server loss and paced impairment converged under the hosted root-only matrix |

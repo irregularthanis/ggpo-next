@@ -16,7 +16,7 @@ enum {
    kHeaderSize = 8,
    kJoinSize = 64,
    kMatchSize = 44,
-   kSmallSize = 20,              /* WAITING, BIND, BOUND, HELLO, ERROR */
+   kSmallSize = 20,              /* WAITING, BIND, BOUND, HELLO, ERROR, LEAVE */
    kPeersSize = 68,              /* PEERS_REQUEST and PEERS */
    kMaxMessageSize = kPeersSize,
    kLobbyCodeSize = 8
@@ -24,7 +24,8 @@ enum {
 
 enum MessageType {
    kJoin = 1, kWaiting = 2, kMatch = 3, kBind = 4, kBound = 5,
-   kHello = 6, kError = 7, kPeersRequest = 8, kPeers = 9
+   kHello = 6, kError = 7, kPeersRequest = 8, kPeers = 9,
+   kLeave = 10                   /* since 1.1.0; never answered */
 };
 
 enum Platform { kPlatformUnknown = 0, kPlatformWindows = 1, kPlatformLinux = 2, kPlatformAndroid = 3, kPlatformMacOS = 4 };
@@ -33,7 +34,7 @@ enum ErrorCode { kErrorVersionMismatch = 1, kErrorRateLimited = 2, kErrorServerF
 /* One message; only the fields of its type are meaningful. */
 struct Message {
    int type;
-   uint64_t nonce;               /* JOIN, WAITING, MATCH, HELLO, ERROR */
+   uint64_t nonce;               /* JOIN, WAITING, MATCH, HELLO, ERROR, LEAVE */
    uint64_t token;               /* MATCH, BIND, BOUND, PEERS_REQUEST, PEERS */
    int platform;                 /* JOIN, HELLO */
    int group_size;               /* JOIN, WAITING */

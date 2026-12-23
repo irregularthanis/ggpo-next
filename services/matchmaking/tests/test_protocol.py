@@ -11,7 +11,7 @@ VECTORS = Path(__file__).resolve().parents[1] / "protocol_vectors.json"
 CONSTRUCTORS = {
     "JOIN": p.Join, "WAITING": p.Waiting, "MATCH": p.Match, "BIND": p.Bind,
     "BOUND": p.Bound, "HELLO": p.Hello, "ERROR": p.Error,
-    "PEERS_REQUEST": p.PeersRequest, "PEERS": p.Peers,
+    "PEERS_REQUEST": p.PeersRequest, "PEERS": p.Peers, "LEAVE": p.Leave,
 }
 
 
@@ -157,6 +157,20 @@ class Rejection(unittest.TestCase):
         bad_slot = bytearray(match)
         bad_slot[-1] = 1
         self.assertRejected(bad_slot)
+
+    def test_leave_is_small_version_two_and_checked(self):
+        leave = p.encode(p.Leave(7))
+        self.assertEqual(len(leave), p.LEAVE_SIZE)
+        self.assertEqual(p.LEAVE_SIZE, 20)
+        self.assertEqual(p.peek_header(leave), (p.VERSION, p.LEAVE))
+        self.assertEqual(p.decode(leave), p.Leave(7))
+        reserved = bytearray(leave)
+        reserved[-1] = 1
+        self.assertRejected(reserved)
+        self.assertRejected(leave[:-1])
+        version_three = bytearray(leave)
+        version_three[4] = p.PEERS_VERSION
+        self.assertRejected(version_three)
 
     def test_unknown_types(self):
         for message_type in (0, 8, 200):

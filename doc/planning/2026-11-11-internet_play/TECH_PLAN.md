@@ -206,7 +206,7 @@ data:
 | --- | --- | --- |
 | `PROBE` | session tag, from, to, sequence, send time, MAC | Every 250 ms per candidate pair; opens and keeps NAT mappings |
 | `PROBE_ACK` | echoed sequence and time, MAC | Round-trip time and proof of reachability both ways |
-| `KEEPALIVE` | session tag, from, MAC | About once per second on the relay while a pair is direct, so the relay session and mapping never expire |
+| `KEEPALIVE` | session tag, from, MAC | Decoded but never sent: relay probes every 500 ms keep the relay session and mapping alive while a pair is direct |
 
 A candidate becomes a usable direct path only after an authenticated
 `PROBE`/`PROBE_ACK` round trip in both directions. Datagrams that fail the magic
@@ -259,14 +259,15 @@ version 1 (two-player hole punching).
 | `BIND` | client → relay port | magic, version, type, session token, sender player number, padding to `BOUND` size |
 | `BOUND` | relay port → client | magic, version, type, session token, sender player number |
 | `HELLO` | client ↔ client (direct `IP:PORT` mode only) | magic, version, type, sender nonce, sender platform code |
-| `ERROR` | server → client | magic, version, type, nonce echo, code (version mismatch, rate limited, server full, bad group size) |
+| `ERROR` | server → client | magic, version, type, nonce echo, code (version mismatch, rate limited, server full); a bad group size gets no reply |
 
 Rules:
 
 - Every reply is no larger than the request it answers (`JOIN` is padded to
   64 bytes; `MATCH` for 4 players is under 64), so nothing amplifies floods.
-- Clients resend `JOIN` every second while waiting; the server forgets a
-  waiting client after 10 s without one.
+- Clients resend `JOIN` every 500 ms while waiting; the server forgets a
+  waiting client after 10 s without one (2 s, plus `LEAVE`, since 1.1.0; see
+  [Matchmaking](../../architecture/Matchmaking.md#protocol)).
 - Groups form first come, first served within the same lobby code and group
   size; earlier joiners get lower player numbers.
 - The magic and version let GGPO's validator and the server reject each

@@ -8,7 +8,7 @@ at `server:relay_port`. See the
 
 | Path | Contents |
 | --- | --- |
-| [`matchmaking/protocol.py`](matchmaking/protocol.py) | Version-2 wire format: `JOIN`, `WAITING`, `MATCH`, `BIND`, `BOUND`, `HELLO`, `ERROR`; version 3 adds the hole-punching candidates `PEERS_REQUEST` and `PEERS` |
+| [`matchmaking/protocol.py`](matchmaking/protocol.py) | Version-2 wire format: `JOIN`, `WAITING`, `MATCH`, `BIND`, `BOUND`, `HELLO`, `ERROR`, `LEAVE`; version 3 adds the hole-punching candidates `PEERS_REQUEST` and `PEERS` |
 | [`matchmaking/matchmaker.py`](matchmaking/matchmaker.py) | Lobbies: groups of 2-4 by lobby code and size, expiry, rate limits; hole-punching candidates per session |
 | [`matchmaking/relay.py`](matchmaking/relay.py) | Relay port pool, `BIND` latching, forwarding with source rewrite, caps, expiry |
 | [`matchmaking/server.py`](matchmaking/server.py) | `asyncio` UDP front end: lobby port plus one socket per relay port |
@@ -50,14 +50,22 @@ docker run --rm --network host --read-only ggpo-matchmaking
 
 ## Rules the tests enforce
 
-- Only a full 64-byte `JOIN` gets a lobby reply and every reply is smaller;
-  `BOUND` is the same size as `BIND`; forwarding never sends more bytes than it
-  received. Nothing amplifies traffic.
+- Only a full 64-byte `JOIN` and a 68-byte `PEERS_REQUEST` for a live session
+  get a lobby reply, and no reply is larger than its request; `LEAVE` gets
+  none; `BOUND` is the same size as `BIND`; forwarding never sends more bytes
+  than it received. Nothing amplifies traffic.
+- Requests are rate limited per client (IP and port, 10 per second) and per IP
+  (200 per second), so players behind one carrier-grade NAT can queue
+  together; version errors are rate limited too. At most 65,536 sources are
+  tracked, and an unknown session token gets no bucket. Expiry runs at most
+  once a second, so a datagram's cost does not grow with the sources seen.
 - Groups form first come, first served within one lobby code and size; earlier
   joiners get lower player numbers.
 - Only addresses that bound with the session token are forwarded, only to
   other members of the same session; per-player forwarding rate cap.
-- Waiting clients expire after 10 s without a `JOIN`; sessions after 30 s
+- Waiting clients leave on `LEAVE`, or expire after 2 s without a `JOIN`
+  (clients re-send every 500 ms), and only clients seen within those 2 s are
+  matched; sessions after 30 s
   without traffic or 2 hours in total, and their ports return to the pool.
 - No player addresses are logged.
 - `PEERS` is exactly the size of `PEERS_REQUEST`; only members holding a live

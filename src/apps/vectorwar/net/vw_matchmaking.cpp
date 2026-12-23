@@ -35,6 +35,24 @@ bool Receive(UdpSocket *socket, Message *message, Endpoint *from, int wait_ms)
    }
 }
 
+/* LEAVE withdraws this player from the lobby; sent twice against a lost
+ * datagram (no reply comes either way). A server from before 1.1.0 drops it,
+ * and the player expires there instead. */
+void SendLeave(UdpSocket *socket, const Endpoint &server, uint64_t nonce)
+{
+   Message leave;
+   ClearMessage(&leave, kLeave);
+   leave.nonce = nonce;
+   uint8_t wire[kMaxMessageSize];
+   const size_t size = Encode(leave, wire, sizeof(wire));
+   for (int i = 0; i < 2 && size; ++i) socket->SendTo(server, wire, size);
+}
+
+bool Cancelled(const MatchmakingOptions &options)
+{
+   return options.keep_going && !options.keep_going(options.context);
+}
+
 }  // namespace
 
 MatchmakingOptions::MatchmakingOptions() :
@@ -71,11 +89,14 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
    uint32_t last_join = join_start - 1000;
    int last_joined = -1;
    bool answered = false;
+   bool limited = false;            /* the last answer was "rate limited" */
+   bool ever_limited = false;
    Message match;
    bool matched = false;
    while (!matched) {
       const uint32_t now = NowMs();
-      if (options.keep_going && !options.keep_going(options.context)) {
+      if (Cancelled(options)) {
+         SendLeave(socket, server, join.nonce);
          SetError(error, error_length, "cancelled");
          return false;
       }
@@ -84,10 +105,13 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
          return false;
       }
       if (Elapsed(now, join_start) > (int)options.join_timeout_ms) {
-         SetError(error, error_length, "timed out waiting for other players");
+         SendLeave(socket, server, join.nonce);
+         SetError(error, error_length, ever_limited
+                  ? "timed out waiting for other players (the server was rate limiting)"
+                  : "timed out waiting for other players");
          return false;
       }
-      if (Elapsed(now, last_join) >= 500) {
+      if (Elapsed(now, last_join) >= (limited ? 1000 : 500)) {
          socket->SendTo(server, wire, join_size);
          last_join = now;
       }
@@ -96,17 +120,30 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
       if (!Receive(socket, &reply, &from, 50) || !SameEndpoint(from, server)) continue;
       if (reply.nonce == join.nonce) answered = true;
       if (reply.type == kWaiting && reply.nonce == join.nonce) {
+         limited = false;
          if (reply.joined != last_joined && options.progress) {
             options.progress(reply.joined, reply.group_size, options.context);
          }
          last_joined = reply.joined;
       } else if (reply.type == kMatch && reply.nonce == join.nonce) {
+         if (reply.count != options.group_size) {
+            SendLeave(socket, server, join.nonce);
+            SetError(error, error_length, "the server matched a group of another size");
+            return false;
+         }
          match = reply;
          matched = true;
-      } else if (reply.type == kError && reply.nonce == join.nonce &&
-                 reply.code == kErrorVersionMismatch) {
-         SetError(error, error_length, "the server speaks another protocol version");
-         return false;
+      } else if (reply.type == kError && reply.nonce == join.nonce) {
+         if (reply.code == kErrorVersionMismatch) {
+            SetError(error, error_length, "the server speaks another protocol version");
+            return false;
+         }
+         if (reply.code == kErrorServerFull) {
+            SendLeave(socket, server, join.nonce);
+            SetError(error, error_length, "the matchmaking server is full, try again later");
+            return false;
+         }
+         if (reply.code == kErrorRateLimited) limited = ever_limited = true;
       }
    }
    result->player = match.player;
@@ -132,8 +169,14 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
       bool all = true;
       for (int k = 0; k < match.count; ++k) all = all && bound[k];
       if (all) break;
+      if (Cancelled(options)) {
+         SendLeave(socket, server, join.nonce);
+         SetError(error, error_length, "cancelled");
+         return false;
+      }
       const uint32_t now = NowMs();
       if (Elapsed(now, bind_start) > (int)options.bind_timeout_ms) {
+         SendLeave(socket, server, join.nonce);
          SetError(error, error_length, "could not reach the relay");
          return false;
       }
@@ -166,6 +209,11 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
    const uint32_t peers_start = NowMs();
    uint32_t last_request = peers_start - 1000;
    while (Elapsed(NowMs(), peers_start) <= (int)options.candidates_timeout_ms) {
+      if (Cancelled(options)) {
+         SendLeave(socket, server, join.nonce);
+         SetError(error, error_length, "cancelled");
+         return false;
+      }
       const uint32_t now = NowMs();
       if (Elapsed(now, last_request) >= 250) {
          socket->SendTo(server, wire, request_size);

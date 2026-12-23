@@ -47,6 +47,13 @@ void VwStartFormDefaults(VwStartForm *form);
 bool VwStartFormArgs(const VwStartForm &form, VwStartMode mode, VwStartArgs *args,
                      char *error, size_t error_length);
 
+/* Command-line bounds the Win32 and SDL frontends share: 1 to 4 players
+ * (GGPO_MAX_PLAYERS, and Vector War's ship count) and up to 32 spectators
+ * (GGPO_MAX_SPECTATORS). */
+#define VW_MAX_PLAYERS 4
+#define VW_MAX_SPECTATORS 32
+bool VwValidSessionCounts(int num_players, int num_spectators);
+
 /* "Waiting for players... 2 of 4" for the matchmaking screens. */
 void VwStartWaitingText(int joined, int group_size, char *out, size_t length);
 

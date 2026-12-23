@@ -164,9 +164,20 @@ static int RunWithArgs(int argc, char **argv)
       Syntax(argv[0]);
       return 2;
    }
+   /* The command-line bounds follow GGPO's (a compile error otherwise). */
+   typedef char vw_bounds_follow_ggpo[(VW_MAX_PLAYERS == GGPO_MAX_PLAYERS &&
+                                       VW_MAX_SPECTATORS == GGPO_MAX_SPECTATORS) ? 1 : -1];
+   (void)sizeof(vw_bounds_follow_ggpo);
    const unsigned short local_port = (unsigned short)atoi(argv[1]);
    const int num_players = atoi(argv[2]);
    if (!local_port || num_players < 1 || num_players > GGPO_MAX_PLAYERS) {
+      Syntax(argv[0]);
+      return 2;
+   }
+   /* Up to 32 spectators fit the player array; checked before any window. */
+   const bool spectate = argc == 5 && strcasecmp(argv[3], "spectate") == 0;
+   if (!spectate && argc >= 3 + num_players &&
+       !VwValidSessionCounts(num_players, argc - 3 - num_players)) {
       Syntax(argv[0]);
       return 2;
    }

@@ -32,15 +32,19 @@ struct MatchmakingOptions {
    bool advertise_lan;                 /* send our LAN address as a candidate */
    /* Called with (joined, group_size) whenever WAITING changes; may be NULL. */
    void (*progress)(int joined, int group_size, void *context);
-   /* Polled about every 50 ms while waiting for the group (a start screen
-    * pumps its events here); returning false cancels. May be NULL. */
+   /* Polled about every 20-50 ms for the whole exchange, waiting for the
+    * group, binding and candidates alike (a start screen pumps its events
+    * here); returning false cancels and sends LEAVE. May be NULL. */
    bool (*keep_going)(void *context);
    void *context;
    MatchmakingOptions();
 };
 
 /* Runs the whole exchange on socket (already open). On failure returns false
- * and writes a short reason into error. */
+ * and writes a short reason into error. "Server full" ends it at once; while
+ * the server rate limits, JOIN is re-sent every second instead of every
+ * 500 ms. A cancel, a timeout or a failure after JOIN sends LEAVE, so the
+ * server stops matching this player. */
 bool Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &options,
                MatchResult *result, char *error, size_t error_length);
 

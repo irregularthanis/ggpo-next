@@ -71,6 +71,24 @@ static void TestProtocolRejections()
    CHECK(!Decode(bad, request_size, &decoded), "PEERS_REQUEST with version 2 rejected");
 }
 
+static void TestLeave()
+{
+   Message leave;
+   ClearMessage(&leave, kLeave);
+   leave.nonce = 0x0123456789abcdefULL;
+   uint8_t wire[kMaxMessageSize];
+   const size_t size = Encode(leave, wire, sizeof(wire));
+   CHECK(size == kSmallSize && wire[4] == kVersion && wire[5] == kLeave, "LEAVE is v2, 20 bytes");
+   Message decoded;
+   CHECK(Decode(wire, size, &decoded) && decoded.type == kLeave && decoded.nonce == leave.nonce,
+         "LEAVE round trip");
+   uint8_t bad[kMaxMessageSize];
+   memcpy(bad, wire, size);
+   bad[size - 1] = 1;
+   CHECK(!Decode(bad, size, &decoded), "LEAVE reserved bytes checked");
+   CHECK(!Decode(wire, size - 1, &decoded), "truncated LEAVE rejected");
+}
+
 static void TestEndpoints()
 {
    CHECK(IsPrivateLan(MakeEndpoint(10, 1, 2, 3, 1)), "10/8 private");
@@ -224,6 +242,7 @@ int main()
    CHECK(vectors >= 13, "all shared vectors present");
    TestSipHashReference();
    TestProtocolRejections();
+   TestLeave();
    TestEndpoints();
    TestProbes();
    TestSelectorStartsOnRelayAndSwitchesWhenFaster();
