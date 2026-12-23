@@ -3,8 +3,13 @@
 set(GGPO_SANITIZER_FAIL_REGEX "ERROR: (Address|Leak|Thread|Memory)Sanitizer|runtime error:")
 
 # FindPythonInterp is removed in CMake 4 (CMP0148); FindPython3 needs 3.12.
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
-set(PYTHON_EXECUTABLE ${Python3_EXECUTABLE})
+# A PYTHON_EXECUTABLE passed in wins: the macOS workflow passes the bare name
+# python3 so its Intel test runners, whose Homebrew lives elsewhere, find
+# their own (until audit pass 4 the build machine's absolute path replaced it).
+if(NOT PYTHON_EXECUTABLE)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(PYTHON_EXECUTABLE ${Python3_EXECUTABLE})
+endif()
 
 # Validate the platform-neutral result schema and its independent state oracle.
 add_test(NAME cross_host_result_contract
@@ -561,7 +566,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     else()
         set(GGPO_CONTRACT_PLATFORM -)
     endif()
-    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps)
+    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python)
     # Vector War, which sdk-off configures, doesn't build with MinGW.
     if(NOT MINGW)
         list(APPEND GGPO_CMAKE_SECTIONS sdk-off)

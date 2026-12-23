@@ -116,7 +116,8 @@ Status: In review
 - [x] M8-T03: The cancel annotation matched whole; 60-minute limits on the
   macOS jobs (B3).
 - [x] M8-T04: The flavor reset documented and checked (B4, D35); the DEB's
-  `libc6` compared (B5); `embed-mt` on MSVC (B7); B9 checked, unchanged.
+  `libc6` compared (B5); `embed-mt` on MSVC (B7); B9 checked, unchanged;
+  the macOS Intel runners' Python (found by #89's CI).
 - [ ] M8-T05: Pull-request CI green.
 
 ## Evidence ledger
@@ -154,6 +155,7 @@ Status: In review
 | M8 | `python3 -m unittest discover -s .github/ci/tests` | Linux | Pass (the removed `test_owner_approval` no longer counts) |
 | M8 | The new rule tests against `master`'s workflows and scripts | Linux | `test_macos_timeouts`: 6 jobs without a limit; `test_deb_glibc`: 4 errors (no `check_libc6`); the whole-message test: 3 failures |
 | M8 | `cmake_shared-libs_contract`; `cmake_contract.py -- embed-mt` with GCC (the MSVC run is CI's) | Linux | Both pass; `embed-mt` exercises the section, the runtime check needs Visual Studio projects |
+| M8 | #89's CI ([run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)); `cmake_contract.py -- python` before and after the fix | GitHub, Linux | Both Intel macOS test jobs got runners: 35 of 71 tests "Not Run", `Unable to find executable: /opt/homebrew/.../python3.15`. Locally the bare `python3` passed in came out as `/usr/bin/python3.14`; with the fix, `python3` |
 | M8 | `gh api repos/irregularthanis/ggpo-next/collaborators`, ruleset 26776893 | GitHub | The owner is the only collaborator; the ruleset has no bypass actors |
 | M5 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then with `master`'s `matchmaker.py` | Linux | 70 pass; on `master` 9 fail and 3 error (12 of the 13 new cases) |
 | M5 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` and `.h` | Linux | Passes, clock 1 ms; on `master` all 5 scripted cases fail (server full after 30 s, 500 ms gaps, no `LEAVE`, wrong size accepted, cancel while binding ignored) |

@@ -8,6 +8,10 @@ Sections (all by default, or the ones named after --):
   shared-libs  a changed BUILD_SHARED_LIBS resets GGPO_BUILD_SHARED/STATIC in
                an existing build directory.
   sdk-off      GGPO_BUILD_SDK=OFF builds Vector War against an installed SDK.
+  python       a PYTHON_EXECUTABLE passed in (the macOS workflow passes the
+               bare name python3, so the Intel test runners find their own)
+               is what CTest runs; since #84 it was replaced by the absolute
+               path of the build machine's Python (audit pass 4).
   embed-mt     MSVC only (audit pass 4): a parent that sets
                CMAKE_MSVC_RUNTIME_LIBRARY to the static runtime (/MT), as
                Frame Perfect's FBNeo build does, embeds static GGPO and links.
@@ -30,7 +34,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps", "embed-mt")
+SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps", "embed-mt", "python")
 failures = []
 
 
@@ -170,6 +174,20 @@ def embed_mt(builder, source, scratch):
     shutil.rmtree(build, ignore_errors=True)
 
 
+def python(builder, source, scratch):
+    build = scratch / "python"
+    shutil.rmtree(build, ignore_errors=True)
+    builder.configure(source, build, "-DBUILD_TESTING=ON", "-DGGPO_BUILD_VECTORWAR=OFF",
+                      "-DGGPO_RUN_TESTS_ON_BUILD=OFF", "-DPYTHON_EXECUTABLE:STRING=python3")
+    listed = (build / "tests" / "CTestTestfile.cmake").read_text(encoding="utf-8")
+    # add_test(name "command" ...), with the name bracketed on newer CMake.
+    commands = re.findall(r'^add_test\((?:\[=\[[^]]*\]=\]|\S+) "([^"]+)"', listed, re.M)
+    pythons = {c for c in commands if re.search(r"python[0-9.]*(\.exe)?$", c, re.I)}
+    check(pythons == {"python3"},
+          f"CTest runs the PYTHON_EXECUTABLE passed in ({sorted(pythons)})")
+    shutil.rmtree(build, ignore_errors=True)
+
+
 def shared_libs(builder, source, scratch):
     build = scratch / "shared-libs"
     shutil.rmtree(build, ignore_errors=True)
@@ -293,7 +311,8 @@ def main():
         print(f"cmake contract: {name}", flush=True)
         try:
             {"embed": embed, "shared-libs": shared_libs, "sdk-off": sdk_off,
-             "check-deps": check_deps, "embed-mt": embed_mt}[name](builder, source, scratch)
+             "check-deps": check_deps, "embed-mt": embed_mt,
+             "python": python}[name](builder, source, scratch)
         except subprocess.CalledProcessError as error:
             print((error.stdout or "")[-3000:], file=sys.stderr)
             check(False, f"{name}: {' '.join(map(str, error.cmd[:4]))} ... failed")
