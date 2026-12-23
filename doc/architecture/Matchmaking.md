@@ -99,7 +99,7 @@ reserved zero bytes. Integers are little-endian.
 | 3 | `MATCH` | 2 | lobby → client | Player number, session token, every player's relay port and platform (44 bytes) |
 | 4/5 | `BIND` / `BOUND` | 2 | client ↔ relay port | Latch the client's exact source address per relay port |
 | 6 | `HELLO` | 2 | peer ↔ peer | Reserved for a direct `IP:PORT` platform exchange; encoded and tested, but no frontend sends it yet (see [Limits](#limits)) |
-| 7 | `ERROR` | 2 | lobby → client | Version mismatch, rate limited, server full |
+| 7 | `ERROR` | 2 | lobby → client | Version mismatch, rate limited, server full, relay busy (since the fourth audit pass) |
 | 8 | `PEERS_REQUEST` | 3 | client → lobby | Token, player, LAN address; padded to 68 bytes |
 | 9 | `PEERS` | 3 | lobby → client | Each member's public and LAN candidates (68 bytes) |
 | 10 | `LEAVE` | 2 | client → lobby | Since 1.1.0: withdraws the player that joined with this nonce; sent on cancel, timeout and failure; never answered (20 bytes) |
@@ -121,13 +121,17 @@ predates an ID shows that player as `unknown`.
 
 While waiting, a client re-sends `JOIN` every 500 ms; the lobby drops a
 player after 2 s without one (10 s before 1.1.0), or at once on `LEAVE`, and
-matches only players seen within those 2 s. The client's answers to the
+matches only players seen within those 2 s. A rate-limited `JOIN` still
+counts as seen, and a `JOIN` that arrives after its own `LEAVE` is ignored
+for 2 s, so a reordered datagram cannot queue the player again (both since
+the fourth audit pass). The client's answers to the
 lobby, since 1.1.0:
 
 | Lobby answer | Client |
 | --- | --- |
 | `ERROR` server full | Stops at once: "the matchmaking server is full, try again later" |
 | `ERROR` rate limited | Keeps waiting and re-sends `JOIN` every second; a timeout then reads "timed out waiting for other players (the server was rate limiting)" |
+| `ERROR` relay busy | The group filled while every relay port was taken; only the player whose `JOIN` completed it is told. Keeps waiting and re-sends every second, and the group matches once ports are free; a timeout reads "timed out waiting for other players (no relay ports were free)". Before the fourth audit pass the server sent "server full" to every member, which ended matchmaking for all of them |
 | `ERROR` version mismatch | Stops: "the server speaks another protocol version" |
 | `MATCH` for another group size | Stops: "the server matched a group of another size" |
 
@@ -245,6 +249,16 @@ stateDiagram-v2
   session, and the bucket table holds at most 65,536 sources (new sources are
   dropped while it is full). Before, a spoofed flood from 50,000 addresses
   cost about 1 ms per datagram, slowing the relay too.
+- **What a spoofed flood still does:** UDP source addresses can be forged,
+  so a flood that forges a player's address (or IP) empties that client's
+  (or IP's) bucket: the player sees "rate limited", keeps waiting and may
+  time out with "(the server was rate limiting)". A flood from more than
+  65,536 forged sources fills the bucket table, and new players get no
+  answer until buckets go idle (10 s): they see "matchmaking server
+  unreachable". Players already waiting or matched keep their buckets and
+  are not affected. A return-routability cookie, which a forged source
+  cannot echo, would close this; it is a protocol change planned after
+  1.1.0.
 
 ## Compatibility
 
@@ -256,7 +270,7 @@ stateDiagram-v2
 | v3 client, v2 server | `PEERS_REQUEST` is never answered; relay only |
 | `--relay-only` | Candidates are ignored; every pair stays on the relay |
 | 1.1.0 client, older server | `LEAVE` is dropped; a cancelled player expires after 10 s there |
-| Older client, 1.1.0 server | No `LEAVE`; a cancelled player expires after 2 s |
+| Older client, 1.1.0 server | No `LEAVE`; a cancelled player expires after 2 s. "Relay busy" is an unknown error code to it: it keeps waiting and re-sends every 500 ms |
 
 On the network, GGPO's datagrams are unchanged byte for byte; probe datagrams
 appear only between v3 clients in matchmade sessions.

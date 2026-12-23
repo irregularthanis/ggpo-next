@@ -60,6 +60,9 @@ PLATFORM_NAMES = {
 ERROR_VERSION_MISMATCH = 1
 ERROR_RATE_LIMITED = 2
 ERROR_SERVER_FULL = 3
+# No relay ports free when a group filled (since audit pass 4; before, the
+# server sent ERROR_SERVER_FULL). Clients keep waiting, as when rate limited.
+ERROR_RELAY_BUSY = 4
 
 JOIN_SIZE = 64
 LOBBY_CODE_SIZE = 8

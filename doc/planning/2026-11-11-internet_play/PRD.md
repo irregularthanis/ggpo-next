@@ -129,5 +129,5 @@ people play, which fits in a cloud free tier.
 | The relay mapping is lost between the client's `BIND` socket closing and GGPO binding the same port | Bind GGPO immediately; GGPO's 200 ms keep-alives refresh it; measured in the NAT emulation tests |
 | Relay used as an open proxy | Forwards only between addresses that bound with the session's secret token, only to other members, never more bytes than it received; sessions expire |
 | Free tier terms change or capacity is unavailable | Provider isolated behind one Terraform module; a second provider documented |
-| Server abuse (floods, reflection) | Replies never larger than requests, rate limits per source, per-player forwarding caps, short session expiry |
+| Server abuse (floods, reflection) | Replies never larger than requests, rate limits per client and per IP (per source IP before 1.1.0), per-player forwarding caps, short session expiry |
 | Players' public IP addresses are visible to the server and to each other | Stated in the start screen and docs; server keeps no logs of addresses beyond session expiry |

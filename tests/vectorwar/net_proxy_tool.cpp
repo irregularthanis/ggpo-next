@@ -7,7 +7,7 @@
  *        net_proxy_tool --client-errors SILENT_PORT
  * The second form checks the errors a start screen shows: an unreachable
  * server, and a cancel from the keep_going hook; then, against a scripted
- * server, "server full", "rate limited", a MATCH of the wrong size, a cancel
+ * server, "server full", "rate limited", "relay busy", a MATCH of the wrong size, a cancel
  * while binding, the LEAVE each sends, and the clock's resolution. */
 
 #include "vw_matchmaking.h"
@@ -27,7 +27,7 @@ static bool StopAfter200Ms(void *context)
 
 /* A scripted lobby, served from the keep_going hook, so the client and the
  * server share one thread. */
-enum FakeMode { kFakeFull, kFakeLimited, kFakeWrongCount, kFakeNoBound };
+enum FakeMode { kFakeFull, kFakeLimited, kFakeWrongCount, kFakeNoBound, kFakeBusy };
 
 struct FakeServer {
    UdpSocket socket;
@@ -61,10 +61,11 @@ static void Serve(FakeServer *fake)
       fake->last_join = now;
       fake->nonce = in.nonce;
       Message out;
-      if (fake->mode == kFakeFull || fake->mode == kFakeLimited) {
+      if (fake->mode == kFakeFull || fake->mode == kFakeLimited || fake->mode == kFakeBusy) {
          ClearMessage(&out, kError);
          out.nonce = in.nonce;
-         out.code = fake->mode == kFakeFull ? kErrorServerFull : kErrorRateLimited;
+         out.code = fake->mode == kFakeFull ? kErrorServerFull
+                  : fake->mode == kFakeBusy ? kErrorRelayBusy : kErrorRateLimited;
       } else {
          ClearMessage(&out, kMatch);
          out.nonce = in.nonce;
@@ -144,6 +145,14 @@ static int ScriptedReplies()
       ++failures;
    }
 
+   /* Audit pass 4: "relay busy" keeps waiting, paced like rate limiting. */
+   elapsed = AgainstFake(&fake, kFakeBusy, 2500, 0, error, sizeof(error));
+   if (elapsed < 0 || strcmp(error, "timed out waiting for other players (no relay ports were free)") != 0 ||
+       fake.smallest_gap_ms < 900 || !fake.leaves) {
+      fprintf(stderr, "relay busy: gap %d ms, leaves=%d: %s\n", fake.smallest_gap_ms, fake.leaves, error);
+      ++failures;
+   }
+
    elapsed = AgainstFake(&fake, kFakeLimited, 30000, 300, error, sizeof(error));
    if (elapsed < 0 || strcmp(error, "cancelled") != 0 || !fake.leaves) {
       fprintf(stderr, "cancel while waiting sent no LEAVE (leaves=%d): %s\n", fake.leaves, error);
@@ -177,7 +186,7 @@ static int ScriptedReplies()
       ++failures;
    }
    if (!failures) {
-      printf("net-proxy-tool: server full, rate limiting, group size, cancel while binding, LEAVE"
+      printf("net-proxy-tool: server full, rate limiting, relay busy, group size, cancel while binding, LEAVE"
              " and a %u ms clock checked\n", (unsigned)smallest);
    }
    return failures ? 1 : 0;

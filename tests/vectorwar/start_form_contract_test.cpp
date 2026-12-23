@@ -42,9 +42,62 @@ static void CheckSessionCounts()
    }
 }
 
+// Audit pass 4: ports that wrapped, Win32's case-sensitive "spectate", and
+// Win32's refusal to spectate 3 or 4 players.
+static void CheckCommandLine()
+{
+   unsigned short port = 0;
+   const struct { const char *text; bool valid; unsigned short port; } ports[] = {
+      { "7000", true, 7000 }, { "1", true, 1 }, { "65535", true, 65535 },
+      { "0", false, 0 }, { "65536", false, 0 }, { "70000", false, 0 }, { "", false, 0 },
+      { "-1", false, 0 }, { "7000x", false, 0 }, { " 7000", false, 0 },
+   };
+   for (size_t i = 0; i < sizeof(ports) / sizeof(ports[0]); ++i) {
+      port = 0;
+      if (VwParsePort(ports[i].text, &port) != ports[i].valid ||
+          (ports[i].valid && port != ports[i].port)) {
+         fprintf(stderr, "FAIL: port \"%s\"\n", ports[i].text);
+         ++failures;
+      }
+   }
+   char host[32];
+   if (!VwParseRemote("192.168.1.20:7001", host, sizeof(host), &port) ||
+       strcmp(host, "192.168.1.20") || port != 7001) {
+      fprintf(stderr, "FAIL: remote 192.168.1.20:7001\n");
+      ++failures;
+   }
+   const char *bad[] = { "192.168.1.20:70000", "192.168.1.20", ":7001", "192.168.1.20:",
+                         "a-very-long-host-name-that-does-not-fit:7001" };
+   for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+      if (VwParseRemote(bad[i], host, sizeof(host), &port)) {
+         fprintf(stderr, "FAIL: remote \"%s\" accepted\n", bad[i]);
+         ++failures;
+      }
+   }
+   if (!VwIsSpectate("spectate") || !VwIsSpectate("Spectate") || !VwIsSpectate("SPECTATE") ||
+       VwIsSpectate("spectator") || VwIsSpectate("spec") || VwIsSpectate("")) {
+      fprintf(stderr, "FAIL: spectate word\n");
+      ++failures;
+   }
+   const struct { int players, remaining; bool spectate, valid; } lines[] = {
+      { 2, 2, true, true }, { 3, 2, true, true }, { 4, 2, true, true },
+      { 4, 3, true, false }, { 5, 2, true, false }, { 4, 1, true, false },
+      { 2, 2, false, true }, { 2, 34, false, true }, { 2, 35, false, false }, { 3, 2, false, false },
+   };
+   for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); ++i) {
+      if (VwValidCommandLine(lines[i].players, lines[i].remaining, lines[i].spectate) != lines[i].valid) {
+         fprintf(stderr, "FAIL: %d players, %d arguments%s should be %s\n", lines[i].players,
+                 lines[i].remaining, lines[i].spectate ? " (spectate)" : "",
+                 lines[i].valid ? "valid" : "rejected");
+         ++failures;
+      }
+   }
+}
+
 int main()
 {
    CheckSessionCounts();
+   CheckCommandLine();
    VwStartForm form;
    VwStartFormDefaults(&form);
    if (strcmp(form.local_port, "7000") || strcmp(form.player_number, "1") ||

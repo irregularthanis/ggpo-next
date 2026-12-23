@@ -120,11 +120,9 @@ PlaceWindow(HWND hwnd, int slot)
 static bool
 ParseRemote(const char *text, GGPOPlayer *player)
 {
-   char address[128];
    unsigned short port = 0;
-   if (sscanf_s(text, "%127[^:]:%hu", address, (unsigned)sizeof(address), &port) != 2) return false;
-   if (strlen(address) >= sizeof(player->u.remote.ip_address)) return false;
-   strcpy_s(player->u.remote.ip_address, sizeof(player->u.remote.ip_address), address);
+   if (!VwParseRemote(text, player->u.remote.ip_address,
+                      sizeof(player->u.remote.ip_address), &port)) return false;
    player->u.remote.port = port;
    return true;
 }
@@ -179,19 +177,19 @@ RunWithArgs(HINSTANCE instance, int argc, char **argv)
                                        VW_MAX_SPECTATORS == GGPO_MAX_SPECTATORS) ? 1 : -1];
    (void)sizeof(vw_bounds_follow_ggpo);
    int offset = 1, local_player = 0;
-   unsigned short local_port = (unsigned short)atoi(argv[offset++]);
+   unsigned short local_port = 0;
+   const bool port_ok = VwParsePort(argv[offset++], &local_port);
    int num_players = atoi(argv[offset++]);
    /* 1-4 players (one ship each) and up to 32 spectators: more would write
     * past the ship and player arrays. */
-   const bool spectate = offset < argc && strcmp(argv[offset], "spectate") == 0;
-   if (argc < offset + num_players ||
-       !VwValidSessionCounts(num_players, spectate ? 0 : argc - offset - num_players)) {
+   const bool spectate = offset < argc && VwIsSpectate(argv[offset]);
+   if (!port_ok || !VwValidCommandLine(num_players, argc - offset, spectate)) {
       Syntax();
       return 1;
    }
    HWND hwnd = CreateMainWindow(instance);
    Win32VectorWarHost host(hwnd);
-   if (offset < argc && strcmp(argv[offset], "spectate") == 0) {
+   if (spectate) {
       GGPOPlayer remote;
       memset(&remote, 0, sizeof(remote));
       if (offset + 1 >= argc || !ParseRemote(argv[offset + 1], &remote)) {

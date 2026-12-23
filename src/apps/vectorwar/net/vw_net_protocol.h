@@ -29,7 +29,10 @@ enum MessageType {
 };
 
 enum Platform { kPlatformUnknown = 0, kPlatformWindows = 1, kPlatformLinux = 2, kPlatformAndroid = 3, kPlatformMacOS = 4 };
-enum ErrorCode { kErrorVersionMismatch = 1, kErrorRateLimited = 2, kErrorServerFull = 3 };
+/* kErrorRelayBusy since the fourth audit pass: no relay ports were free when
+ * the group filled; the client keeps waiting, as when rate limited. */
+enum ErrorCode { kErrorVersionMismatch = 1, kErrorRateLimited = 2, kErrorServerFull = 3,
+                 kErrorRelayBusy = 4 };
 
 /* One message; only the fields of its type are meaningful. */
 struct Message {

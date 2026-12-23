@@ -106,7 +106,11 @@ VectorWar <local-port> <player-count> spectate <host-ip>:<host-port>
 
 The player count is 1 to 4 and at most 32 spectators follow, GGPO's limits;
 since 1.1.0 both frontends reject more (the Win32 one used to accept any
-count and wrote past its four ships).
+count and wrote past its four ships). Since the fourth audit pass both share
+one parser ([`vw_start_form`](../../src/apps/vectorwar/vw_start_form.h)):
+ports are 1 to 65535 (70000 used to wrap to 4464), `spectate` matches in any
+case on Windows too, and the Win32 build spectates 3- and 4-player sessions,
+which it used to refuse.
 
 The Linux binary also accepts `--frontend-smoke`, which opens and closes the SDL
 window/renderer (used in CI with `SDL_VIDEODRIVER=dummy`).

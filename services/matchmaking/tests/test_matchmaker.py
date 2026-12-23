@@ -81,8 +81,74 @@ class Lobby(unittest.TestCase):
         m = mm.Matchmaker(RelayPool(range(7101, 7102)))
         m.handle(join(1), A, 0.0)
         replies = {to: p.decode(r) for r, to in m.handle(join(2), B, 0.0)}
-        self.assertEqual(replies, {A: p.Error(1, p.ERROR_SERVER_FULL), B: p.Error(2, p.ERROR_SERVER_FULL)})
+        # Changed in audit pass 4 (D36): relay busy, to the sender only;
+        # 1.1.0 clients ended matchmaking on the SERVER_FULL sent to all.
+        self.assertEqual(replies, {B: p.Error(2, p.ERROR_RELAY_BUSY)})
         self.assertEqual(m.waiting_count, 2)
+
+
+class FourthAudit(unittest.TestCase):
+    """Audit pass 4: S1, S3, S5 and S6, each failing before its fix."""
+
+    def setUp(self):
+        self.m = mm.Matchmaker(RelayPool(range(7101, 7121), tokens=lambda: 0xABCD))
+
+    def send(self, data, address, now):
+        return [p.decode(r) for r, _ in self.m.handle(data, address, now)]
+
+    def test_a_rate_limited_join_keeps_the_player_waiting(self):
+        # S1: a limited client re-sends once a second and every JOIN may be
+        # limited; it must not expire while it keeps sending.
+        self.send(join(1, 4), A, 0.0)
+        for _ in range(int(mm.RATE_BURST)):
+            self.send(join(1, 4), A, 0.0)               # empties A's bucket
+        bucket = self.m._buckets[A]
+        for t in (1.0, 2.0, 3.0, 4.0):
+            bucket.tokens, bucket.updated = 0.0, t      # still limited
+            self.assertEqual(self.send(join(1, 4), A, t), [p.Error(1, p.ERROR_RATE_LIMITED)])
+        self.m._expire(4.5)
+        self.assertEqual(self.m.waiting_count, 1)
+
+    def test_a_full_server_leaves_no_empty_group(self):
+        # S3: setdefault created a group before the full check.
+        original = mm.MAX_WAITING
+        mm.MAX_WAITING = 1
+        try:
+            self.send(join(1, 4), A, 0.0)
+            for i in range(50):
+                self.send(join(10 + i, 2, f"L{i}"), (f"192.0.2.{i}", 9), 0.0)
+            self.assertEqual(len(self.m._groups), 1)
+        finally:
+            mm.MAX_WAITING = original
+
+    def test_relay_busy_keeps_the_group_and_retries(self):
+        # S5: the group waits and the next JOIN matches once ports free up.
+        m = mm.Matchmaker(RelayPool(range(7101, 7103), tokens=lambda: 0xABCD))
+        m.handle(join(1), A, 0.0)
+        m.handle(join(2), B, 0.0)                       # takes both ports
+        m.handle(join(3), C, 0.0)
+        self.assertEqual([p.decode(r) for r, _ in m.handle(join(4), D, 0.0)],
+                         [p.Error(4, p.ERROR_RELAY_BUSY)])
+        self.assertEqual(m.waiting_count, 2)
+
+    def test_waiting_counts_only_fresh_members(self):
+        # S9: between sweeps a stale member was still counted in WAITING.
+        self.send(join(1, 4), A, 0.0)
+        self.send(join(2, 4), B, 2.0)                   # sweeps; A is not yet stale
+        self.assertEqual(self.send(join(3, 4), C, 2.5), [p.Waiting(3, 2, 4)])
+
+    def test_a_join_reordered_after_its_leave_is_ignored(self):
+        # S6: the LEAVE overtook the last JOIN.
+        self.send(join(1), A, 0.0)
+        self.send(p.encode(p.Leave(1)), A, 0.5)
+        self.assertEqual(self.send(join(1), A, 0.6), [])
+        self.assertEqual(self.m.waiting_count, 0)
+        self.assertEqual(self.send(join(2), B, 0.7), [p.Waiting(2, 1, 2)])
+        # Remembered for WAITING_EXPIRY_S only, and only for a real withdrawal.
+        self.m._expire(0.5 + mm.WAITING_EXPIRY_S + 0.1)
+        self.assertEqual(self.m._left, {})
+        self.send(p.encode(p.Leave(77)), C, 5.0)
+        self.assertEqual(self.m._left, {})
 
 
 class Expiry(unittest.TestCase):
@@ -123,8 +189,12 @@ class Leaving(unittest.TestCase):
         self.m.handle(join(1), A, 0.0)
         self.m.handle(join(2), B, 0.0)
         self.m.handle(p.encode(p.Leave(1)), A, 0.5)
-        replies = self.m.handle(join(1), A, 0.6)
-        self.assertEqual([p.decode(r) for r, _ in replies], [p.Waiting(1, 1, 2)])
+        # Changed in audit pass 4 (D36): a JOIN with the left nonce is now
+        # ignored for WAITING_EXPIRY_S instead of queued again; no MATCH
+        # resend either way.
+        self.assertEqual(self.m.handle(join(1), A, 0.6), [])
+        replies = self.m.handle(join(3), A, 0.7)
+        self.assertEqual([p.decode(r) for r, _ in replies], [p.Waiting(3, 1, 2)])
 
     def test_player_silent_for_two_seconds_is_not_matched(self):
         # The audit's case: A joined and stopped; B arrives later.
