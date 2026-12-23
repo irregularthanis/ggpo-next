@@ -7,6 +7,9 @@
 // frame for a disconnected player, the first frame and input size bounds,
 // input ignored while synchronizing, a packet of more new frames than the
 // event queue holds, and a sender whose noisy frames exceed one packet.
+// Audit pass 4 adds: a goodbye that arrives while synchronizing ends the
+// endpoint once (`goodbye-syncing`), and a second, lower disconnect report
+// for one player re-simulates without a second event (`disconnect-once`).
 // Each case fails on 1.0.0's code: an assertion, an Input event from the bad
 // packet, or a disconnect at the wrong time.
 
@@ -16,6 +19,7 @@
 #include "network/udp_proto.h"
 #include "poll.h"
 #include "platform_fake.h"
+#include "backends/p2p.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -45,6 +49,39 @@ public:
    int PeerLastFrame(int i) { return _peer_connect_status[i].last_frame; }
    bool PeerDisconnected(int i) { return _peer_connect_status[i].disconnected != 0; }
    int EventCapacity() { return _event_queue.capacity(); }
+};
+
+// Session callbacks for the backend case; on_event counts disconnects.
+static int g_disconnect_events = 0;
+static bool GGPO_CALL BackendBegin(const char *) { return true; }
+static bool GGPO_CALL BackendSave(unsigned char **buffer, int *len, int *checksum, int frame)
+{
+   static unsigned char state[4];
+   *buffer = state;
+   *len = (int)sizeof(state);
+   *checksum = frame;
+   return true;
+}
+static bool GGPO_CALL BackendLoad(unsigned char *, int) { return true; }
+static bool GGPO_CALL BackendLog(char *, unsigned char *, int) { return true; }
+static void GGPO_CALL BackendFree(void *) { }
+static bool GGPO_CALL BackendAdvance(int) { return true; }
+static bool GGPO_CALL BackendEvent(GGPOEvent *event)
+{
+   if (event->code == GGPO_EVENTCODE_DISCONNECTED_FROM_PEER) {
+      ++g_disconnect_events;
+   }
+   return true;
+}
+
+// Reaches the protected disconnect path that PollNPlayers takes when a
+// peer reports a lower last frame for a player already disconnected.
+class TestBackend : public Peer2PeerBackend {
+public:
+   TestBackend(GGPOSessionCallbacks *cb, uint16 port)
+      : Peer2PeerBackend(cb, "robustness", port, 2, 1) { }
+   void Disconnect(int queue, int syncto) { DisconnectPlayerQueue(queue, syncto); }
+   int LastFrame(int queue) { return _local_connect_status[queue].last_frame; }
 };
 
 static int CountEvents(TestProtocol &endpoint, UdpProtocol::Event::Type type)
@@ -113,7 +150,7 @@ static void Deliver(TestProtocol &endpoint, UdpMsg &msg)
 
 static const char *const kSections[] = {
    "input", "queue", "wrap", "notify", "status", "first-frame", "size",
-   "syncing", "flood", "sender"
+   "syncing", "flood", "sender", "goodbye-syncing", "disconnect-once"
 };
 
 // An optional argument runs one section, so each fix can be checked on its
@@ -434,6 +471,69 @@ int main(int argc, char **argv)
       int got = CountEvents(receiver, UdpProtocol::Event::Input);
       Check(got >= 2 && got < 6, "it carries some of the frames, not all six");
       Check(receiver.LastReceivedFrame() == got - 1, "the carried frames are consecutive");
+   }
+
+   // --- A goodbye while synchronizing ---------------------------------------
+   // A peer that closes as the handshake ends says goodbye in an Input
+   // message. 1.0.0 dropped it with the input, and a synchronizing endpoint
+   // has no timeout, so nothing ever ended it.
+   if (!only || !strcmp(only, "goodbye-syncing")) {
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7012, status);
+      UdpMsg msg(UdpMsg::Input);
+
+      BuildInput(msg, 0, 1, 3);
+      msg.u.input.disconnect_requested = 1;
+      Deliver(receiver, msg);
+      int inputs = 0, disconnects = 0;
+      UdpProtocol::Event e;
+      while (receiver.GetEvent(e)) {
+         inputs += e.type == UdpProtocol::Event::Input;
+         disconnects += e.type == UdpProtocol::Event::Disconnected;
+      }
+      Check(disconnects == 1, "a goodbye while synchronizing disconnects the endpoint");
+      Check(inputs == 0, "the goodbye's input is still dropped");
+      Check(receiver.LastReceivedFrame() == -1, "the goodbye did not move the frame");
+      msg.hdr.sequence_number = ++g_sequence;
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Disconnected) == 0,
+            "a resent goodbye is not reported again");
+   }
+
+   // --- One disconnect event per player --------------------------------------
+   // A peer may later report a lower last frame for a player already
+   // disconnected; the backend re-simulates from there. 1.0.0 also sent
+   // DISCONNECTED_FROM_PEER again for the same player.
+   if (!only || !strcmp(only, "disconnect-once")) {
+      GGPOSessionCallbacks cb;
+      memset(&cb, 0, sizeof(cb));
+      cb.begin_game = BackendBegin;
+      cb.save_game_state = BackendSave;
+      cb.load_game_state = BackendLoad;
+      cb.log_game_state = BackendLog;
+      cb.free_buffer = BackendFree;
+      cb.advance_frame = BackendAdvance;
+      cb.on_event = BackendEvent;
+      TestBackend backend(&cb, 7013);
+      GGPOPlayer player;
+      GGPOPlayerHandle handle;
+      memset(&player, 0, sizeof(player));
+      player.size = sizeof(player);
+      player.type = GGPO_PLAYERTYPE_LOCAL;
+      player.player_num = 1;
+      Check(backend.AddPlayer(&player, &handle) == GGPO_OK, "the backend adds the local player");
+      player.type = GGPO_PLAYERTYPE_REMOTE;
+      player.player_num = 2;
+      strcpy(player.u.remote.ip_address, "127.0.0.1");
+      player.u.remote.port = 7014;
+      Check(backend.AddPlayer(&player, &handle) == GGPO_OK, "the backend adds the remote player");
+
+      g_disconnect_events = 0;
+      backend.Disconnect(1, 10);
+      Check(g_disconnect_events == 1, "the first disconnect report sends the event");
+      backend.Disconnect(1, 5);
+      Check(g_disconnect_events == 1, "a second, lower report does not send it again");
+      Check(backend.LastFrame(1) == 5, "the second report still lowers the last frame");
    }
 
    Check(ggpo_test::AssertFailureCount() == 0, "no assertion");

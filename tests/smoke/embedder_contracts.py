@@ -10,6 +10,10 @@ both modes, so a broken harness is never mistaken for the known bug.
 - delay-increase (M0-T02, fixed by M1): player 1 raises its frame delay from
   0 to 3 at frame 200; both peers must finish with the same checksum.
   master: the sender stops in the udp_proto.cpp ASSERT, or the peers desync.
+- max-delay-raise (audit pass 4, L1): with the ceiling at GGPO_MAX_FRAME_DELAY,
+  player 1 raises its delay from 0 to 60 at frame 200; both peers must finish
+  with the same checksum. master: the 64-frame unacknowledged history fills,
+  the sender drops the endpoint, and the peers finish with other checksums.
 - close-notice (M0-T04, fixed by M3): player 1 closes its session; player 2
   must report DISCONNECTED_FROM_PEER well before the disconnect timeout.
   master: player 2 only sees it when the timeout expires.
@@ -75,6 +79,18 @@ def delay_increase(executable, timeout_seconds):
         return "pass", f"both peers at frame 400, checksum {states[0]['checksum']:08x}"
     if "Assertion: last.frame == -1 || last.frame + 1 ==" in output:
         return "master-failure", "sender stopped in the udp_proto.cpp ASSERT"
+    if "peer checksum mismatch" in error:
+        return "master-failure", "peers desynchronized"
+    return "unexpected", error or "no result"
+
+
+def max_delay_raise(executable, timeout_seconds):
+    common = {"GGPO_SMOKE_DEADLINE_MS": "5000", "GGPO_SMOKE_MAX_DELAY": "60"}
+    states, output, error = run_captured(
+        executable, 400, timeout_seconds,
+        dict(common, GGPO_SMOKE_DELAY_AT="200:60"), common)
+    if states:
+        return "pass", f"both peers at frame 400, checksum {states[0]['checksum']:08x}"
     if "peer checksum mismatch" in error:
         return "master-failure", "peers desynchronized"
     return "unexpected", error or "no result"
@@ -239,6 +255,7 @@ def synctest_mismatch(executable, timeout_seconds):
 
 CONTRACTS = {
     "delay-increase": delay_increase,
+    "max-delay-raise": max_delay_raise,
     "close-notice": close_notice,
     "no-input-disconnect": no_input_disconnect,
     "synctest-mismatch": synctest_mismatch,

@@ -326,6 +326,9 @@ endfunction()
 ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} pass)
 # Fixed by M1 (W1): padded frames are sent when the delay goes up.
 ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} pass)
+# Fixed by audit pass 4 (L1): a raise to GGPO_MAX_FRAME_DELAY fits the
+# unacknowledged history. Uses the 1.1.0 ceiling API, so the app peer build.
+ggpo_add_embedder_contract(max-delay-raise ${GGPO_APP_PEER_TARGET} pass)
 # Fixed by M2 (W3, W4): results are queryable and logs are opt-in. The
 # fixture's handler skips the Windows dialog, so it runs everywhere.
 ggpo_add_embedder_contract(synctest-mismatch

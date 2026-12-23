@@ -552,6 +552,21 @@ main(int argc, char **argv)
       return 1;
 #endif
    }
+   // GGPO_SMOKE_MAX_DELAY raises the delay ceiling (1.1.0 API, so only in the
+   // app peer smoke build) for the max-delay-raise contract.
+   const char *max_delay = getenv("GGPO_SMOKE_MAX_DELAY");
+#ifdef GGPO_SMOKE_APP_MESSAGES
+   if (max_delay && *max_delay &&
+       !CheckResult(ggpo_set_max_frame_delay(g_smoke_session, atoi(max_delay)),
+                    "ggpo_set_max_frame_delay")) {
+      return 1;
+   }
+#else
+   if (max_delay && *max_delay) {
+      fprintf(stderr, "GGPO_SMOKE_MAX_DELAY needs the app peer smoke build\n");
+      return 1;
+   }
+#endif
    int delay_frame = -1;
    int delay_value = 0;
    bool delay_change = DelayChange(&delay_frame, &delay_value);

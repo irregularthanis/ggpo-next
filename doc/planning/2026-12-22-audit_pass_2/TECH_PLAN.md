@@ -24,6 +24,9 @@ One native stack, one draft per area, docs and planning first:
 | 4 | M3 | CI and the E2E harness (C1–C3, C5–C7) |
 | 5 | M4 | Terraform placement (D1–D3) |
 | 6 | M5 | Vector War, the matchmaking client and server (E1–E2, the third audit's sample and server items) |
+| 7 | M7 | Fourth audit, library (L1–L4), off `master` |
+| 8 | M8 | Fourth audit, build and CI, stacked on PR 7 |
+| 9 | M9 | Fourth audit, samples and server, stacked on PR 8 |
 
 ```mermaid
 flowchart LR
@@ -33,6 +36,9 @@ flowchart LR
     M2 --> M3["PR 4: CI<br/>and E2E"]
     M3 --> M4["PR 5: infra"]
     M4 --> M5["PR 6: samples"]
+    M5 --> M7["PR 7: library,<br/>fourth audit"]
+    M7 --> M8["PR 8: build<br/>and CI"]
+    M8 --> M9["PR 9: samples<br/>and server"]
 ```
 
 A doc fix that only becomes true with a later PR lands in that PR.
@@ -249,6 +255,35 @@ own server. Its client and server can take the same lessons: a `LEAVE` and a
 short expiry, per-client rate limits, expiry on a timer, and a performance
 counter for round-trip times (its sources also use `GetTickCount`).
 
+### M7: library, fourth audit
+
+Numbered as in the fourth audit's library review (L1–L6). L5 is advice for
+Frame Perfect (below); L6, the changed `status` assertion, is D9.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Raising the delay to 50–60 (L1) | 1.1.0 allows 60, but the unacknowledged history held 64 frames: the padding plus the round trip filled it, the sender dropped the peer and the two played on apart | The history holds 128 frames (D31); a raise to `GGPO_MAX_FRAME_DELAY` plays on with equal checksums. `GGPO_MAX_FRAME_DELAY` stays 60 |
+| A goodbye while synchronizing (L2) | Dropped with the input; a synchronizing endpoint has no timeout, so it never ended | Ends the endpoint once, as in `Running` |
+| `ggpo_set_frame_delay` on a slot not added (L3) | Accepted (only remote endpoints were refused); that delay then held `ggpo_set_max_frame_delay` above it | `INVALID_PLAYER_HANDLE`: only players added as local take a delay, and only they count for the maximum |
+| A second, lower disconnect report (L4) | `PollNPlayers` re-simulates and sent `DISCONNECTED_FROM_PEER` again for the same player (3–4 player games) | Re-simulates from the lower frame; one event per player (D32) |
+
+```mermaid
+flowchart LR
+    Raise["delay 0 → 60"] --> Pad["60 padding<br/>frames queued"]
+    Pad --> RTT["+ frames sent<br/>before the first ACK"]
+    RTT --> Fit{"history<br/>128?"}
+    Fit -- "yes (now)" --> Play["plays on,<br/>equal checksums"]
+    Fit -- "64 (before)" --> Drop["peer dropped,<br/>sides diverge"]
+```
+
+Frame Perfect: it keeps the delay from 0 to 4 and sets it on the local
+handles `ggpo_add_player` returned, so L1 and L3 change nothing for it; the
+history grows by 64 inputs per endpoint and the wire format is unchanged. L2
+and L4 help its 3–4 player games and its goodbye-on-close patch: a peer that
+leaves as the handshake ends is reported, and each departure once. L5: its
+first `ggpo_set_frame_delay` should stay checked against the error code, as
+1.1.0 refuses values above the session maximum.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -278,6 +313,10 @@ skipped frames when the delay rises, among others).
 | MSVC runtime (G2), `/GL` (G6) | FBNeo builds `/MT` | A source build with `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` links; inside its own build the parent's runtime setting applies |
 | Hidden exports (G9) | Calls only `ggpo_*` | None |
 | PIC (G5) | Links executables | None; a libretro core could link `libGGPO.a` |
+| 128-frame history (L1) | Delay 0–4 | None; 64 more inputs per endpoint, same wire format |
+| Goodbye while synchronizing (L2) | Vendored goodbye-on-close patch | A peer that closes as the handshake ends is reported instead of hanging |
+| Delay only for local players (L3) | Sets it on its local handles | None |
+| One disconnect event per player (L4) | Handles `DISCONNECTED_FROM_PEER` in 3–4 player games | No second event for the same player |
 
 ## Tests
 
@@ -290,6 +329,7 @@ skipped frames when the delay rises, among others).
 | M2 | Packaging and build-order checks |
 | M3 | New `.github/ci/tests` files (`test_rendezvous_cleanup_steps`, `test_owner_approval`, `test_peer_timeouts`, `test_run_cancelled_flag`, `test_ci_checks_fail`) and cases in `test_affected_areas`, `test_infrastructure_paths`, `test_sdl2_pin`; new `tests/e2e` cases for the cleanup, the pair release, the shared public-game wait and its environments, and `build_platform`; each failing on `master` |
 | M4 | `terraform test`: `placement_kept` (a fallback VM keeps its placement and image), `placement_new_vm` and `placement_wrap` (the host runs that place a new VM, moved to files of their own, D25), `rejects_an_inverted_relay_range`, and the DuckDNS script assertions (D24); new `.github/ci/tests/test_matchmaking_deploy.py` runs the update script with a fake `curl` and checks the deploy workflow; each failing on `master` except the inverted range, which is coverage only |
+| M7 | `robustness_contract` sections `goodbye-syncing` and `disconnect-once`; `public_api_contract` section `delay-handle`; embedder contract `max-delay-raise` (app peer build, new `GGPO_SMOKE_MAX_DELAY`); each failing on `master` |
 | M5 | Server: `Leaving`, `SharedAddress` and `FloodCost` cases and a `LEAVE` codec case (12 of 13 fail on `master`; the nonce check is coverage); client: `net_proxy_tool --client-errors` against a scripted lobby (5 cases fail on `master`), the clock check (fails only with `GetTickCount`, so on Windows), `TestLeave` in `vectorwar_net_contract`; frontends: `CheckSessionCounts` in `vectorwar_start_form_contract`; headless: ports and the ready file in `vectorwar_headless_negative_contracts` (both fail on `master`) |
 
 ## Decisions
@@ -325,4 +365,6 @@ skipped frames when the delay rises, among others).
 | D28 | "Server full" ends matchmaking at once; "rate limited" keeps waiting, re-sending every second (owner) | A clear message instead of a 120 s timeout |
 | D29 | `master`'s Complete infrastructure checks stays red when macOS gets no runner (owner) | #71's excuse was closed as too hacky; the check is not in the ruleset |
 | D30 | GGPO's failed bind stays an `ASSERT`; documented as a limit | A library change; open: owner to decide whether it becomes an error code |
+| D31 | The unacknowledged history grows from 64 to 128 frames; `GGPO_MAX_FRAME_DELAY` stays 60 (owner) | Keeps the API's documented range; 60 padding frames plus the frames sent before the first acknowledgement fit with room |
+| D32 | `DISCONNECTED_FROM_PEER` is sent once per player; a later, lower report only re-simulates | The event means "this player left", which happens once; documented in the header and API |
 | D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |
