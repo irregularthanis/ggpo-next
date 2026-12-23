@@ -440,7 +440,12 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 `HOST` is the server (port 7100 by default), `PLAYERS` the group size 2-4,
 `LOBBY` an optional code of up to 8 letters or digits shared by friends, and
 `LOCAL_PORT` the public UDP port (0 picks any). The window opens once the group
-is complete. All frontends share
+is complete. If GGPO's `RUNNING` event has not come 15 s later, because a
+matched player left before connecting, the game closes with "The other players
+did not connect within 15 seconds; they may have left the match." and exits
+with status 1 (since the fifth audit pass; GGPO has no timeout while
+synchronizing, so the window used to wait until closed). Direct play keeps
+waiting, since the other player may start later. All frontends share
 [`matchmade.cpp`](../../src/apps/vectorwar/matchmade.cpp): resolve, matchmake,
 start the path proxy, and build GGPO's player list.
 

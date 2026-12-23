@@ -744,7 +744,7 @@ add_subdirectory(third_party/ggpo-next)
 target_link_libraries(application_x PRIVATE GGPO::GGPO)
 ```
 
-1.1.0以降、組み込まれたGGPOはライブラリだけをビルドします。親プロジェクトの`CMAKE_BUILD_TYPE`、`CMAKE_CONFIGURATION_TYPES`、インストール先プレフィックス、CTestとCPackの設定は変更せず、テストもVector Warもビルドせず、インストールルールも追加せず、親のビルド中にテストスイートを実行することもありません。必要な場合は`-DGGPO_BUILD_TESTS=ON`（`BUILD_TESTING`と併用）、`-DGGPO_BUILD_VECTORWAR=ON`、`-DGGPO_INSTALL=ON`で有効にしてください。ターゲットは`GGPO::GGPO`（共有ライブラリをビルドした場合は共有、それ以外は静的）、`GGPO::shared`、`GGPO::static`です。オリジナルのGGPOの`GGPO`というターゲット名はありません。片方の形式だけをビルドするには、`add_subdirectory`の前に`BUILD_SHARED_LIBS`を設定してください。
+1.1.0以降、組み込まれたGGPOはライブラリだけをビルドします。親プロジェクトの`CMAKE_BUILD_TYPE`、`CMAKE_CONFIGURATION_TYPES`、インストール先プレフィックス、CTestとCPackの設定は変更せず、テストもVector Warもビルドせず、インストールルールも追加せず、親のビルド中にテストスイートを実行することもありません。必要な場合は`-DGGPO_BUILD_TESTS=ON`（`BUILD_TESTING`と併用）、`-DGGPO_BUILD_VECTORWAR=ON`、`-DGGPO_INSTALL=ON`で有効にしてください。ターゲットは`GGPO::GGPO`（共有ライブラリをビルドした場合は共有、それ以外は静的）、`GGPO::shared`、`GGPO::static`です。オリジナルのGGPOの`GGPO`というターゲット名はありません。片方の形式だけをビルドするには、`add_subdirectory`の前に`BUILD_SHARED_LIBS`を設定してください。出力先ディレクトリも親プロジェクトのものが使われます。`CMAKE_RUNTIME_OUTPUT_DIRECTORY`などを設定すると、共有ライブラリのGGPOは親のプログラムと同じ場所に出力されます（5回目の監査以降。以前はGGPO独自のDebugとReleaseのディレクトリが優先され、Windowsではプログラムが`GGPO.dll`を見つけられませんでした）。
 
 <a id="floating-point-determinism"></a>
 ### 浮動小数点の決定性

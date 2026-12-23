@@ -862,7 +862,11 @@ install rules and does not run its test suite during the parent's build. Pass
 `-DGGPO_INSTALL=ON` to opt back in. The targets are `GGPO::GGPO` (shared
 when built, otherwise static), `GGPO::shared` and `GGPO::static`; the original
 GGPO's plain `GGPO` target name is not provided. Set `BUILD_SHARED_LIBS`
-before `add_subdirectory` to build one flavor.
+before `add_subdirectory` to build one flavor. GGPO's output directories are
+the parent's too: with `CMAKE_RUNTIME_OUTPUT_DIRECTORY` and the others set, a
+shared GGPO lands next to the parent's programs (since the fifth audit pass;
+before, GGPO's own Debug and Release directories replaced them, and on Windows
+the program did not find `GGPO.dll`).
 
 ### Floating-point determinism
 
