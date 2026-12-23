@@ -133,11 +133,11 @@ options, floating point, Vector War) follows in
 
 | Platform | Release download |
 | --- | --- |
-| [Windows with MSVC](#windows-with-msvc) (Visual Studio 2022+; clang-cl with the DLL) | `ggpo-1.0.0-windows-x64.zip`, `ggpo-1.0.0-windows-x86.zip` |
-| [Windows with MinGW-w64](#windows-with-mingw-w64) (MSYS2, cross compilers) | `ggpo-1.0.0-windows-x64-mingw.zip`, `ggpo-1.0.0-windows-x86-mingw.zip` |
-| [Linux](#linux) (x86_64, GCC or Clang) | `ggpo-1.0.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
-| [Android](#android) (arm64-v8a, armeabi-v7a, x86_64; API 21+) | `ggpo-1.0.0-android.tar.gz` |
-| [macOS](#macos) (universal arm64 + x86_64; macOS 11+) | `ggpo-1.0.0-macos-universal.tar.gz` |
+| [Windows with MSVC](#windows-with-msvc) (Visual Studio 2022+; clang-cl with the DLL) | `ggpo-1.1.0-windows-x64.zip`, `ggpo-1.1.0-windows-x86.zip` |
+| [Windows with MinGW-w64](#windows-with-mingw-w64) (MSYS2, cross compilers) | `ggpo-1.1.0-windows-x64-mingw.zip`, `ggpo-1.1.0-windows-x86-mingw.zip` |
+| [Linux](#linux) (x86_64, GCC or Clang) | `ggpo-1.1.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
+| [Android](#android) (arm64-v8a, armeabi-v7a, x86_64; API 21+) | `ggpo-1.1.0-android.tar.gz` |
+| [macOS](#macos) (universal arm64 + x86_64; macOS 11+) | `ggpo-1.1.0-macos-universal.tar.gz` |
 
 Downloads are on [GGPO Next Releases](https://github.com/irregularthanis/ggpo-next/releases).
 Windows is supported in both 64-bit (`x64`/x86-64) and 32-bit (`x86`/Win32)
@@ -153,7 +153,7 @@ that built the release.
 
 #### MSVC: release SDK
 
-Download `ggpo-1.0.0-windows-x64.zip` (64-bit) or `ggpo-1.0.0-windows-x86.zip` (32-bit), verify it
+Download `ggpo-1.1.0-windows-x64.zip` (64-bit) or `ggpo-1.1.0-windows-x86.zip` (32-bit), verify it
 with `Get-FileHash -Algorithm SHA256` against `SHA256SUMS`, and extract it to
 its own folder such as `C:/ggpo-sdk`:
 
@@ -248,7 +248,7 @@ For GCC-based MinGW-w64 applications: MSYS2 shells, standalone toolchains, and
 
 #### MinGW: release SDK
 
-Download `ggpo-1.0.0-windows-x64-mingw.zip` (64-bit) or `ggpo-1.0.0-windows-x86-mingw.zip` (32-bit)
+Download `ggpo-1.1.0-windows-x64-mingw.zip` (64-bit) or `ggpo-1.1.0-windows-x86-mingw.zip` (32-bit)
 and extract it to its own folder, such as `C:/ggpo-sdk-mingw`
 (`/c/ggpo-sdk-mingw` in MSYS2). It contains `bin/libGGPO.dll`, the import
 library `lib/libGGPO.dll.a`, the static `lib/libGGPO.a`, and
@@ -415,9 +415,9 @@ requires a newer `GLIBC_` symbol.
 
 ```bash
 # Debian or Ubuntu
-sudo apt install ./ggpo-1.0.0-linux-x86_64.deb
+sudo apt install ./ggpo-1.1.0-linux-x86_64.deb
 # Fedora or another RPM-family system
-sudo dnf install ./ggpo-1.0.0-linux-x86_64.rpm
+sudo dnf install ./ggpo-1.1.0-linux-x86_64.rpm
 ```
 
 The package is named `ggpo-sdk` and installs under `/usr`: the public header in
@@ -433,15 +433,15 @@ Use the raw archive for an unprivileged, application-local, or CI installation:
 
 ```bash
 sha256sum --check SHA256SUMS --ignore-missing
-tar -xzf ggpo-1.0.0-linux-x86_64.tar.gz
+tar -xzf ggpo-1.1.0-linux-x86_64.tar.gz
 ```
 
 ```text
-ggpo-1.0.0-linux-x86_64/
+ggpo-1.1.0-linux-x86_64/
 ├── include/ggponet.h
 ├── lib/libGGPO.so -> libGGPO.so.1
-├── lib/libGGPO.so.1 -> libGGPO.so.1.0.0
-├── lib/libGGPO.so.1.0.0
+├── lib/libGGPO.so.1 -> libGGPO.so.1.1.0
+├── lib/libGGPO.so.1.1.0
 ├── lib/libGGPO.a
 ├── lib/cmake/GGPO/
 └── share/GGPO/
@@ -499,12 +499,12 @@ Link `lib/libGGPO.so`. For a DEB/RPM install, omit `CMAKE_PREFIX_PATH` and the
 
 ```bash
 # CMake
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-linux-x86_64
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-linux-x86_64
 cmake --build build --parallel
 
 # Without CMake
-g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp \
-  -L$HOME/ggpo-1.0.0-linux-x86_64/lib -lGGPO -Wl,-rpath,'$ORIGIN'
+g++ -I$HOME/ggpo-1.1.0-linux-x86_64/include main.cpp \
+  -L$HOME/ggpo-1.1.0-linux-x86_64/lib -lGGPO -Wl,-rpath,'$ORIGIN'
 ```
 
 #### Linux: static linking
@@ -513,12 +513,12 @@ Link `lib/libGGPO.a`.
 
 ```bash
 # CMake
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-linux-x86_64 \
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-linux-x86_64 \
   -DGGPO_USE_STATIC=ON
 cmake --build build --parallel
 
 # Without CMake
-g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp $HOME/ggpo-1.0.0-linux-x86_64/lib/libGGPO.a
+g++ -I$HOME/ggpo-1.1.0-linux-x86_64/include main.cpp $HOME/ggpo-1.1.0-linux-x86_64/lib/libGGPO.a
 ```
 
 #### Linux: deploy
@@ -533,7 +533,7 @@ g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp $HOME/ggpo-1.0.0-linux-x86_
       INSTALL_RPATH "$ORIGIN/../lib")
   ```
 
-  During development, `LD_LIBRARY_PATH=$HOME/ggpo-1.0.0-linux-x86_64/lib ./application_x`
+  During development, `LD_LIBRARY_PATH=$HOME/ggpo-1.1.0-linux-x86_64/lib ./application_x`
   also works.
 - **Static:** no GGPO file.
 
@@ -558,10 +558,10 @@ targets API 35 while retaining `minSdk 21`.
 
 #### Android: release SDK
 
-`ggpo-1.0.0-android.tar.gz` contains one complete CMake prefix per ABI:
+`ggpo-1.1.0-android.tar.gz` contains one complete CMake prefix per ABI:
 
 ```text
-ggpo-1.0.0-android/
+ggpo-1.1.0-android/
 ├── LICENSE
 ├── TOOLCHAIN.txt
 ├── arm64-v8a/{include,lib,share}/
@@ -574,7 +574,7 @@ against it with NDK r27 or newer.
 
 Always select the directory matching the application's `ANDROID_ABI`. In a
 Gradle `externalNativeBuild`, pass
-`-DGGPO_DIR=/path/to/ggpo-1.0.0-android/${ANDROID_ABI}/lib/cmake/GGPO` so each
+`-DGGPO_DIR=/path/to/ggpo-1.1.0-android/${ANDROID_ABI}/lib/cmake/GGPO` so each
 ABI finds its own prefix. The NDK toolchain re-roots package searches, so
 `CMAKE_PREFIX_PATH` alone does not find the SDK.
 
@@ -610,11 +610,11 @@ Link `lib/libGGPO.so` from the ABI's prefix.
 cmake -S . -B build -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
-  -DGGPO_DIR=$HOME/ggpo-1.0.0-android/arm64-v8a/lib/cmake/GGPO
+  -DGGPO_DIR=$HOME/ggpo-1.1.0-android/arm64-v8a/lib/cmake/GGPO
 
 # Without CMake ($triple = aarch64-linux-android21, etc.; $abi = arm64-v8a, etc.)
-$triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \
-  -L$HOME/ggpo-1.0.0-android/$abi/lib -lGGPO
+$triple-clang++ -I$HOME/ggpo-1.1.0-android/$abi/include main.cpp \
+  -L$HOME/ggpo-1.1.0-android/$abi/lib -lGGPO
 ```
 
 #### Android: static linking
@@ -626,8 +626,8 @@ Link `lib/libGGPO.a` from the ABI's prefix.
   -DGGPO_USE_STATIC=ON
 
 # Without CMake
-$triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \
-  $HOME/ggpo-1.0.0-android/$abi/lib/libGGPO.a
+$triple-clang++ -I$HOME/ggpo-1.1.0-android/$abi/include main.cpp \
+  $HOME/ggpo-1.1.0-android/$abi/lib/libGGPO.a
 ```
 
 #### Android: deploy
@@ -653,18 +653,18 @@ embeds it signs it along with everything else in its bundle.
 
 #### macOS: release SDK
 
-`ggpo-1.0.0-macos-universal.tar.gz` is one CMake prefix:
+`ggpo-1.1.0-macos-universal.tar.gz` is one CMake prefix:
 
 ```text
-ggpo-1.0.0-macos-universal/
+ggpo-1.1.0-macos-universal/
 ├── include/ggponet.h
-├── lib/libGGPO.a, libGGPO.1.0.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
+├── lib/libGGPO.a, libGGPO.1.1.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
 ├── lib/cmake/GGPO/
 ├── share/GGPO/  (LICENSE, README.md)
 └── LICENSE
 ```
 
-Pass `-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.0.0-macos-universal` to the
+Pass `-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.1.0-macos-universal` to the
 application's configure. The archive's libraries are universal, so an
 application can build for either architecture or both.
 
@@ -692,7 +692,7 @@ application needs an rpath entry that points at wherever it ships the library.
 # CMake
 cmake -S . -B build -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-macos-universal
+  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-macos-universal
 
 # Without CMake
 clang++ -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
@@ -899,10 +899,10 @@ Release pages also attach Vector War builds, independent of the SDK linkage:
 
 | Platform | Archive | Run |
 | --- | --- | --- |
-| Windows x64 / x86 | `ggpo-1.0.0-vectorwar-windows-x64.zip`, `ggpo-1.0.0-vectorwar-windows-x86.zip` (Win32/GDI; needs the Microsoft Visual C++ 2015–2022 Redistributable for the same architecture) | `VectorWar.exe`, same arguments as Linux |
-| Linux x86_64, glibc 2.39+ (Ubuntu 24.04 or newer) | `ggpo-1.0.0-vectorwar-linux-x86_64.tar.gz` (SDL2) | See below |
-| Android, all ABIs | `ggpo-1.0.0-vectorwar-android.apk` (SDL2; a debug-signed, debuggable build) | `adb install ggpo-1.0.0-vectorwar-android.apk` |
-| macOS 11+, Apple Silicon and Intel | `ggpo-1.0.0-vectorwar-macos.dmg` (SDL2) | See below |
+| Windows x64 / x86 | `ggpo-1.1.0-vectorwar-windows-x64.zip`, `ggpo-1.1.0-vectorwar-windows-x86.zip` (Win32/GDI; needs the Microsoft Visual C++ 2015–2022 Redistributable for the same architecture) | `VectorWar.exe`, same arguments as Linux |
+| Linux x86_64, glibc 2.39+ (Ubuntu 24.04 or newer) | `ggpo-1.1.0-vectorwar-linux-x86_64.tar.gz` (SDL2) | See below |
+| Android, all ABIs | `ggpo-1.1.0-vectorwar-android.apk` (SDL2; a debug-signed, debuggable build) | `adb install ggpo-1.1.0-vectorwar-android.apk` |
+| macOS 11+, Apple Silicon and Intel | `ggpo-1.1.0-vectorwar-macos.dmg` (SDL2) | See below |
 
 The Linux sample is built on Ubuntu 24.04, so unlike the SDK (glibc 2.35) it
 does not run on Ubuntu 22.04, Debian 12 or Linux Mint 21.
@@ -1031,7 +1031,7 @@ so 1.0.0 and 1.1.0 peers can play together.
 | On Linux, Android and macOS the shared library exports only the `ggpo_*` functions; 1.0.0 also exported about 290 internal C++ symbols, such as `Log` and `UdpProtocol` methods | Nothing, unless you called GGPO's internal functions through the shared library; they were never part of the API |
 | `libGGPO.a` is position-independent, so it links into a shared library or plugin | Nothing |
 | The RPM installs into `/usr/lib64`, where Fedora and other lib64 systems find it; 1.0.0's `/usr/lib` copy was not found at run time | Drop any `LD_LIBRARY_PATH` or `ld.so.conf` workaround |
-| The MinGW SDK archives are flat, like the MSVC ones: `bin/`, `include/`, `lib/` and `share/` at the top | If you used the folder inside the 1.0.0 archive (such as `C:/ggpo-sdk-mingw/ggpo-1.0.0-windows-x64-mingw`), use the extraction folder itself |
+| The MinGW SDK archives are flat, like the MSVC ones: `bin/`, `include/`, `lib/` and `share/` at the top | If you used the folder inside the 1.0.0 archive (such as `C:/ggpo-sdk-mingw/ggpo-1.1.0-windows-x64-mingw`), use the extraction folder itself |
 | A project that adds GGPO with `add_subdirectory` gets the library alone: no change to its build type, configuration types, install prefix, CTest or CPack, no GGPO tests, Vector War or install rules (see [Add GGPO to another CMake project](#add-ggpo-to-another-cmake-project)) | Link `GGPO::GGPO`; opt in with `GGPO_BUILD_TESTS`, `GGPO_BUILD_VECTORWAR` or `GGPO_INSTALL` if you relied on them |
 | `-DGGPO_BUILD_SDK=OFF` builds Vector War against an installed SDK; 1.0.0 failed to configure | Optional |
 | Changing `BUILD_SHARED_LIBS` in an existing build directory resets the flavor options | Nothing; 1.0.0 kept the first configure's flavors |

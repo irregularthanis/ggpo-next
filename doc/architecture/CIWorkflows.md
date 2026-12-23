@@ -486,8 +486,11 @@ flowchart LR
 Pushing a `v*` tag builds every package, validates each one after extracting
 or mounting it, and publishes them with `SHA256SUMS` to the GitHub Release.
 The release notes start with
-[`.github/release-notes.md`](../../.github/release-notes.md) (installing the
-unsigned macOS app), followed by GitHub's generated changelog. A tag must
+[`.github/release-notes.md`](../../.github/release-notes.md): a "What changes
+in X.Y.Z" section, which each release replaces, then installing the unsigned
+macOS app. GitHub's generated changelog follows. The section's heading and its
+links to the upgrade guide at the tag must match `project()`'s version
+([`test_release_version.py`](../../.github/ci/tests/test_release_version.py)). A tag must
 match `project(GGPO VERSION …)` in [`CMakeLists.txt`](../../CMakeLists.txt)
 (`vX.Y.Z` or `vX.Y.Z-rc.N`, published as a pre-release). A manual run is a dry
 run: it builds and validates everything and publishes nothing; use it to
