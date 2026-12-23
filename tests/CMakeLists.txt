@@ -566,7 +566,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     else()
         set(GGPO_CONTRACT_PLATFORM -)
     endif()
-    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python)
+    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python embed-output)
     # Vector War, which sdk-off configures, doesn't build with MinGW.
     if(NOT MINGW)
         list(APPEND GGPO_CMAKE_SECTIONS sdk-off)

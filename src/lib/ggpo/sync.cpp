@@ -102,8 +102,11 @@ Sync::GetConfirmedInputs(void *values, int size, int frame)
       if (_local_connect_status[i].disconnected && frame > _local_connect_status[i].last_frame) {
          disconnect_flags |= (1 << i);
          input.erase();
-      } else {
-         _input_queues[i].GetConfirmedInput(frame, &input);
+      } else if (!_input_queues[i].GetConfirmedInput(frame, &input)) {
+         // A peer's last frame can pass the input it sent: disconnecting
+         // the local player sets it to the current frame. Since 1.1.0 those
+         // frames are zeros; 1.0.0 copied uninitialized bytes.
+         input.erase();
       }
       memcpy(output + (i * _config.input_size), input.bits, _config.input_size);
    }

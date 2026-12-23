@@ -156,6 +156,7 @@ protected:
    int            _queue;
    int            _expected_input_size;
    uint16         _remote_magic_number;
+   uint16         _syncing_remote_magic;
    bool           _connected;
    int            _send_latency;
    int            _oop_percent;
