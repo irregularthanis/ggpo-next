@@ -94,10 +94,41 @@ static void CheckCommandLine()
    }
 }
 
+// Fifth audit pass: a matchmade session gives up when it has not reached
+// RUNNING VW_SYNC_DEADLINE_MS after it started (a matched peer that left
+// never synchronizes, and GGPO has no timeout while synchronizing).
+static void CheckSyncDeadline()
+{
+   const struct { int running; unsigned int started, now; bool passed; } cases[] = {
+      { 0, 1000, 1000, false },
+      { 0, 1000, 1000 + VW_SYNC_DEADLINE_MS - 1, false },
+      { 0, 1000, 1000 + VW_SYNC_DEADLINE_MS, true },
+      { 1, 1000, 1000 + VW_SYNC_DEADLINE_MS * 4, false },
+      // Across the 32-bit millisecond wrap.
+      { 0, 0xFFFFF000u, 0xFFFFF000u + VW_SYNC_DEADLINE_MS, true },
+      { 0, 0xFFFFF000u, 0x00000010u, false },
+   };
+   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+      if (VwSyncDeadlinePassed(cases[i].running, cases[i].started, cases[i].now) != cases[i].passed) {
+         fprintf(stderr, "FAIL: sync deadline case %u\n", (unsigned)i);
+         ++failures;
+      }
+   }
+   if (VW_SYNC_DEADLINE_MS != 15000u) {
+      fprintf(stderr, "FAIL: the sync deadline is the headless runner's 15 s\n");
+      ++failures;
+   }
+   if (!strstr(VW_SYNC_TIMEOUT_TEXT, "did not connect")) {
+      fprintf(stderr, "FAIL: sync timeout text\n");
+      ++failures;
+   }
+}
+
 int main()
 {
    CheckSessionCounts();
    CheckCommandLine();
+   CheckSyncDeadline();
    VwStartForm form;
    VwStartFormDefaults(&form);
    if (strcmp(form.local_port, "7000") || strcmp(form.player_number, "1") ||

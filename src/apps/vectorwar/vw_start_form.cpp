@@ -164,6 +164,11 @@ bool VwValidCommandLine(int num_players, int remaining, bool spectate)
    return remaining >= num_players && VwValidSessionCounts(num_players, remaining - num_players);
 }
 
+bool VwSyncDeadlinePassed(int running_events, unsigned int started_ms, unsigned int now_ms)
+{
+   return running_events == 0 && now_ms - started_ms >= VW_SYNC_DEADLINE_MS;
+}
+
 void VwStartWaitingText(int joined, int group_size, char *out, size_t length)
 {
    if (joined > 0 && group_size > 0) {
