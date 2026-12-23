@@ -15,8 +15,15 @@ jobs:
     name: Fork owner approval
     runs-on: ubuntu-24.04
     steps:
+      # The base commit's script, never the pull request's: a contributor's
+      # edit to it must not decide its own approval.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
       # Let the fork owner merge their own PR; require that owner's active
-      # approval for every PR authored by another account.
+      # approval for every PR authored by another account. Only the owner's
+      # latest approval, change request or dismissal counts (since 1.1.0).
       - name: Enforce fork-owner approval
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,12 +36,5 @@ jobs:
             exit 0
           fi
 
-          approvals=$(gh api --paginate --slurp \
-            "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" \
-            --jq '[.[][] | select(.user.login == "irregularthanis" and .state == "APPROVED")] | length')
-          if [ "$approvals" -lt 1 ]; then
-            echo "PRs from $PR_AUTHOR require an active approval from irregularthanis." >&2
-            exit 1
-          fi
-
-          echo "Active approval from irregularthanis found."
+          gh api --paginate --slurp "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" > reviews.json
+          python3 .github/ci/owner_approval.py reviews.json irregularthanis

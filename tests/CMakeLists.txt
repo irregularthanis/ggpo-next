@@ -256,9 +256,10 @@ add_test(NAME ${GGPO_SMOKE_PREFIX}_peer_schema2_loopback
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/run_schema2_loopback.py
             $<TARGET_FILE:${GGPO_PEER_TARGET}>
             --frames 180
+            --timeout ${GGPO_PEER_PROCESS_TIMEOUT}
 )
 set_tests_properties(${GGPO_SMOKE_PREFIX}_peer_schema2_loopback PROPERTIES
-    TIMEOUT 90
+    TIMEOUT ${GGPO_PEER_CTEST_TIMEOUT}
     LABELS "native;network"
 )
 
@@ -275,7 +276,8 @@ set_tests_properties(${GGPO_SMOKE_PREFIX}_peer_negative_contracts PROPERTIES
 
 # Since 1.1.0 a spectator learns that its host left: from the goodbye that
 # ggpo_close_session sends, or after a 5-second timeout when the host goes
-# silent. In-process over loopback; each case owns two fixed ports.
+# silent. In-process over loopback; each case takes two ports from its base
+# and its process id (spectator_smoke.cpp), so concurrent runs do not share.
 set(GGPO_SPECTATOR_TARGET ggpo_${GGPO_SMOKE_PREFIX}_spectator_smoke)
 add_executable(${GGPO_SPECTATOR_TARGET} smoke/spectator_smoke.cpp)
 ggpo_configure_test(${GGPO_SPECTATOR_TARGET})

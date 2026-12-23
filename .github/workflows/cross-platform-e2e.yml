@@ -538,26 +538,35 @@ jobs:
       deployments: write
       checks: read
     steps:
-      - name: Require a successful change classifier
-        # A failed classifier must not look like a documentation-only change.
-        env:
-          CHANGES: ${{ needs.changes.result }}
-        run: test "$CHANGES" = success
+      # Checkout and cleanup come first and run on a cancelled run too, so a
+      # superseded run's role jobs cannot leave "in progress" deployments
+      # behind. Until 1.1.0 the checkout was skipped on cancellation, and the
+      # cleanup then had no script to run.
       - uses: actions/checkout@v4
-      - name: Remove this run's rendezvous deployments
-        # Also runs when the workflow is cancelled, so a superseded run's
-        # role jobs cannot leave "in progress" deployments behind.
         if: always()
+      - name: Remove this run's rendezvous deployments
+        if: always()
+        # Leftover records are clutter, not a result: never fail the gate.
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tests/e2e/rendezvous_cleanup.py
+      - name: Require a successful change classifier
+        # A failed classifier must not look like a documentation-only change.
+        if: always()
+        env:
+          CHANGES: ${{ needs.changes.result }}
+        run: test "$CHANGES" = success
       - uses: actions/download-artifact@v4
-        if: needs.changes.outputs.code == 'true'
+        if: always() && needs.changes.outputs.code == 'true'
         with:
           pattern: e2e-*-role2
           path: evidence
       - name: Reject failed jobs or incomplete scenarios
-        if: needs.changes.outputs.code == 'true'
+        # Also on a cancelled run: when the owner cancelled it by hand, the
+        # script excuses its cancelled macOS jobs (GitHub annotates them "The
+        # run was canceled by @<login>"); every other job must still pass.
+        if: always() && needs.changes.outputs.code == 'true'
         env:
           BUILD_LINUX: ${{ needs.build-linux.result }}
           BUILD_WINDOWS: ${{ needs.build-windows.result }}
@@ -567,10 +576,12 @@ jobs:
           EXECUTE: ${{ needs.execute.result }}
           EXECUTE_MACOS: ${{ needs.execute-macos.result }}
           GITHUB_TOKEN: ${{ github.token }}
-          # true only if the run was cancelled (status functions such as
-          # cancelled() are allowed only in `if:`). While false, a macOS job
-          # GitHub cancelled without a runner counts as missing even
-          # without its "not acquired" annotation.
+          # "false" unless the run was cancelled (status functions such as
+          # cancelled() are allowed only in `if:`); while false, a macOS job
+          # GitHub cancelled without a runner counts as missing even without
+          # its "not acquired" annotation. A run cancelled by hand reads
+          # "false" here too (this job starts after the cancel); the script
+          # finds that cancel in the jobs' annotations instead.
           RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$BUILD_LINUX" = success

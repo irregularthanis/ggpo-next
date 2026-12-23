@@ -136,7 +136,8 @@ jobs:
           sysctl -n machdep.cpu.brand_string
 
       - name: Run every test
-        # Network tests bind ephemeral ports, so they run side by side.
+        # Network tests bind ephemeral ports or ports derived from their
+        # process id (the spectator smoke cases), so they run side by side.
         run: ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 300 --parallel 3
 
       - name: Upload test evidence
@@ -161,22 +162,29 @@ jobs:
       checks: read
     steps:
       - uses: actions/checkout@v4
+        if: always()
         with:
           # runner_availability.py uses the E2E transport (tests/e2e/rendezvous.py).
           sparse-checkout: |
             .github/ci
             tests/e2e
       - name: Require the build and every test runner
+        # Also on a cancelled run: when the owner cancelled it by hand, the
+        # script excuses its cancelled macOS jobs (GitHub annotates them "The
+        # run was canceled by @<login>"); every other job must still pass.
+        if: always()
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
           BUILD: ${{ needs.build.result }}
           TEST: ${{ needs.test.result }}
           GITHUB_TOKEN: ${{ github.token }}
-          # true only if the run was cancelled (status functions such as
-          # cancelled() are allowed only in `if:`). While false, a macOS job
-          # GitHub cancelled without a runner counts as missing even
-          # without its "not acquired" annotation.
+          # "false" unless the run was cancelled (status functions such as
+          # cancelled() are allowed only in `if:`); while false, a macOS job
+          # GitHub cancelled without a runner counts as missing even without
+          # its "not acquired" annotation. A run cancelled by hand reads
+          # "false" here too (this job starts after the cancel); the script
+          # finds that cancel in the jobs' annotations instead.
           RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$CHANGES" = success

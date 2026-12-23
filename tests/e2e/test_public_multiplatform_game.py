@@ -59,5 +59,44 @@ class PublicMultiplatformGameTest(unittest.TestCase):
                 validate_reports(root)
 
 
+    def test_every_platform_shares_one_wait(self):
+        # Until 1.1.0 each platform got 600 s in turn: up to 40 minutes
+        # against the 25-minute job.
+        now = [0.0]
+        waits = []
+
+        class Late:
+            def __init__(self, name):
+                self.name = name
+
+            def discover(self, deadline_seconds):
+                waits.append(deadline_seconds)
+                now[0] += deadline_seconds  # each partner arrives at the deadline
+
+        game.wait_for_platforms(Late, wait=600, clock=lambda: now[0])
+        self.assertEqual(len(waits), len(PLATFORMS))
+        self.assertLessEqual(now[0], 600 + len(PLATFORMS))
+
+    def test_rendezvous_environments_do_not_grow_with_each_run(self):
+        # Until 1.1.0 the session (and so the environment) held the lobby,
+        # a hash of the run: four new environments per run.
+        from .rendezvous import environment_for
+        names = {environment_for(game.session_for(p)) for p in PLATFORMS}
+        self.assertEqual(len(names), len(PLATFORMS))
+        for platform in PLATFORMS:
+            self.assertEqual(game.session_for(platform), f"public-game-{platform}")
+        found = []
+
+        class Record:
+            def __init__(self, session_id):
+                found.append(session_id)
+
+            def discover(self, deadline_seconds):
+                pass
+
+        game.wait_for_platforms(Record)
+        self.assertEqual(found, [f"public-game-{p}" for p in PLATFORMS])
+
+
 if __name__ == "__main__":
     unittest.main()

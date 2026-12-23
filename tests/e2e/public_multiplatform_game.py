@@ -107,16 +107,36 @@ def peer_command(executable, server, player_count, lobby, result, launcher=None)
     return command
 
 
+# One wait for every platform's runner, not one each: until 1.1.0 each
+# platform had 600 s in turn, up to 40 minutes against the 25-minute job.
+# 600 s, the 180 s match and setup fit in the job.
+PLATFORM_WAIT = 600
+
+
+def session_for(platform):
+    """One rendezvous environment per platform, the same in every run: the
+    payload's commit, run and attempt tell runs apart. Until 1.1.0 the name
+    held the run's lobby, so each run left four new environments behind (the
+    workflow token cannot delete environments)."""
+    return f"public-game-{platform}"
+
+
+def wait_for_platforms(find, wait=PLATFORM_WAIT, clock=time.monotonic):
+    deadline = clock() + wait
+    for platform in PLATFORMS:
+        find(session_for(platform)).discover(
+            deadline_seconds=max(1, int(deadline - clock())))
+
+
 def role_command(args):
     """Synchronize all platform runners, then run this platform's relay peer."""
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
-    own = rendezvous(f"{args.lobby}-{args.platform}")
+    own = rendezvous(session_for(args.platform))
     deployment_id = None
     try:
         deployment_id, _ = own.publish(args.platform, 0)
-        for platform in PLATFORMS:
-            rendezvous(f"{args.lobby}-{platform}").discover(deadline_seconds=600)
+        wait_for_platforms(rendezvous)
 
         result = output / "result.json"
         player_count = len(PLATFORMS)

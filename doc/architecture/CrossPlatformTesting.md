@@ -306,7 +306,9 @@ never uses runner hostnames or public IPs:
    so a large matrix cannot hide one pair's rendezvous record behind other
    scenarios. The name is the same in every run, so environments don't pile up
    (the workflow token cannot delete them); runs sharing one are told apart by
-   the commit, run ID and attempt in the record.
+   the commit, run ID and attempt in the record. The public multi-platform
+   game uses `ggpo-e2e-public-game-<platform>`; until 1.1.0 its names held the
+   run's lobby, so each run added four environments.
 3. Role 2's [`execute_pair.py`](../../tests/e2e/execute_pair.py) discovers that
    record, rejecting stale, duplicate, or mismatched records, and connects to
    the role-1 agent on TCP `24871` with run-bound HMAC authentication. It polls
@@ -431,7 +433,7 @@ triggered (`github.actor`), trusted `master` pushes, or manual dispatch. The wor
 | Peer startup/crash | Nonzero process status before the completion barrier | Surviving child is terminated |
 | Peer timeout | Bounded rendezvous, control, execution, and job deadlines | Child, server, firewall, and ephemeral node cleanup run |
 | Missing paired role | Role 1 and role 2 fail after the rendezvous deadline: 20 minutes in the main matrix; in the macOS matrix 12 minutes for role 2 and 15 for role 1 (which also covers the match) | Published endpoint is retired and the surviving agent is stopped |
-| Cancelled or crashed role job | The role never reaches its own cleanup | The final job (`if: always()`, so also on cancellation) runs [`rendezvous_cleanup.py`](../../tests/e2e/rendezvous_cleanup.py), which retires and deletes every `ggpo-e2e-*` deployment whose record names this run and attempt; the public multi-platform game does the same |
+| Cancelled or crashed role job | The role never reaches its own cleanup | The final job (`if: always()`, so also on cancellation) runs [`rendezvous_cleanup.py`](../../tests/e2e/rendezvous_cleanup.py), which retires and deletes every `ggpo-e2e-*` deployment whose record names this run and attempt; the public multi-platform game does the same. Since 1.1.0 the checkout before it also runs on cancellation, the cleanup comes before the classifier check, and an API error is reported without failing the job ([`test_rendezvous_cleanup_steps.py`](../../.github/ci/tests/test_rendezvous_cleanup_steps.py)) |
 | GitHub API 5xx | Lookups, retiring and deleting retry three times (1 s, 3 s, 9 s); creating the deployment never retries, so a pair cannot publish twice | A persistent error still fails the role |
 | GitHub API rate limit (403 or 429 with `X-RateLimit-Remaining: 0`, `Retry-After`, or a "rate limit" message) | Every request, creation included, waits for the reset (`Retry-After`, else `X-RateLimit-Reset`, else 60 s) and tries again: GitHub did not act on a rate-limited request, so it cannot publish twice. Waits share a 5-minute budget per role and stop at the rendezvous deadline | A reset further away fails the role at once, and cleanup runs within the job timeout |
 | State divergence | Live snapshot never reaches the oracle or final schema validation fails | Scenario report is absent or non-passing |

@@ -87,9 +87,11 @@ RULES = (
     (("tests/nat/*",), ("nat",)),
     (("tests/e2e/*",), CORE),
     (("tests/*",), CORE),
-    # Lobby/relay server: its own workflow, NAT emulation, and the CTest
-    # registration that runs on Linux.
-    (("services/matchmaking/*",), ("infra", "nat", "linux")),
+    # Lobby/relay server: its own workflow, NAT emulation, and the CTests
+    # that start it (matchmaking_server_contract, the Vector War server start
+    # and loopback, and the protocol vectors), which run on every platform.
+    # Until 1.1.0 only Linux ran them on pull requests.
+    (("services/matchmaking/*",), PLATFORMS + ("nat", "infra")),
     (("infra/*",), ("infra",)),
     (("docker/*", "scripts/linux/*"), ("linux", "nat")),
     (("scripts/ci/*windows*", "scripts/ci/*.ps1", "bin/*.cmd",

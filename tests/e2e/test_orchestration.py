@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import execute_pair
+import host_agent
 from control import MessageVerifier, _payload, derive_key, sign_message
 from peer_agent import PeerSupervisor, describe_exit
 from run_schema2_loopback import stage_runtime_bundle
@@ -320,6 +322,50 @@ class SupervisorTests(unittest.TestCase):
             staged = stage_runtime_bundle(executable, destination)
             self.assertEqual(staged.read_bytes(), b"peer")
             self.assertEqual((destination / "GGPO.dll").read_bytes(), b"library")
+
+
+class FakeRemote:
+    def __init__(self, failing=()):
+        self.failing = set(failing)
+        self.requests = []
+
+    def request(self, operation, arguments=None):
+        self.requests.append((operation, arguments))
+        if operation in self.failing:
+            raise RuntimeError(f"{operation} failed")
+        return {}
+
+
+class PairReleaseTests(unittest.TestCase):
+    # Until 1.1.0 role 2 sent nothing when prepare failed, and role 1 served
+    # until its own timeout.
+    def test_a_role_1_that_never_prepared_is_shut_down(self):
+        remote = FakeRemote()
+        execute_pair.release_failed_remote(remote, prepared=False)
+        self.assertEqual(remote.requests, [("shutdown", {"passed": False})])
+
+    def test_a_prepared_role_1_is_cancelled_then_shut_down(self):
+        remote = FakeRemote()
+        execute_pair.release_failed_remote(remote, prepared=True)
+        self.assertEqual(remote.requests, [("cancel", None), ("shutdown", {"passed": False})])
+
+    def test_shutdown_is_sent_after_a_failed_cancel(self):
+        remote = FakeRemote(failing={"cancel"})
+        execute_pair.release_failed_remote(remote, prepared=True)
+        self.assertEqual(remote.requests[-1], ("shutdown", {"passed": False}))
+
+    def test_the_control_socket_outlasts_the_collect_wait(self):
+        # Both were 20 s until 1.1.0.
+        self.assertGreater(execute_pair.CONTROL_TIMEOUT, execute_pair.COLLECT_WAIT)
+
+    def test_role_1_names_why_its_deadline_passed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            supervisor = PeerSupervisor(Path(directory))
+            self.assertIn("did not connect", host_agent.timeout_message(900, supervisor))
+            supervisor.command = {"executable": "peer"}
+            message = host_agent.timeout_message(900, supervisor)
+            self.assertIn("did not finish", message)
+            self.assertNotIn("did not connect", message)
 
 
 if __name__ == "__main__":

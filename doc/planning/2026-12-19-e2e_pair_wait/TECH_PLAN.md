@@ -47,7 +47,9 @@ gantt
 
 ## Tests
 
-`test_both_matrices_wait_twenty_minutes_within_the_job_timeout` in
+`test_both_matrices_wait_twenty_minutes_within_the_job_timeout` (since 1.1.0
+`test_main_matrix_waits_twenty_minutes_within_the_job_timeout`: the macOS
+matrix has its own test) in
 [`test_e2e_matrix.py`](../../../.github/ci/tests/test_e2e_matrix.py): in both
 matrix jobs, the host agent and the rendezvous wait 1200 s, and the job
 timeout leaves at least 10 minutes beyond it. It fails against the previous

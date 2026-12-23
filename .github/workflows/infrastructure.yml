@@ -29,6 +29,8 @@ on:
       - "src/apps/vectorwar/**"
       - "!src/**/*.md"
       - "tests/e2e/public_multiplatform_game.py"
+      - "tests/e2e/rendezvous.py"
+      - "tests/e2e/rendezvous_cleanup.py"
       - "tests/android/run_on_device.py"
   pull_request:
     paths:

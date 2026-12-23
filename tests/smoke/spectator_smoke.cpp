@@ -8,6 +8,12 @@
 // no timeout, so neither event ever arrived.
 //
 // Usage: spectator_smoke close|silent BASE_PORT
+//
+// The ports are BASE_PORT + 4 * (pid % 1500) and the next one. GGPO sets
+// SO_REUSEADDR, so two runs on one fixed port (two build trees, or
+// ctest --repeat) both bind it and can take each other's packets; until 1.1.0
+// the ports were fixed. The two cases' bases differ by 2, so their ports
+// never overlap, and the highest port stays below Linux's ephemeral range.
 
 #include "ggponet.h"
 
@@ -19,6 +25,7 @@
 #include <windows.h>
 #else
 #include <time.h>
+#include <unistd.h>
 #endif
 
 static GGPOSession *g_host = NULL;
@@ -125,6 +132,17 @@ static void SpectatorFrame()
    }
 }
 
+static unsigned short
+PortFor(int base)
+{
+#if defined(_WIN32)
+   const unsigned long pid = GetCurrentProcessId();
+#else
+   const unsigned long pid = (unsigned long)getpid();
+#endif
+   return (unsigned short)(base + 4 * (int)(pid % 1500));
+}
+
 int main(int argc, char **argv)
 {
    if (argc != 3 || (strcmp(argv[1], "close") && strcmp(argv[1], "silent"))) {
@@ -132,8 +150,9 @@ int main(int argc, char **argv)
       return 2;
    }
    const bool silent = strcmp(argv[1], "silent") == 0;
-   const unsigned short host_port = (unsigned short)atoi(argv[2]);
+   const unsigned short host_port = PortFor(atoi(argv[2]));
    const unsigned short spectator_port = (unsigned short)(host_port + 1);
+   printf("spectator smoke %s: ports %u and %u\n", argv[1], host_port, spectator_port);
    char game[] = "spectator-smoke";
    char loopback[] = "127.0.0.1";
 

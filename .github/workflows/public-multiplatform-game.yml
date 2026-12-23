@@ -135,9 +135,18 @@ jobs:
             -DGGPO_BUILD_VECTORWAR=ON -DGGPO_BUILD_VECTORWAR_GUI=OFF
           cmake --build build/public-game --target VectorWarHeadless --parallel 2
           # Must need only Android system libraries (no libGGPO.so to push).
-          "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d \
-            build/public-game/bin/*/Release/VectorWarHeadless | tee /dev/stderr \
-            | grep NEEDED | grep -vE '\[(libc|libm|libdl|liblog)\.so\]' && exit 1 || true
+          # readelf runs on its own, so its failure fails the step; until
+          # 1.1.0 a trailing `|| true` also hid a readelf error.
+          dynamic=$("$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d \
+            build/public-game/bin/*/Release/VectorWarHeadless)
+          printf '%s\n' "$dynamic" >&2
+          printf '%s\n' "$dynamic" | grep -q NEEDED
+          extra=$(printf '%s\n' "$dynamic" | grep NEEDED \
+            | grep -vE '\[(libc|libm|libdl|liblog)\.so\]' || true)
+          if [ -n "$extra" ]; then
+            echo "::error::the Android peer needs more than system libraries: $extra"
+            exit 1
+          fi
           install -D -m 0755 build/public-game/bin/*/Release/VectorWarHeadless \
             artifact/vectorwar_headless
       - uses: actions/upload-artifact@v4
@@ -257,11 +266,15 @@ jobs:
     needs: [preflight, build-linux, build-windows, build-android, build-macos, play]
     runs-on: ubuntu-24.04
     steps:
+      # Both run on a cancelled run too, so a superseded run's role jobs
+      # cannot leave "in progress" deployments behind (until 1.1.0 the
+      # checkout was skipped on cancellation).
       - uses: actions/checkout@v4
-      - name: Remove this run's rendezvous deployments
-        # Also runs when the workflow is cancelled, so a superseded run's
-        # role jobs cannot leave "in progress" deployments behind.
         if: always()
+      - name: Remove this run's rendezvous deployments
+        if: always()
+        # Leftover records are clutter, not a result: never fail the job.
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tests/e2e/rendezvous_cleanup.py
