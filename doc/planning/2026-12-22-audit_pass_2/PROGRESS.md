@@ -1,6 +1,6 @@
 # PROGRESS — Second repository audit before 1.1.0
 
-Status: In review
+Status: Merged (#80, #81, #83–#94, 2026-12-22 to 2026-12-23); every task done
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -75,7 +75,8 @@ Status: In review
   the relay range.
 - [x] M4-T03: Tests failing on `master` before each fix (D24, D25); docs
   (Terraform README, the pinned-image PRD).
-- [ ] M4-T04: Pull-request CI green.
+- [x] M4-T04: Pull-request CI green: #86, all eight aggregates pass; the
+  other lanes skipped (infrastructure only).
 - [x] M5-T01: Server: `LEAVE`, the 2 s expiry, rate limits per client and per
   IP, the source cap, one sweep a second, rate-limited version errors (S1,
   S2, S4, S10; D26, D27).
@@ -87,7 +88,8 @@ Status: In review
 - [x] M5-T04: Tests failing on `master` before each fix; docs (Matchmaking,
   Vector War, Testing, the server README, the internet_play trio, two trios'
   CI links; S3, S5–S7, S13; D29).
-- [ ] M5-T05: Pull-request CI green.
+- [x] M5-T05: Pull-request CI green: #87, 100 checks pass; the two macOS
+  builds were cancelled with no runner.
 - [x] M6-T01: Connect status merge (F1); first frame, input size and
   input-while-syncing checks in the endpoint (F2–F4).
 - [x] M6-T02: Event-queue and packet-size limits (F5, F6); 32 spectators
@@ -108,7 +110,8 @@ Status: In review
 - [x] M7-T03: Tests failing on `master` before each fix.
 - [x] M7-T04: Docs: Networking, API, Testing, the header comment, Developer
   Guide EN/JA.
-- [ ] M7-T05: Pull-request CI green.
+- [x] M7-T05: Pull-request CI green: #88, 92 checks pass; the four macOS
+  jobs were cancelled with no runner.
 - [x] M8-T01: Owner approval as a ruleset; the workflow, script and tests
   removed; CI Workflows and Testing rewritten (B2, D33, D34).
 - [x] M8-T02: The owner's OK, then the rulesets changed: `Owner approval`
@@ -118,7 +121,8 @@ Status: In review
 - [x] M8-T04: The flavor reset documented and checked (B4, D35); the DEB's
   `libc6` compared (B5); `embed-mt` on MSVC (B7); B9 checked, unchanged;
   the macOS Intel runners' Python (found by #89's CI).
-- [ ] M8-T05: Pull-request CI green.
+- [x] M8-T05: Pull-request CI green: #89, 49 checks pass (its earlier run
+  found the Intel macOS Python path); then #91, below.
 - [x] M9-T01: Server: limited `JOIN`s count (S1), no empty groups (S3),
   relay busy (S5, D37), `JOIN` after `LEAVE` (S6), fresh `WAITING` counts
   (S9); two changed expectations (D36).
@@ -127,7 +131,9 @@ Status: In review
   (S7); the matchmaking port test (B10).
 - [x] M9-T04: Docs: Matchmaking (S2, D38), Vector War, the server README,
   Testing, the internet_play trio (S9).
-- [ ] M9-T05: Pull-request CI green.
+- [x] M9-T05: Pull-request CI green: #90 was stacked and tested nothing (the
+  C1 that M11 fixed); #91 carried #89 and #90 to `master` with full CI: 99
+  checks pass, the four macOS jobs cancelled with no runner.
 - [x] M10-T01: Library: re-simulation from the first mispredicted frame on
   disconnect (L1, D39); a goodbye while synchronizing with the real magic
   (L2, D43); local input only for local handles (L3); spectator zeros (L4,
@@ -141,7 +147,8 @@ Status: In review
 - [x] M10-T05: Tests failing on `master` before each fix; docs: Networking,
   API, Matchmaking, Vector War, CI Workflows, Cross-platform testing,
   Testing, Developer Guide EN/JA.
-- [ ] M10-T06: Pull-request CI green.
+- [x] M10-T06: Pull-request CI green: #92, 100 checks pass; the 30 macOS jobs
+  were cancelled by the owner, 28 of them with no runner.
 - [x] M11-T01: CI: stacked pull requests fail their required aggregates
   (C1, D47); `AGENTS.md`'s close and reopen step; the E2E trigger and
   waiting-run docs (C2, C3).
@@ -150,11 +157,13 @@ Status: In review
   (B1, D48); the internet_play status line (S1).
 - [x] M11-T04: Tests failing on `master` before each fix; docs: CI
   Workflows, Testing, API, Developer Guide EN/JA.
-- [ ] M11-T05: Pull-request CI green.
+- [x] M11-T05: Pull-request CI green: #93, 99 checks pass; the four macOS
+  jobs were cancelled with no runner.
 - [x] M12-T01: A parent's other configurations (F-1, D49); "Re-run all jobs".
 - [x] M12-T02: `embed-tests` extended, failing on `master`; docs: Testing,
   CI Workflows, Developer Guide EN/JA.
-- [ ] M12-T03: Pull-request CI green.
+- [x] M12-T03: Pull-request CI green: #94, 91 checks pass; the four macOS
+  jobs were cancelled with no runner.
 
 ## Evidence ledger
 
@@ -214,3 +223,4 @@ Status: In review
 | M5 | `vectorwar_headless_negative_contracts` with `master`'s `headless_main.cpp` | Linux | Port 70000 is accepted and the run hangs (10 s timeout); the unwritable ready file exits 1 with no output |
 | M5 | `ctest -j2` in a Debug build (`build/audit`) | Linux (GCC 16) | 70 of 70 pass; the Win32 frontend and the Windows clock are built and tested only by CI |
 | M5 | First CI run of #87 ([run 51240230211](https://github.com/irregularthanis/ggpo-next/actions/runs/51240230211)) | GitHub | The Android emulators failed `vectorwar_headless_negative_contracts`: the port check ran the Android binary on the host, not through `GGPO_TEST_LAUNCHER`. It now uses the launcher; the ready-file case is skipped there, since the launcher makes every `*_FILE` path writable. Windows lanes passed (Win32 frontend, performance-counter clock). armeabi-v7a hit a runner without AArch32 (`PER_LINUX32`), the known runner problem |
+| M4–M12 | `gh pr checks` 86–94; each failed job's conclusion, runner and steps | GitHub | Every required `Complete …` aggregate passes. Every failure is a macOS job, cancelled: on #87–#91, #93 and #94 with no runner and no steps; on #92 by the owner after 28 waited with no runner (two E2E smoke jobs had started). macOS last got runners in [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254) (#89, 2026-12-23 05:59 UTC): arm64 tests passed, Intel failed on the Python path that #89 then fixed. Nothing after that has run on macOS (M6-T05 of the embedder plan) |

@@ -1,6 +1,6 @@
 # PROGRESS — Embedder support
 
-Status: M0–M5 merged (#44–#51); open: M6-T01, M6-T02, M6-T03, M6-T04 (the 1.1.0 release)
+Status: M0–M5 merged (#44–#51); open: M6-T01, M6-T02, M6-T03, M6-T04, M6-T05 (the 1.1.0 release)
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -143,8 +143,14 @@ modal dialog there.
 - [ ] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
   assertion exit status 1, POSIX `stderr` line under a handler,
   `ggpo.debugger.wait`; #43: a player disconnected before any input no
-  longer stops the others); tag and packages.
+  longer stops the others); tag and packages. The notes open with a short
+  "What changes in 1.1.0" section that links the Developer Guide's
+  "Upgrading from 1.0.0" table; the next release replaces that section (D8).
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
+- [ ] M6-T05: macOS CI passes on the release commit. No macOS runner has
+  started since [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)
+  (2026-12-23); #88 and #92–#94 and #89's Intel Python fix have not run on
+  macOS.
 
 ### Upkeep
 
