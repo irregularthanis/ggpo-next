@@ -360,7 +360,7 @@ sudo apt install ./ggpo-1.0.0-linux-x86_64.deb
 sudo dnf install ./ggpo-1.0.0-linux-x86_64.rpm
 ```
 
-パッケージ名は`ggpo-sdk`で、`/usr`以下にインストールされます。公開ヘッダーは`/usr/include`、`libGGPO.so*`、`libGGPO.a`、CMakeのメタデータは`/usr/lib`、ライセンスとreadmeは`/usr/share/GGPO`に置かれます。通常の`find_package(GGPO CONFIG REQUIRED)`で、追加のプレフィックスなしに見つかります。0.3.0からアップグレードすると、インストール済みの`ggpo-sdk-shared`または`ggpo-sdk-static`が置き換えられます。
+パッケージ名は`ggpo-sdk`で、`/usr`以下にインストールされます。公開ヘッダーは`/usr/include`、`libGGPO.so*`、`libGGPO.a`、CMakeのメタデータは`/usr/lib`（RPMでは`/usr/lib64`）、ライセンスとreadmeは`/usr/share/GGPO`に置かれます。通常の`find_package(GGPO CONFIG REQUIRED)`で、追加のプレフィックスなしに見つかります。0.3.0からアップグレードすると、インストール済みの`ggpo-sdk-shared`または`ggpo-sdk-static`が置き換えられます。
 
 <a id="linux-raw-sdk-targz"></a>
 #### Linux: 素のSDK（`tar.gz`）
@@ -524,7 +524,7 @@ ABIのプレフィックスから`lib/libGGPO.so`をリンクします。
 cmake -S . -B build -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
-  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-android/arm64-v8a
+  -DGGPO_DIR=$HOME/ggpo-1.0.0-android/arm64-v8a/lib/cmake/GGPO
 
 # Without CMake ($triple = aarch64-linux-android21, etc.; $abi = arm64-v8a, etc.)
 $triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \

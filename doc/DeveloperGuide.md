@@ -421,8 +421,8 @@ sudo dnf install ./ggpo-1.0.0-linux-x86_64.rpm
 ```
 
 The package is named `ggpo-sdk` and installs under `/usr`: the public header in
-`/usr/include`, `libGGPO.so*`, `libGGPO.a` and the CMake metadata in `/usr/lib`,
-and license/readme files in `/usr/share/GGPO`. Ordinary
+`/usr/include`, `libGGPO.so*`, `libGGPO.a` and the CMake metadata in `/usr/lib`
+(`/usr/lib64` for the RPM), and license/readme files in `/usr/share/GGPO`. Ordinary
 `find_package(GGPO CONFIG REQUIRED)` finds it without an additional prefix.
 Upgrading from 0.3.0 replaces whichever of `ggpo-sdk-shared` or
 `ggpo-sdk-static` is installed.
@@ -610,7 +610,7 @@ Link `lib/libGGPO.so` from the ABI's prefix.
 cmake -S . -B build -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
-  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-android/arm64-v8a
+  -DGGPO_DIR=$HOME/ggpo-1.0.0-android/arm64-v8a/lib/cmake/GGPO
 
 # Without CMake ($triple = aarch64-linux-android21, etc.; $abi = arm64-v8a, etc.)
 $triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \

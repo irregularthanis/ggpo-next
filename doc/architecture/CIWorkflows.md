@@ -442,8 +442,9 @@ flowchart LR
 
 One Terraform job for the production environment, run with `plan`, `apply` or
 `destroy` (manual runs choose; Infrastructure passes `plan` or `apply`). Runs
-are serialized in the `deploy-matchmaking` concurrency group and never
-cancelled. Details: [Terraform README](../../infra/terraform/README.md).
+are serialized in the `deploy-matchmaking` concurrency group and not
+cancelled once started; a newer run replaces one still waiting, so the latest
+request is applied. Details: [Terraform README](../../infra/terraform/README.md).
 
 ```mermaid
 flowchart LR
@@ -769,8 +770,10 @@ run 50642617324 answered 502 at 100 every time and worked at 50.
   [Master runs after a tested merge](#master-runs-after-a-tested-merge)).
 - **Superseded runs:** the per-change workflows share one concurrency group
   per pull request, so a new push cancels the previous run. Runs on `master`
-  and manual runs always finish. Deploy and the public game serialize in their
-  own groups and are never cancelled.
+  and manual runs are not cancelled once started. Deploy and the public game
+  serialize in their own groups the same way. A group holds one waiting run:
+  when a newer run joins, GitHub cancels the one still waiting to start, so a
+  quick series of `master` pushes tests the first and the last.
 - **Caps:** the E2E matrices are capped (12 and 4 jobs) so paired roles can't
   deadlock the job limit; the macOS test matrix holds at most four macOS jobs.
 - **Typical wall-clock times** of recent `master` runs, including runner

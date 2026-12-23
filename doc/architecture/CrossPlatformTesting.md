@@ -458,7 +458,7 @@ The workflow publishes:
 | `e2e-peer-<platform>` | Peer (and Vector War fixture where built), SHA-256, toolchain | Identifies each platform's executables; see [Platforms](#platforms) |
 | `e2e-<scenario>-role1` | Host log and lifecycle evidence | Diagnoses role-1 startup and transport |
 | `e2e-<scenario>-role2` | Coordinator log and validated `report.json` | Proves one complete scenario |
-| `e2e-complete-manifest` | Exactly 22 passing scenario reports: 13 generic, 9 Vector War | Merge-level qualification evidence |
+| `e2e-complete-manifest` | Exactly 36 passing scenario reports: 20 generic, 16 Vector War (macOS pairs GitHub gave no runner are listed as excused instead) | Merge-level qualification evidence |
 
 Schema-2 results record frame, canonical and native checksums, save/load/replay
 counts, running events, disconnects, close state, and exit status. Exact
