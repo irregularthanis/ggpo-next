@@ -623,7 +623,7 @@ only to a pull request that is next to merge:
 | --- | --- |
 | Based on `master` | Full |
 | Based on a branch already merged into `master`, or deleted (the one below has just merged and GitHub has not retargeted it yet) | Full |
-| Labelled `ci-full` (read live, so add the label and press **Re-run**) | Full |
+| Labelled `ci-full` (read live, so add the label and press **Re-run all jobs**; **Re-run failed jobs** keeps the classifier's stacked result and stays red) | Full |
 | Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules); the seven required aggregates fail (since audit pass 6) |
 | The check cannot be made (API error) | Full |
 

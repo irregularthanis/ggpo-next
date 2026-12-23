@@ -151,6 +151,10 @@ Status: In review
 - [x] M11-T04: Tests failing on `master` before each fix; docs: CI
   Workflows, Testing, API, Developer Guide EN/JA.
 - [ ] M11-T05: Pull-request CI green.
+- [x] M12-T01: A parent's other configurations (F-1, D49); "Re-run all jobs".
+- [x] M12-T02: `embed-tests` extended, failing on `master`; docs: Testing,
+  CI Workflows, Developer Guide EN/JA.
+- [ ] M12-T03: Pull-request CI green.
 
 ## Evidence ledger
 
@@ -203,6 +207,8 @@ Status: In review
 | M11 | Four read-only reviews of `master` at `b8e53d7` | Linux | 6 findings, each re-checked: C1 against #90's checks (all seven green on a stacked head); L1 with a scratch harness (frames 2–6: host p2=1, spectator p2=0); B1 by reading the code (Windows only), shown on Linux by `embed-tests` |
 | M11 | `test_gate_triggers` with `master`'s workflows; `cmake_contract.py -- embed-tests`, `embed-output`, `embed`; `spectator-gap` with `master`'s library | Linux | 2 failures; `embed-tests` fails (library in `ggpo/src`, tests in `ggpo/tests`); `spectator-gap` fails 2 checks. All pass after |
 | M11 | `ctest -j12` in a Debug build (`build/audit`); `python3 -m unittest discover -s .github/ci/tests`; the harness again; `robustness_test.cpp` with `-fstack-reuse=none` under `ulimit -s 1024` | Linux (GCC 16) | 76 of 76 (75 before, plus `cmake_embed-tests_contract`); 180 rule tests; spectator matches host on every frame; passes in 1 MB |
+| M12 | One read-only review of #93 (`4c96f62`) | Linux | F-1 shown with a Ninja Multi-Config parent (`Debug;Release;RelWithDebInfo`): Release together, RelWithDebInfo apart; everything else in #93 consistent |
+| M12 | `cmake_contract.py -- embed-tests` with Unix Makefiles and Ninja Multi-Config, before and after D49; the other sections; `ctest -j12` in `build/audit` | Linux (GCC 16) | Both generators fail "in RelWithDebInfo too" on `master` and pass after; `embed-output`, `embed`, `shared-libs`, `check-deps`, `python` pass; 76 of 76 |
 | M5 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then with `master`'s `matchmaker.py` | Linux | 70 pass; on `master` 9 fail and 3 error (12 of the 13 new cases) |
 | M5 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` and `.h` | Linux | Passes, clock 1 ms; on `master` all 5 scripted cases fail (server full after 30 s, 500 ms gaps, no `LEAVE`, wrong size accepted, cancel while binding ignored) |
 | M5 | `vectorwar_headless_negative_contracts` with `master`'s `headless_main.cpp` | Linux | Port 70000 is accepted and the run hangs (10 s timeout); the unwritable ready file exits 1 with no output |

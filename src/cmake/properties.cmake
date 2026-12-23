@@ -62,6 +62,13 @@ if(GGPO_IS_TOP_LEVEL OR NOT (CMAKE_RUNTIME_OUTPUT_DIRECTORY OR
 
 	set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_DEBUG ${GGPO_LIBRARY_OUTPUT_DIR}/Debug)
 	set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE ${GGPO_LIBRARY_OUTPUT_DIR}/Release)
+
+	# Every other configuration (a parent's RelWithDebInfo or MinSizeRel;
+	# GGPO alone has only Debug and Release) goes to the same layout. The
+	# per-configuration settings above win for Debug and Release.
+	set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${GGPO_BINARY_OUTPUT_DIR}/$<CONFIG>)
+	set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${GGPO_BINARY_OUTPUT_DIR}/$<CONFIG>)
+	set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${GGPO_LIBRARY_OUTPUT_DIR}/$<CONFIG>)
 endif()
 
 if(GGPO_IS_TOP_LEVEL)
