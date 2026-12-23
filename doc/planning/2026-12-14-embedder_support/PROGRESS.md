@@ -149,8 +149,8 @@ modal dialog there.
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
 - [ ] M6-T05: macOS CI passes on the release commit. No macOS runner has
   started since [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)
-  (2026-12-23); #88 and #92–#94 and #89's Intel Python fix have not run on
-  macOS.
+  (#89 stacked on #88, 2026-12-23 05:59 UTC): arm64 tests passed, Intel failed
+  on the Python path. #89's fix for it and #90–#94 have not run on macOS.
 
 ### Upkeep
 
