@@ -3,6 +3,7 @@
 
 import argparse
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -49,10 +50,15 @@ def extract_package(kind, package, destination, base_name):
 
 # Compile and run installed consumers, then audit the extracted SDK ABI.
 def verify_prefix(kind, prefix, source, checks, cc, cxx, jobs, max_glibc):
+    # Since 1.1.0 the RPM installs into lib64, which lib64 systems' loaders
+    # search; the tarball and the DEB keep lib.
+    libdir = "lib64" if kind == "rpm" else "lib"
     required = [
         prefix / "include/ggponet.h",
-        prefix / "lib/cmake/GGPO/GGPOConfig.cmake",
+        prefix / libdir / "cmake/GGPO/GGPOConfig.cmake",
     ]
+    if kind == "rpm" and (prefix / "lib").exists():
+        raise RuntimeError(f"rpm package still installs into {prefix / 'lib'}")
     if not all(path.is_file() for path in required):
         raise RuntimeError(f"{kind} package is missing SDK files under {prefix}")
 
@@ -85,7 +91,9 @@ def main():
     static = cache_value(cache, "GGPO_BUILD_STATIC") == "ON"
     # Must match CPACK_PACKAGE_FILE_NAME in src/cmake/linux_packaging.cmake.
     suffix = "" if shared and static else ("-shared" if shared else "-static")
-    base_name = f"ggpo-{version}-linux-x86_64{suffix}"
+    arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(platform.machine(),
+                                                     platform.machine())
+    base_name = f"ggpo-{version}-linux-{arch}{suffix}"
     packages = args.out.resolve()
     checks = packages.parent / "package-checks"
     shutil.rmtree(packages, ignore_errors=True)
@@ -100,7 +108,14 @@ def main():
 
     config = args.build.resolve() / "CPackConfig.cmake"
     run(["cpack", "-G", "DEB", "-B", packages, "--config", config])
-    run(["cpack", "-G", "RPM", "-B", packages, "--config", config])
+    # The RPM is packed from the same build with the library directory moved
+    # to lib64, then the build is put back as it was.
+    build = args.build.resolve()
+    run(["cmake", "-DGGPO_INSTALL_LIBDIR=lib64", build])
+    try:
+        run(["cpack", "-G", "RPM", "-B", packages, "--config", config])
+    finally:
+        run(["cmake", "-DGGPO_INSTALL_LIBDIR=lib", build])
 
     artifacts = {
         "raw": raw_package,
@@ -110,6 +125,14 @@ def main():
     for kind, package in artifacts.items():
         if not package.is_file():
             raise RuntimeError(f"missing {kind} package: {package}")
+        if kind == "deb" and shared:
+            depends = subprocess.run(["dpkg-deb", "-f", package, "Depends"],
+                                     check=True, text=True,
+                                     stdout=subprocess.PIPE).stdout
+            # The declared minimum must cover what the library requires.
+            match = re.search(r"libc6 \(>= (\d+)\.(\d+)\)", depends)
+            if not match:
+                raise RuntimeError(f"deb does not declare its glibc: {depends!r}")
         prefix = extract_package(kind, package, checks / kind / "root", base_name)
         verify_prefix(
             kind, prefix, args.source.resolve(), checks,

@@ -206,7 +206,8 @@ installed SDK with the C11 and C++98 consumers.
 Builds the repository's Ubuntu 24.04 image
 ([`docker/linux/Dockerfile`](../../docker/linux/Dockerfile)), then builds,
 tests, installs and audits shared and static GGPO with each compiler; the GCC
-lane also produces the DEB, RPM and tar.gz packages. Details:
+lane also produces the DEB, RPM and tar.gz packages and installs the RPM in a
+Fedora container (since 1.1.0). Details:
 [Linux: CI lanes](Testing.md#linux-ci-lanes).
 
 ```mermaid
@@ -223,8 +224,9 @@ flowchart LR
 ### Windows compatibility baseline
 
 MSVC on `windows-2022`: two Release lanes (x64, Win32) and one x64 Debug lane,
-each building both libraries; a comparison against the frozen Windows
-baseline commit; and a header-only C11/C++98 compile check on Linux. Details:
+each building both libraries, the x64 Release lane also linking `/MT`
+consumers against a `/MT` static SDK (since 1.1.0); a comparison against the
+frozen Windows baseline commit; and a header-only C11/C++98 compile check on Linux. Details:
 [MSVC: CI lanes](Testing.md#msvc-ci-lanes) and
 [MSVC: frozen baseline](Testing.md#msvc-frozen-baseline).
 

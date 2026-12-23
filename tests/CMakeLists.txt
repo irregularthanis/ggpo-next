@@ -2,7 +2,9 @@
 # such test also fails on a sanitizer report printed after its pass line.
 set(GGPO_SANITIZER_FAIL_REGEX "ERROR: (Address|Leak|Thread|Memory)Sanitizer|runtime error:")
 
-find_package(PythonInterp 3 REQUIRED)
+# FindPythonInterp is removed in CMake 4 (CMP0148); FindPython3 needs 3.12.
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(PYTHON_EXECUTABLE ${Python3_EXECUTABLE})
 
 # Validate the platform-neutral result schema and its independent state oracle.
 add_test(NAME cross_host_result_contract
@@ -544,6 +546,39 @@ if(NOT CMAKE_CROSSCOMPILING)
         LABELS "portable;build")
 endif()
 
+# Since 1.1.0: embedding with add_subdirectory, a changed BUILD_SHARED_LIBS,
+# GGPO_BUILD_SDK=OFF against an installed SDK, and ggpo_check's dependencies
+# (tests/contract/cmake_contract.py).  Each section configures, and some
+# build, a scratch tree of their own.
+if(NOT CMAKE_CROSSCOMPILING)
+    if(CMAKE_GENERATOR_PLATFORM)
+        set(GGPO_CONTRACT_PLATFORM ${CMAKE_GENERATOR_PLATFORM})
+    else()
+        set(GGPO_CONTRACT_PLATFORM -)
+    endif()
+    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps)
+    # Vector War, which sdk-off configures, doesn't build with MinGW.
+    if(NOT MINGW)
+        list(APPEND GGPO_CMAKE_SECTIONS sdk-off)
+    endif()
+    foreach(GGPO_CMAKE_SECTION ${GGPO_CMAKE_SECTIONS})
+        add_test(NAME cmake_${GGPO_CMAKE_SECTION}_contract
+            COMMAND ${PYTHON_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/contract/cmake_contract.py
+                    ${CMAKE_COMMAND} ${CMAKE_GENERATOR} ${GGPO_CONTRACT_PLATFORM}
+                    ${PROJECT_SOURCE_DIR}
+                    ${CMAKE_CURRENT_BINARY_DIR}/cmake-${GGPO_CMAKE_SECTION}
+                    ${CMAKE_C_COMPILER} ${CMAKE_CXX_COMPILER}
+                    -- ${GGPO_CMAKE_SECTION}
+        )
+        set_tests_properties(cmake_${GGPO_CMAKE_SECTION}_contract PROPERTIES
+            PASS_REGULAR_EXPRESSION "cmake contract: pass"
+            FAIL_REGULAR_EXPRESSION "cmake contract failed"
+            TIMEOUT 900
+            LABELS "portable;build")
+    endforeach()
+endif()
+
 add_executable(ggpo_public_api_contract
     contract/public_api_contract_test.cpp
 )
@@ -1002,4 +1037,14 @@ endif()
 if(TARGET ggpo_vectorwar_sdl_host_contract)
     list(APPEND GGPO_PORTABLE_TEST_TARGETS ggpo_vectorwar_sdl_host_contract)
 endif()
+# Since 1.1.0 every program this directory builds, so ggpo_check never starts
+# a test whose executable is still linking (before, two were missing).
+get_property(GGPO_TESTS_DIR_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(GGPO_TESTS_DIR_TARGET IN LISTS GGPO_TESTS_DIR_TARGETS)
+    get_target_property(GGPO_TESTS_DIR_TARGET_TYPE ${GGPO_TESTS_DIR_TARGET} TYPE)
+    if(GGPO_TESTS_DIR_TARGET_TYPE STREQUAL "EXECUTABLE")
+        list(APPEND GGPO_PORTABLE_TEST_TARGETS ${GGPO_TESTS_DIR_TARGET})
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES GGPO_PORTABLE_TEST_TARGETS)
 set(GGPO_PORTABLE_TEST_TARGETS ${GGPO_PORTABLE_TEST_TARGETS} PARENT_SCOPE)

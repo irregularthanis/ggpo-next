@@ -73,8 +73,10 @@ def main():
 
     cc, cxx = (("gcc", "g++") if args.compiler == "gcc"
                else ("clang", "clang++"))
+    # -U drops a BUILD_SHARED_LIBS left in a reused --out by an earlier
+    # single-flavor build, so "both" builds both again.
     linkage_flag = {
-        "both": "",
+        "both": "-UBUILD_SHARED_LIBS ",
         "shared": "-DBUILD_SHARED_LIBS=ON ",
         "static": "-DBUILD_SHARED_LIBS=OFF ",
     }[args.library]
@@ -96,6 +98,8 @@ def main():
         "-DCMAKE_INSTALL_PREFIX=/out/install",
         f"cmake --build /out/build --parallel {args.jobs}",
         "ctest --test-dir /out/build --output-on-failure",
+        # A reused --out must not keep an earlier flavor's exports.
+        "rm -rf /out/install",
         "cmake --install /out/build",
         # Every installed linkage: default, GGPO_USE_STATIC=ON, GGPO::shared.
         f"python3 /src/tests/consumer/verify_consumers.py "

@@ -38,7 +38,19 @@ Status: In review
 - [x] M1-T06: Pull-request CI green: #81, 92 checks pass after a re-run of
   the Windows Vector War pair (a known flake, to be fixed in M5); only the two
   macOS jobs failed, cancelled with no runner.
-- [ ] M2: Build and release (B1–B6).
+- [x] M2-T01: Embedding guard and options; `GGPO_BUILD_SDK=OFF`;
+  `BUILD_SHARED_LIBS` changes; `ggpo_check` dependencies; CMake 4 warnings
+  (G1, B5, G7, B2, B6).
+- [x] M2-T02: MSVC runtime, `/GL` and `/GS-`; PIC; hidden visibility
+  (G2, G6, G11, G5, G9).
+- [x] M2-T03: Packages: RPM in `lib64`, the DEB's `libc6` dependency,
+  architecture, flat MinGW zips, absolute README links (G3, B4, G10, B3, G13).
+- [x] M2-T04: Tests failing on `master` before each fix; CI checks for the
+  Fedora RPM and the `/MT` consumer.
+- [x] M2-T05: Docs: Developer Guide EN/JA (MSVC runtime, Debug prefixes,
+  Android `GGPO_DIR`, C-only consumers, embedding, upgrade rows), Build,
+  Testing, CI workflows.
+- [ ] M2-T06: Pull-request CI green.
 - [ ] M3: CI and the E2E harness (C1–C3, C5–C7).
 - [ ] M4: Terraform placement (D1–D3).
 - [ ] M5: Vector War and the matchmaking client (E1–E2).
@@ -52,7 +64,8 @@ Status: In review
   `FAIL_REGULAR_EXPRESSION`; unknown sections fail (F10).
 - [x] M6-T05: Docs: API, Networking, Runtime, Testing, header and source
   comments, Developer Guide EN/JA (F10).
-- [ ] M6-T06: Pull-request CI green.
+- [x] M6-T06: Pull-request CI green: #83, 92 checks pass; only the two
+  macOS jobs failed, cancelled with no runner.
 
 ## Evidence ledger
 
@@ -66,6 +79,10 @@ Status: In review
 | M1 | `python3 -m unittest discover -s .github/ci/tests` | Linux | 134 tests pass |
 | M0, M1 | `gh pr checks 80` and `81`; the failed jobs' runner and steps | GitHub | #80: 100 pass, #81: 92 pass; both failures per PR are macOS jobs cancelled with no runner and no steps |
 | M6 | Four read-only reviews of `master` at `13a3079` | Linux | 54 findings; the library ones re-checked against the code |
+| M6 | `gh pr checks 83`; the failed jobs' runner and steps | GitHub | 92 pass; the two failures are macOS jobs cancelled with no runner and no steps |
+| M2 | `ctest -j2` in a clean Debug build (CMake 4.3.5) | Linux (GCC 16) | 70 of 70 pass (66 before, plus four `cmake_<section>_contract`); configure prints no CMake warning |
+| M2 | `cmake_contract.py` against `master`'s CMake files (`git stash` of the root, `src` and `tests` CMake files) | Linux | `embed`: `CMAKE_CONFIGURATION_TYPES` rewritten (configure error); `shared-libs`: the flavors stay, then the configure fails; `sdk-off`: configure fails at Vector War's `GGPO::GGPO`; `check-deps`: `ggpo_check` misses `ggpo_linux_app_peer_smoke` and `ggpo_linux_synctest_mismatch` |
+| M2 | `verify_consumers.py` and `audit_linux_sdk.py` on an install of this branch, then of `master`'s `src/CMakeLists.txt` and header | Linux | Branch: all three linkages pass, 23 `ggpo_*` exports only, `Advanced Micro Devices X86-64`. `master`: the plugin fails to link (`recompile with -fPIC`); the audit reports internal exports (`BitVector_SetBit`, `Log`, …) |
 | M6 | `ctest -j2` in a Debug build with the fixes | Linux (GCC 16) | 66 of 66 pass |
 | M6 | Each new section against `master`'s library (`git stash` of `src/lib`, keeping `main.cpp`, `backend.h` and `udp_proto.h` so the tests build) | Linux | `robustness_contract`: `status`, `first-frame`, `size`, `syncing` fail their checks, `flood` and `sender` exit 1 on an assertion; the edited `input` checks fail. `public_api_contract`: `frame-delay` fails its checks, `spectators` exits 1 on an assertion, `synctest-null` crashes (SIGSEGV) |
 | M6 | Whole suite with `-fsanitize=address,undefined` | Linux (GCC 16) | 58 of 58 pass; no sanitizer report |

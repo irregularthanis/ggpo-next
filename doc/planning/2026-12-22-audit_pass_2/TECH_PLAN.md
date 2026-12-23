@@ -20,7 +20,7 @@ One native stack, one draft per area, docs and planning first:
 | 1 | M0 | Planning trios (statuses, CI evidence, stale deploy design, a missing Decisions table), a ToC, and docs that were wrong regardless of the code changes |
 | 2 | M1 | Library robustness (A1–A9), with tests and their docs |
 | 2a | M6 | Follow-up to PR 2 from the third audit (F1–F10), off `master` |
-| 3 | M2 | Build and release (B1–B6) |
+| 3 | M2 | Build and release (B2–B6, G1–G13), off `master` |
 | 4 | M3 | CI and the E2E harness (C1–C3, C5–C7) |
 | 5 | M4 | Terraform placement (D1–D3) |
 | 6 | M5 | Vector War and the matchmaking client (E1–E2) |
@@ -102,6 +102,45 @@ Known limit, documented rather than fixed: a peer that reports a disconnect
 older than the rollback window still stops the others in the
 synchronization layer's assertion, as in 1.0.0.
 
+### M2: build and release
+
+B1 (prerelease names for the Linux packages) is dropped: no prerelease tag
+has ever been used (D11). G1–G13 are the third audit's build findings.
+
+| Case | Before | Since 1.1.0 |
+| --- | --- | --- |
+| `ggpo_check` (B2) | Two test programs could still be linking when it ran CTest | Depends on every program the `tests` directory builds |
+| MinGW zip (B3) | Wrapped in a folder named after the archive | Flat, like MSVC (D12) |
+| DEB glibc minimum (B4) | Not declared | `dpkg-shlibdeps` declares it (`libc6 (>= 2.35)` for the release) |
+| `GGPO_BUILD_SDK=OFF` (B5) | Configure failed | Vector War uses `find_package(GGPO)` (D13) |
+| CMake 4 (B6) | `CMP0148` and `CMP0177` warnings | `FindPython3`; normalized install paths |
+| Embedded with `add_subdirectory` (G1) | Rewrote the parent's build type, configuration types, install prefix, CTest and CPack; added its tests, Vector War, install rules and `ggpo_check` | Library only; `GGPO_BUILD_TESTS`, `GGPO_BUILD_VECTORWAR` and `GGPO_INSTALL` opt in; `GGPO::GGPO` documented (D14) |
+| MSVC runtime (G2) | `/MD` forced in Release | `CMAKE_MSVC_RUNTIME_LIBRARY` (`CMP0091`); default still `/MD` |
+| RPM on lib64 systems (G3) | `/usr/lib`, not on the loader's path | Packed with `GGPO_INSTALL_LIBDIR=lib64` (D15) |
+| Android `CMAKE_PREFIX_PATH` (G4) | Documented, but the NDK re-roots searches | `GGPO_DIR` documented |
+| `libGGPO.a` (G5) | Not PIC; no shared library could link it | `POSITION_INDEPENDENT_CODE` |
+| `/GL`, `/GS-` (G6, G11) | Exact-toolset static library; no stack cookies | Both dropped (D16) |
+| `BUILD_SHARED_LIBS` (G7) | Ignored after the first configure | A change resets both flavors |
+| C-only consumers (G8) | Guide said CMake handles the C++ link | Needs `CXX` in `project()`, documented |
+| ELF and Mach-O exports (G9) | About 290 internal symbols | Only `ggpo_*` (hidden visibility) (D17) |
+| Package architecture (G10) | Hard-coded x86_64/amd64 | From the build machine; the audit checks the ELF machine |
+| Debug and Release installs (G12) | Overwrite each other unannounced | Separate prefixes documented (D16) |
+| Small fixes (G13) | Vector War zip's VC++ redistributable unmentioned; `set local`; installed README with repository-relative links | Documented; `setlocal`; absolute links to the release |
+
+```mermaid
+flowchart LR
+    Top{"GGPO is the<br/>top-level project?"}
+    Top -- yes --> Full["library, tests,<br/>Vector War, install,<br/>CPack, ggpo_check"]
+    Top -- no --> Lib["library only<br/>(opt-in options)"]
+    Full --> Pack["DEB: lib + libc6 dep<br/>RPM: lib64<br/>tar.gz: lib"]
+```
+
+API and ABI: no header declaration changes; `GGPO_API` now also marks
+visibility on ELF and Mach-O. The shared library on those systems loses its
+internal (never public) exports; the `ggpo_*` exports are unchanged, as the
+export baselines show. The installed tree moves only in the RPM (`lib64`) and
+the MinGW zip (one folder level less).
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -127,6 +166,10 @@ skipped frames when the delay rises, among others).
 | Maximum frame delay (F8) | Delay 0–4, set on local players | Under the default 30; no call needed. Peers need not agree on the maximum |
 | Event-queue and packet limits (F5, F6) | Up to 4 × 8 bytes of input, plus 4 check bytes | Long catch-ups and noisy input span packets instead of failing an assertion |
 | 32 spectators (F7) | Relays spectators itself | None today; native spectators get the full count |
+| Embedding (G1) | Its tests `add_subdirectory` GGPO and link `GGPO` | With `FP_NETCODE_GGPO=ggpo-next` it links `GGPO::GGPO`; its build type, configuration types and CTest stay its own, and GGPO's tests no longer run in its build |
+| MSVC runtime (G2), `/GL` (G6) | FBNeo builds `/MT` | A source build with `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` links; inside its own build the parent's runtime setting applies |
+| Hidden exports (G9) | Calls only `ggpo_*` | None |
+| PIC (G5) | Links executables | None; a libretro core could link `libGGPO.a` |
 
 ## Tests
 
@@ -134,6 +177,7 @@ skipped frames when the delay rises, among others).
 | --- | --- |
 | M0 | Anchor check through the GitHub markdown API; `.github/ci/tests` |
 | M1 | New contract cases for every rejected argument and packet, each failing before its fix |
+| M2 | `cmake_<section>_contract` (`embed`, `shared-libs`, `sdk-off`, `check-deps`); a shared-library consumer (`plugin.c`); the Linux audit's export and architecture checks; the DEB's `libc6` check; a Fedora RPM install; a `/MT` consumer on MSVC; each failing on `master` |
 | M6 | New `robustness_contract` sections (`status`, `first-frame`, `size`, `syncing`, `flood`, `sender`) and `public_api_contract` sections (`frame-delay`, `spectators`, `synctest-null`), each failing on `master` |
 | M2 | Packaging and build-order checks |
 | M3 | New cases in `.github/ci/tests` and `tests/e2e` |
@@ -154,3 +198,10 @@ skipped frames when the delay rises, among others).
 | D8 | A receiver checks a peer's first frame against the fixed 60, not its own session's maximum | Peers with different maximums still play together |
 | D9 | The #81 connect-status assertions that expected a dropped packet now expect the packet's input to be used | They tested the behavior F1 removes; the scenario and the "status changed nothing" check stay |
 | D10 | A peer's disconnect older than the rollback window stays a known limit | Fixing it needs a design for rolling back past the window; documented in Networking |
+| D11 | B1 dropped: Linux packages keep `project()`'s version on a prerelease tag (owner) | No prerelease tag has been used; documented in Build |
+| D12 | MinGW zips flat, like MSVC (owner) | Matches the guide; one upgrade row for the old folder |
+| D13 | `GGPO_BUILD_SDK=OFF` builds Vector War against an installed SDK (owner) | A clear meaning for the option instead of an error |
+| D14 | Embedded: library only, `GGPO::GGPO`, no plain `GGPO` alias (owner) | Frame Perfect's ggpo-next option links the namespaced target |
+| D15 | The RPM is packed from a second install with `lib64`; DEB, tarball and source installs keep `lib` (owner) | Fedora-correct without changing anyone else's layout |
+| D16 | Drop `/GL` and `/GS-`; document separate Debug and Release prefixes, no `d` postfix (owner) | A static library for any VS 2022+ toolset, stack cookies on, no renamed files |
+| D17 | Hidden visibility on ELF and Mach-O (owner) | Only the API is exported, as on Windows; a game's `Log()` no longer clashes |
