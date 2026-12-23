@@ -29,6 +29,7 @@ One native stack, one draft per area, docs and planning first:
 | 9 | M9 | Fourth audit, samples and server, stacked on PR 8 |
 | 10 | M10 | Fifth audit, every area, one draft off `master` |
 | 11 | M11 | Sixth audit, every area, one draft off `master` |
+| 12 | M12 | Review of #93's changes, one draft off `master` |
 
 ```mermaid
 flowchart LR
@@ -43,6 +44,7 @@ flowchart LR
     M8 --> M9["PR 9: samples<br/>and server"]
     M9 --> M10["PR 10: fifth<br/>audit"]
     M10 --> M11["PR 11: sixth<br/>audit"]
+    M11 --> M12["PR 12: review<br/>of #93"]
 ```
 
 A doc fix that only becomes true with a later PR lands in that PR.
@@ -416,6 +418,19 @@ itself and never disconnects its local player through GGPO (L1); it embeds
 static GGPO without GGPO's tests or Vector War (B1); C1 is this repository's
 CI.
 
+### M12: review of #93
+
+One read-only review of #93's changes (merge `4c96f62`) instead of another
+repository-wide pass (owner). It found one defect and one wording point.
+
+| Case | Before | After |
+| --- | --- | --- |
+| A parent's other configurations (F-1) | D48 kept GGPO's directories for Debug and Release only; a parent's RelWithDebInfo or MinSizeRel still put `GGPO.dll` and GGPO's tests in different directories, though the guides promised one | The configuration-free `CMAKE_*_OUTPUT_DIRECTORY` follow the same layout with `$<CONFIG>` (D49); `embed-tests` also checks RelWithDebInfo |
+| Re-running a labelled stacked pull request | CI Workflows said "Re-run"; since D47, **Re-run failed jobs** keeps the stacked result and stays red | **Re-run all jobs** |
+
+Frame Perfect: none; it embeds static GGPO without GGPO's tests, and the
+settings are scoped to GGPO's directories.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -476,6 +491,7 @@ skipped frames when the delay rises, among others).
 | M9 | Server: `FourthAudit` (5 cases, each failing on `master`) and two changed expectations (D36); client: relay busy in `net_proxy_tool --client-errors` (fails with `master`'s client); `CheckCommandLine` in `vectorwar_start_form_contract` and the new `vectorwar_ready_file_contract` (new helpers; the old parsing and loop are in the diff); `vectorwar_net_contract`'s LEAVE-vector check; `test_matchmaking_port` (coverage) |
 | M10 | `robustness_contract` sections `goodbye-magic`, `disconnect-rollback`, `local-input-handle`, `spectator-gap`; `cmake_embed-output_contract`; `.github/ci/tests`: `test_doc_facts`, `test_gate_triggers`; `CheckSyncDeadline` in `vectorwar_start_form_contract`; the new `vectorwar_path_proxy_contract`; each failing on `master` (`CheckSyncDeadline` does not build there: the helper is new) |
 | M11 | `test_gate_triggers` `StackedGates` (2 cases); `cmake_embed-tests_contract`; `spectator-gap` changed to expect the last input and gaining a player who sent nothing and a check against the input the host's game ran with (D46); each failing on `master` |
+| M12 | `cmake_embed-tests_contract` also checks RelWithDebInfo (a second configure on single-config generators, a third configuration type on multi-config ones); fails on `master` with both Unix Makefiles and Ninja Multi-Config |
 | M5 | Server: `Leaving`, `SharedAddress` and `FloodCost` cases and a `LEAVE` codec case (12 of 13 fail on `master`; the nonce check is coverage); client: `net_proxy_tool --client-errors` against a scripted lobby (5 cases fail on `master`), the clock check (fails only with `GetTickCount`, so on Windows), `TestLeave` in `vectorwar_net_contract`; frontends: `CheckSessionCounts` in `vectorwar_start_form_contract`; headless: ports and the ready file in `vectorwar_headless_negative_contracts` (both fail on `master`) |
 
 ## Decisions
@@ -529,4 +545,5 @@ skipped frames when the delay rises, among others).
 | D46 | Spectators get the input the game ran with for frames past a peer's last input: that input, or zeros if the peer sent none. The pass-5 `spectator-gap` assertion that expected zeros now expects the last input (owner OK), and new checks compare with the queue's prediction | Zeros differed from what the host played, so native spectators drifted. Flagged as an exception to "add, never replace": the old assertion encoded the bug |
 | D47 | A stacked pull request's seven required aggregates fail; full CI after a retarget still needs a close and reopen or a push (D40) (owner) | A passing result from a run that tested nothing must not count after a retarget; failing blocks nothing while stacked, since the rulesets cover `master` only |
 | D48 | Embedded, GGPO keeps its own output directories unless the parent sets any `CMAKE_*_OUTPUT_DIRECTORY` | A parent with directories gets its own (D45); without them, GGPO's tests and Vector War must find a shared `GGPO.dll` next to them on Windows |
+| D49 | GGPO also sets the configuration-free `CMAKE_*_OUTPUT_DIRECTORY` to its layout with `$<CONFIG>`, under D48's condition | Covers a parent's other configurations; the per-configuration settings still decide Debug and Release, so GGPO's own builds and the release artifact paths are unchanged |
 | D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |

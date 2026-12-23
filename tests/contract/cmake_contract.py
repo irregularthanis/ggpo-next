@@ -23,7 +23,8 @@ Sections (all by default, or the ones named after --):
   embed-tests  audit pass 6: a parent that sets no output directories and
                turns on GGPO's tests gets the shared library and the test
                programs in one directory, so Windows finds GGPO.dll. Pass 5
-               left each in its own build directory.
+               left each in its own build directory; a review of #93 adds
+               RelWithDebInfo, which still kept them apart.
 
 Each section failed on the CMake files before this change: the parent's
 state was rewritten and ggpo_check joined its build; the first flavors stayed
@@ -240,10 +241,21 @@ def embed_tests(builder, source, scratch):
             "-DGGPO_RUN_TESTS_ON_BUILD=OFF"]
     if not builder.multi:
         args.append("-DCMAKE_BUILD_TYPE=Release")
+    if builder.multi:
+        args.append("-DCMAKE_CONFIGURATION_TYPES=Debug;Release;RelWithDebInfo")
     builder.configure(parent, build, *args)
     dirs = (build / "dirs-Release.txt").read_text(encoding="utf-8").split("\n")
     check(len(dirs) >= 2 and dirs[0] and dirs[0] == dirs[1],
           f"embedded GGPO's shared library and tests share a directory ({dirs[:2]})")
+    # Review of #93: a configuration other than Debug and Release (a
+    # parent's RelWithDebInfo) kept the two apart. Multi-config generators
+    # list it with the others; single-config ones configure it on its own.
+    if not builder.multi:
+        shutil.rmtree(build, ignore_errors=True)
+        builder.configure(parent, build, *(args[:-1] + ["-DCMAKE_BUILD_TYPE=RelWithDebInfo"]))
+    dirs = (build / "dirs-RelWithDebInfo.txt").read_text(encoding="utf-8").split("\n")
+    check(len(dirs) >= 2 and dirs[0] and dirs[0] == dirs[1],
+          f"in RelWithDebInfo too ({dirs[:2]})")
     shutil.rmtree(build, ignore_errors=True)
 
 
