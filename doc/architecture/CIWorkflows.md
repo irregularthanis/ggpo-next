@@ -712,9 +712,11 @@ without the annotation counts as missing only while that is `false` (run
 50642617324 had two such macOS roles).
 
 Since 1.1.0 cancelling the run by hand is the owner's waiver for macOS. Both
-aggregates run their checks on a cancelled run too, and a step that runs only
-then (`if: cancelled()`) sets `MACOS_CANCEL_WAIVER=true`. Every cancelled
-macOS job is then excused, whether it was queued or running, along with the
+aggregates run their checks on a cancelled run too (`if: always()`), and the
+script finds the cancel in GitHub's annotation on the cancelled jobs, "The run
+was canceled by @irregularthanis"; only the repository owner's cancel counts.
+`cancelled()` can't tell: the aggregate job starts after the cancellation, so
+it is false there (run 51229108503). Every cancelled macOS job is then excused, whether it was queued or running, along with the
 partners and skipped jobs that follow from it. Every other job must still have
 passed. GitHub can only cancel a whole run, so cancel the native E2E run only
 once its non-macOS pairs have finished; a pair still running when you cancel

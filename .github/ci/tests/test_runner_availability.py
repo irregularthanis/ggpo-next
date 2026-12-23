@@ -392,10 +392,15 @@ class RunCancelledFromTheWorkflow(unittest.TestCase):
                               (root / name).read_text(encoding="utf-8"))
 
 
+CANCELLED_BY_OWNER = ["The run was canceled by @irregularthanis.",
+                      "Due to capacity constraints, jobs targeting macOS arm64 runners may "
+                      "experience longer queue times."]
+
+
 class CancelledByHand(unittest.TestCase):
-    """Since 1.1.0 a run the owner cancels by hand (MACOS_CANCEL_WAIVER=true,
-    from the aggregate's `if: cancelled()` step) excuses its cancelled macOS
-    jobs, with or without a runner. Everything else still has to pass."""
+    """Since 1.1.0 a run the owner cancels by hand excuses its cancelled macOS
+    jobs, with or without a runner; GitHub annotates them "The run was
+    canceled by @<login>". Everything else still has to pass."""
 
     def test_macos_jobs_cancelled_mid_run_are_waived(self):
         ok, excused, genuine, _ = r.assess([
@@ -421,11 +426,38 @@ class CancelledByHand(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(genuine, ["macOS tests (macos-15): failure"])
 
-    def test_a_cancelled_non_macos_job_is_not_waived(self):
+    def test_a_cancelled_partner_of_a_macos_role_that_passed_is_not_waived(self):
         ok, _, genuine, _ = r.assess([
-            job("changes / classify", "cancelled", label="ubuntu-24.04"),
-        ], "macos", waive_cancelled=True)
+            job("Build native macOS peer", "success"),
+            job("macos / smoke / linux-macos / role 1", "cancelled", label="ubuntu-24.04"),
+            job("macos / smoke / linux-macos / role 2", "success"),
+        ], "e2e", waive_cancelled=True)
         self.assertFalse(ok)
+        self.assertEqual(genuine, ["macos / smoke / linux-macos / role 1: cancelled"])
+
+    # Run 51229108503 (#85): cancelled by hand while the build waited for a
+    # runner; the unexpanded test job ended cancelled with no labels.
+    RUN_51229108503 = [
+        job("macOS universal build", "cancelled", runner=False, annotations=CANCELLED_BY_OWNER),
+        dict(job("macOS tests (${{ matrix.runner }})", "cancelled", runner=False), labels=[]),
+    ]
+
+    def test_run_51229108503_is_waived(self):
+        self.assertTrue(r.cancelled_by_owner(self.RUN_51229108503, "irregularthanis"))
+        ok, excused, genuine, _ = r.assess(self.RUN_51229108503, "macos", waive_cancelled=True)
+        self.assertTrue(ok, genuine)
+        self.assertEqual(len(excused), 2)
+
+    def test_run_51229108503_still_fails_without_the_waiver(self):
+        ok, _, genuine, _ = r.assess(self.RUN_51229108503, "macos", run_cancelled=False)
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["macOS tests (${{ matrix.runner }}): cancelled"])
+
+    def test_only_the_owners_cancel_waives(self):
+        other = [job("macOS universal build", "cancelled", runner=False,
+                     annotations=["The run was canceled by @someone-else."])]
+        self.assertFalse(r.cancelled_by_owner(other, "irregularthanis"))
+        self.assertFalse(r.cancelled_by_owner([job("x", "cancelled")], "irregularthanis"))
 
     def test_e2e_pairs_and_their_partners_are_waived(self):
         ok, excused, genuine, pairs = r.assess([
@@ -450,26 +482,42 @@ class CancelledByHand(unittest.TestCase):
         self.assertTrue(ok, genuine)
         self.assertEqual(set(pairs), r.E2E_MACOS_PAIRS)
 
-    def run_main(self, waiver):
-        env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_TOKEN": "x", "GITHUB_RUN_ID": "1",
-               "RUN_CANCELLED": "true"}
-        if waiver is not None:
-            env["MACOS_CANCEL_WAIVER"] = waiver
-        jobs = [job("macOS tests (macos-15)", "cancelled")]
+    def run_main(self, canceller):
+        env = {"GITHUB_REPOSITORY": "irregularthanis/ggpo-next", "GITHUB_TOKEN": "x",
+               "GITHUB_RUN_ID": "1", "GITHUB_REPOSITORY_OWNER": "irregularthanis",
+               "RUN_CANCELLED": "false"}
+        notes = [f"The run was canceled by @{canceller}."] if canceller else []
+        jobs = [job("macOS tests (macos-15)", "cancelled", annotations=notes)]
         out = io.StringIO()
         with mock.patch.dict("os.environ", env, clear=True), \
                 mock.patch.object(r, "fetch_jobs", return_value=jobs), \
                 mock.patch("sys.stdout", out):
             return r.main(["--scope", "macos"]), out.getvalue()
 
-    def test_main_reads_the_waiver(self):
-        code, output = self.run_main("true")
+    def test_main_waives_the_owners_cancel_only(self):
+        code, output = self.run_main("irregularthanis")
         self.assertEqual(code, 0)
         self.assertIn("excused (cancelled by hand): macOS tests (macos-15)", output)
         self.assertIn("cancelled by hand", output.split("macOS not qualified", 1)[1])
-        for value in ("false", "", None):
-            with self.subTest(value=value):
-                self.assertEqual(self.run_main(value)[0], 1)
+        for canceller in ("someone-else", None):
+            with self.subTest(canceller=canceller):
+                self.assertEqual(self.run_main(canceller)[0], 1)
+
+    def test_annotations_are_read_for_cancelled_jobs_with_a_runner(self):
+        class Transport:
+            def __init__(self):
+                self.paths = []
+
+            def request(self, method, path):
+                self.paths.append(path)
+                if "/jobs?" in path:
+                    return {"jobs": [{"id": 7, "name": "macOS tests (macos-15)",
+                                      "conclusion": "cancelled", "runner_id": 5}]}
+                return [{"message": "The run was canceled by @irregularthanis."}]
+
+        transport = Transport()
+        jobs = r.fetch_jobs(transport, "1")
+        self.assertEqual(jobs[0]["annotations"], ["The run was canceled by @irregularthanis."])
 
 
 if __name__ == "__main__":

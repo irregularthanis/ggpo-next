@@ -557,19 +557,15 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
         run: test "$CHANGES" = success
-      # Cancelling the run by hand (the owner, tired of waiting for macOS
-      # runners) waives its cancelled macOS jobs; every other job must still
-      # have passed. cancelled() is true only on a cancelled run.
-      - name: Note a run cancelled by hand
-        if: cancelled()
-        run: echo "MACOS_CANCEL_WAIVER=true" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         if: always() && needs.changes.outputs.code == 'true'
         with:
           pattern: e2e-*-role2
           path: evidence
       - name: Reject failed jobs or incomplete scenarios
-        # Also on a cancelled run, so a cancellation by hand can be waived.
+        # Also on a cancelled run: when the owner cancelled it by hand, the
+        # script excuses its cancelled macOS jobs (GitHub annotates them "The
+        # run was canceled by @<login>"); every other job must still pass.
         if: always() && needs.changes.outputs.code == 'true'
         env:
           BUILD_LINUX: ${{ needs.build-linux.result }}
@@ -583,8 +579,9 @@ jobs:
           # "false" unless the run was cancelled (status functions such as
           # cancelled() are allowed only in `if:`); while false, a macOS job
           # GitHub cancelled without a runner counts as missing even without
-          # its "not acquired" annotation. A run cancelled by hand is decided
-          # by MACOS_CANCEL_WAIVER from the step above instead.
+          # its "not acquired" annotation. A run cancelled by hand reads
+          # "false" here too (this job starts after the cancel); the script
+          # finds that cancel in the jobs' annotations instead.
           RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$BUILD_LINUX" = success
