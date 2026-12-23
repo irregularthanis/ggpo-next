@@ -6,7 +6,9 @@
  * usage: net_proxy_tool SERVER_PORT GROUP_SIZE LOBBY direct|relay SECONDS RESULT.json
  *        net_proxy_tool --client-errors SILENT_PORT
  * The second form checks the errors a start screen shows: an unreachable
- * server, and a cancel from the keep_going hook. */
+ * server, and a cancel from the keep_going hook; then, against a scripted
+ * server, "server full", "rate limited", a MATCH of the wrong size, a cancel
+ * while binding, the LEAVE each sends, and the clock's resolution. */
 
 #include "vw_matchmaking.h"
 #include "vw_path_proxy.h"
@@ -21,6 +23,164 @@ using namespace vwnet;
 static bool StopAfter200Ms(void *context)
 {
    return (int32_t)(NowMs() - *(uint32_t *)context) < 200;
+}
+
+/* A scripted lobby, served from the keep_going hook, so the client and the
+ * server share one thread. */
+enum FakeMode { kFakeFull, kFakeLimited, kFakeWrongCount, kFakeNoBound };
+
+struct FakeServer {
+   UdpSocket socket;
+   int mode;
+   int joins;
+   uint32_t last_join;
+   int smallest_gap_ms;
+   uint64_t nonce;
+   int leaves;                 /* LEAVEs carrying the JOIN nonce */
+   uint32_t cancel_at;         /* 0: never cancel */
+};
+
+static void Serve(FakeServer *fake)
+{
+   uint8_t buffer[512];
+   Endpoint from;
+   int size;
+   while ((size = fake->socket.ReceiveFrom(buffer, sizeof(buffer), &from)) > 0) {
+      Message in;
+      if (!Decode(buffer, (size_t)size, &in)) continue;
+      if (in.type == kLeave) {
+         if (in.nonce == fake->nonce) ++fake->leaves;
+         continue;
+      }
+      if (in.type != kJoin) continue;           /* BIND to the fake relay: no BOUND */
+      const uint32_t now = NowMs();
+      if (fake->joins++) {
+         const int gap = (int)(int32_t)(now - fake->last_join);
+         if (gap < fake->smallest_gap_ms) fake->smallest_gap_ms = gap;
+      }
+      fake->last_join = now;
+      fake->nonce = in.nonce;
+      Message out;
+      if (fake->mode == kFakeFull || fake->mode == kFakeLimited) {
+         ClearMessage(&out, kError);
+         out.nonce = in.nonce;
+         out.code = fake->mode == kFakeFull ? kErrorServerFull : kErrorRateLimited;
+      } else {
+         ClearMessage(&out, kMatch);
+         out.nonce = in.nonce;
+         out.token = 77;
+         out.player = 1;
+         out.count = fake->mode == kFakeWrongCount ? 3 : 2;
+         for (int k = 0; k < out.count; ++k) {
+            out.relay_ports[k] = fake->socket.LocalPort();
+            out.platforms[k] = kPlatformLinux;
+         }
+         if (fake->mode == kFakeNoBound && !fake->cancel_at) fake->cancel_at = now + 200;
+      }
+      uint8_t wire[kMaxMessageSize];
+      const size_t length = Encode(out, wire, sizeof(wire));
+      if (length) fake->socket.SendTo(from, wire, length);
+   }
+}
+
+static bool ServeAndMaybeCancel(void *context)
+{
+   FakeServer *fake = (FakeServer *)context;
+   Serve(fake);
+   return !fake->cancel_at || (int32_t)(NowMs() - fake->cancel_at) < 0;
+}
+
+/* Runs one Matchmake against the fake; returns elapsed ms, error in error. */
+static int AgainstFake(FakeServer *fake, int mode, uint32_t join_timeout_ms, uint32_t cancel_after_ms,
+                       char *error, size_t error_length)
+{
+   fake->mode = mode;
+   fake->joins = 0;
+   fake->smallest_gap_ms = 1 << 30;
+   fake->nonce = 0;
+   fake->leaves = 0;
+   UdpSocket client;
+   if (!client.Open(0, true)) return -1;
+   MatchmakingOptions options;
+   options.join_timeout_ms = join_timeout_ms;
+   options.server_timeout_ms = 1000;
+   options.bind_timeout_ms = 3000;
+   options.advertise_lan = false;
+   options.keep_going = ServeAndMaybeCancel;
+   options.context = fake;
+   const uint32_t start = NowMs();
+   fake->cancel_at = cancel_after_ms ? start + cancel_after_ms : 0;
+   MatchResult match;
+   const bool ok = Matchmake(&client, MakeEndpoint(127, 0, 0, 1, fake->socket.LocalPort()), options,
+                             &match, error, error_length);
+   const int elapsed = (int)(int32_t)(NowMs() - start);
+   /* Collect the LEAVE the client sent on its way out. */
+   for (int i = 0; i < 20 && !fake->leaves; ++i) {
+      UdpSocket *sockets[1] = { &fake->socket };
+      UdpSocket::WaitReadable(sockets, 1, 10);
+      Serve(fake);
+   }
+   return ok ? -1 : elapsed;
+}
+
+static int ScriptedReplies()
+{
+   FakeServer fake;
+   if (!fake.socket.Open(0, true)) return 1;
+   char error[128];
+   int failures = 0;
+
+   int elapsed = AgainstFake(&fake, kFakeFull, 30000, 0, error, sizeof(error));
+   if (elapsed < 0 || elapsed > 1000 || strcmp(error, "the matchmaking server is full, try again later") != 0 ||
+       !fake.leaves) {
+      fprintf(stderr, "server full not reported at once (%d ms, leaves=%d): %s\n", elapsed, fake.leaves, error);
+      ++failures;
+   }
+
+   elapsed = AgainstFake(&fake, kFakeLimited, 2500, 0, error, sizeof(error));
+   if (elapsed < 0 || strcmp(error, "timed out waiting for other players (the server was rate limiting)") != 0 ||
+       fake.smallest_gap_ms < 900 || !fake.leaves) {
+      fprintf(stderr, "rate limiting: gap %d ms, leaves=%d: %s\n", fake.smallest_gap_ms, fake.leaves, error);
+      ++failures;
+   }
+
+   elapsed = AgainstFake(&fake, kFakeLimited, 30000, 300, error, sizeof(error));
+   if (elapsed < 0 || strcmp(error, "cancelled") != 0 || !fake.leaves) {
+      fprintf(stderr, "cancel while waiting sent no LEAVE (leaves=%d): %s\n", fake.leaves, error);
+      ++failures;
+   }
+
+   elapsed = AgainstFake(&fake, kFakeWrongCount, 30000, 0, error, sizeof(error));
+   if (elapsed < 0 || elapsed > 1000 || strcmp(error, "the server matched a group of another size") != 0) {
+      fprintf(stderr, "a MATCH of the wrong size was accepted (%d ms): %s\n", elapsed, error);
+      ++failures;
+   }
+
+   elapsed = AgainstFake(&fake, kFakeNoBound, 30000, 0, error, sizeof(error));
+   if (elapsed < 0 || elapsed > 1500 || strcmp(error, "cancelled") != 0 || !fake.leaves) {
+      fprintf(stderr, "cancel while binding not honoured (%d ms, leaves=%d): %s\n", elapsed, fake.leaves, error);
+      ++failures;
+   }
+
+   /* The path selector's margins are 5 and 20 ms: the clock must be finer. */
+   uint32_t previous = NowMs(), smallest = 1000;
+   const uint32_t clock_start = previous;
+   while ((int32_t)(NowMs() - clock_start) < 200) {
+      const uint32_t now = NowMs();
+      if (now != previous) {
+         if (now - previous < smallest) smallest = now - previous;
+         previous = now;
+      }
+   }
+   if (smallest > 2) {
+      fprintf(stderr, "NowMs moves in %u ms steps\n", (unsigned)smallest);
+      ++failures;
+   }
+   if (!failures) {
+      printf("net-proxy-tool: server full, rate limiting, group size, cancel while binding, LEAVE"
+             " and a %u ms clock checked\n", (unsigned)smallest);
+   }
+   return failures ? 1 : 0;
 }
 
 static int ClientErrors(uint16_t silent_port)
@@ -51,7 +211,7 @@ static int ClientErrors(uint16_t silent_port)
       return 1;
    }
    printf("net-proxy-tool: unreachable server and cancel reported\n");
-   return 0;
+   return ScriptedReplies();
 }
 
 int main(int argc, char **argv)

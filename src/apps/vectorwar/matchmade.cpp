@@ -122,11 +122,13 @@ MatchmadeStart(const MatchmadeArgs &args, GGPOPlayer players[GGPO_MAX_PLAYERS], 
       return NULL;
    }
 
-   /* GGPO gets its own free local port; the proxy delivers to it. */
+   /* GGPO gets its own free local port; the proxy delivers to it. Probed on
+    * every interface, as GGPO binds it, so a port taken on another address
+    * is not chosen. Another program can still take it before GGPO binds. */
    unsigned short port = 0;
    {
       vwnet::UdpSocket probe;
-      if (probe.Open(0, true)) port = probe.LocalPort();
+      if (probe.Open(0, false)) port = probe.LocalPort();
    }
    session->direct_allowed = !args.relay_only && session->match.have_candidates;
    if (!port || !session->proxy.Start(session->match, port, !args.relay_only)) {

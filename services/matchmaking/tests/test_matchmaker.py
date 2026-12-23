@@ -100,6 +100,120 @@ class Expiry(unittest.TestCase):
         self.assertEqual(len(self.m.handle(join(2), B, 30.0)), 2)
 
 
+class Leaving(unittest.TestCase):
+    """Since 1.1.0: a player who cancels or crashes is not matched."""
+
+    def setUp(self):
+        self.m = mm.Matchmaker(RelayPool(range(7101, 7121)))
+
+    def test_leave_withdraws_a_waiting_player(self):
+        self.m.handle(join(1), A, 0.0)
+        self.assertEqual(self.m.handle(p.encode(p.Leave(1)), A, 0.2), [])
+        self.assertEqual(self.m.waiting_count, 0)
+        replies = self.m.handle(join(2), B, 0.4)
+        self.assertEqual([p.decode(r) for r, _ in replies], [p.Waiting(2, 1, 2)])
+
+    def test_leave_needs_the_join_nonce_and_address(self):
+        self.m.handle(join(1), A, 0.0)
+        self.m.handle(p.encode(p.Leave(99)), A, 0.1)
+        self.m.handle(p.encode(p.Leave(1)), B, 0.1)
+        self.assertEqual(self.m.waiting_count, 1)
+
+    def test_leave_after_match_stops_the_match_resend(self):
+        self.m.handle(join(1), A, 0.0)
+        self.m.handle(join(2), B, 0.0)
+        self.m.handle(p.encode(p.Leave(1)), A, 0.5)
+        replies = self.m.handle(join(1), A, 0.6)
+        self.assertEqual([p.decode(r) for r, _ in replies], [p.Waiting(1, 1, 2)])
+
+    def test_player_silent_for_two_seconds_is_not_matched(self):
+        # The audit's case: A joined and stopped; B arrives later.
+        self.m.handle(join(1), A, 0.0)
+        replies = self.m.handle(join(2), B, 2.1)
+        self.assertEqual([p.decode(r) for r, _ in replies], [p.Waiting(2, 1, 2)])
+
+    def test_stale_member_is_not_matched_between_sweeps(self):
+        self.m.handle(join(1), A, 0.0)
+        self.m.handle(join(3, lobby="OTHER"), C, 1.5)  # sweeps; A still fresh
+        replies = self.m.handle(join(2), B, 2.4)       # no sweep yet; A is stale
+        self.assertEqual([p.decode(r) for r, _ in replies], [p.Waiting(2, 1, 2)])
+
+    def test_expiry_allows_three_missed_resends(self):
+        self.assertGreater(mm.WAITING_EXPIRY_S, 3 * 0.5)
+        self.assertLessEqual(mm.WAITING_EXPIRY_S, 2.0)
+
+
+class SharedAddress(unittest.TestCase):
+    """Since 1.1.0: players behind one public IP (CGNAT) queue together."""
+
+    def setUp(self):
+        self.m = mm.Matchmaker(RelayPool(range(7101, 7121)))
+
+    def test_twenty_clients_on_one_ip_all_keep_waiting(self):
+        clients = [("100.64.0.1", 40000 + i) for i in range(20)]
+        limited = 0
+        for tick in range(60):                       # 30 s, a JOIN every 500 ms each
+            for i, address in enumerate(clients):
+                for reply, _ in self.m.handle(join(i + 1, lobby=f"L{i}"), address, tick * 0.5):
+                    limited += p.decode(reply) == p.Error(i + 1, p.ERROR_RATE_LIMITED)
+        self.assertEqual(limited, 0)
+        self.assertEqual(self.m.waiting_count, 20)
+
+    def test_one_ip_as_a_whole_is_capped(self):
+        replies = [p.decode(r) for port in range(int(mm.IP_RATE_BURST) + 20)
+                   for r, _ in self.m.handle(join(port + 1, 4, lobby="CAP"), ("100.64.0.2", 1024 + port), 0.0)]
+        self.assertTrue(any(r.__class__ is p.Error and r.code == p.ERROR_RATE_LIMITED for r in replies))
+
+    def test_one_noisy_client_does_not_starve_its_neighbour(self):
+        noisy, quiet = ("100.64.0.3", 1), ("100.64.0.3", 2)
+        for _ in range(100):
+            self.m.handle(join(1, 4), noisy, 0.0)
+        self.assertEqual(p.decode(self.m.handle(join(2, 4), quiet, 0.0)[0][0]), p.Waiting(2, 2, 4))
+
+
+class FloodCost(unittest.TestCase):
+    """Since 1.1.0: one packet costs the same however many sources exist."""
+
+    def setUp(self):
+        self.relay = RelayPool(range(7101, 7121), tokens=lambda: 0xABCD)
+        self.m = mm.Matchmaker(self.relay)
+
+    def test_spoofed_peers_requests_create_no_buckets(self):
+        bogus = p.encode(p.PeersRequest(0x1234, 1))
+        for i in range(1000):
+            self.assertEqual(self.m.handle(bogus, (f"10.{i // 250}.{i % 250}.1", 7000), 0.0), [])
+        self.assertEqual(self.m.source_count, 0)
+
+    def test_expiry_runs_at_most_once_per_interval(self):
+        calls = []
+        original = self.m._expire
+        self.m._expire = lambda now: (calls.append(now), original(now))
+        for i in range(500):
+            self.m.handle(join(i + 1, 4), (f"192.0.2.{i % 250}", 7000 + i), 0.5 * i / 500)
+        self.assertEqual(len(calls), 1)
+        self.m.handle(join(9999, 4), A, mm.SWEEP_INTERVAL_S)
+        self.assertEqual(len(calls), 2)
+
+    def test_source_table_is_capped(self):
+        original = mm.MAX_SOURCES
+        mm.MAX_SOURCES = 3
+        try:
+            for i in range(3):
+                self.assertTrue(self.m.handle(join(i + 1, 4), (f"192.0.2.{i}", 1), 0.0))
+            self.assertEqual(self.m.handle(join(9, 4), ("192.0.2.9", 1), 0.0), [])
+            self.assertEqual(self.m.source_count, 3)
+            # Idle buckets expire, and new sources are served again.
+            self.assertTrue(self.m.handle(join(9, 4), ("192.0.2.9", 1), mm.BUCKET_IDLE_S + 1))
+        finally:
+            mm.MAX_SOURCES = original
+
+    def test_version_mismatch_replies_are_rate_limited(self):
+        data = bytearray(join(42))
+        data[4] = 9
+        replies = sum(len(self.m.handle(bytes(data), A, 0.0)) for _ in range(int(mm.RATE_BURST) + 10))
+        self.assertEqual(replies, int(mm.RATE_BURST))
+
+
 class Abuse(unittest.TestCase):
     def setUp(self):
         self.m = mm.Matchmaker(RelayPool(range(7101, 7121)))

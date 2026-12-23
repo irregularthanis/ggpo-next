@@ -123,6 +123,10 @@ Encode(const Message &m, uint8_t *out, size_t capacity)
       Put64(body, m.nonce);
       body[8] = (uint8_t)m.code;
       return kSmallSize;
+   case kLeave:
+      Header(out, kLeave, kVersion);
+      Put64(body, m.nonce);
+      return kSmallSize;
    case kPeersRequest:
       if (m.player < 1 || m.player > kMaxPlayers) return 0;
       Header(out, kPeersRequest, kPeersVersion);
@@ -210,6 +214,10 @@ Decode(const uint8_t *data, size_t length, Message *m)
       if (body_length != 12) return false;
       m->nonce = Get64(body);
       m->code = body[8];
+      return true;
+   case kLeave:
+      if (body_length != 12 || !AllZero(body + 8, 4)) return false;
+      m->nonce = Get64(body);
       return true;
    case kPeersRequest:
       if (length != kPeersSize || !AllZero(body + 9, 3) || !AllZero(body + 18, 2) ||

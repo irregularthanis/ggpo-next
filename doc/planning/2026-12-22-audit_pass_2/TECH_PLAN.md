@@ -23,7 +23,7 @@ One native stack, one draft per area, docs and planning first:
 | 3 | M2 | Build and release (B2–B6, G1–G13), off `master` |
 | 4 | M3 | CI and the E2E harness (C1–C3, C5–C7) |
 | 5 | M4 | Terraform placement (D1–D3) |
-| 6 | M5 | Vector War and the matchmaking client (E1–E2) |
+| 6 | M5 | Vector War, the matchmaking client and server (E1–E2, the third audit's sample and server items) |
 
 ```mermaid
 flowchart LR
@@ -209,6 +209,46 @@ flowchart LR
 Frame Perfect: none. It runs its own matchmaking deployment; the same
 `ignore_changes` suits an always-free server that may land on the fallback.
 
+### M5: Vector War and matchmaking
+
+E1 and E2 are the second audit's sample findings; the rest are the third
+audit's sample and server items (S1–S14, numbered as in its report).
+
+| Case | Before | Since 1.1.0 |
+| --- | --- | --- |
+| "Server full" or "rate limited" (E1) | Ignored; 120 s, then "timed out waiting for other players" | Full stops at once with its own message; rate limited re-sends every second and says so on timeout (D28) |
+| Win32 player count (E2) | Any count; 5 or more wrote past the four ships | 1 to 4, and up to 32 spectators, shared with SDL (`VwValidSessionCounts`) |
+| SDL spectators (E2) | Any number into a 36-entry array | Up to 32, checked before any window |
+| Headless ports (E2) | Above 65535 wrapped around | Rejected |
+| Headless ready file | Rewritten every millisecond; the first failed write exited 1 silently (the Windows flake on #73, #81) | Written on change, retried; 2 s of failures end the run with a message |
+| Lobby cost per datagram (S1) | A full expiry scan on every datagram; buckets for any source, unknown tokens included | One sweep a second; buckets only for live sessions; at most 65,536 sources (D27) |
+| A cancelled or crashed player (S2) | Matched for up to 10 s | `LEAVE` on cancel, timeout and failure; 2 s expiry, checked when matching (D26) |
+| Players behind one IP (S4) | 5 could wait; the rest timed out | Per client and per IP buckets: about 100 (D27) |
+| Start screen after `MATCH` (S9) | No events for up to 13 s; Cancel ignored | Pumped and cancellable at every step |
+| Version errors (S10) | Sent without a rate limit | Rate limited |
+| Windows round-trip times (S11) | `GetTickCount`, 10-16 ms steps | The performance counter |
+| GGPO's local port (S12) | Probed on loopback only | Probed on every interface, as GGPO binds it; the remaining race is a known limit (D30) |
+| `MATCH` size (S14) | Not checked against the group size | Refused |
+| Docs and trios (S3, S5–S7, S13) | Wrong loopback-test platforms, backoff gaps and reply rule; stale internet_play rows and boxes; open CI tasks without links | Corrected; the CI tasks link `master` runs, macOS still open |
+| `master`'s Infrastructure gate (S8) | Red when macOS gets no runner | Unchanged, the owner's choice (#71 closed; D29) |
+
+```mermaid
+flowchart LR
+    Join["JOIN every 500 ms<br/>(1 s while rate limited)"] --> Lobby{"lobby"}
+    Lobby -- WAITING --> Join
+    Lobby -- "ERROR full" --> Stop["stop, LEAVE"]
+    Lobby -- MATCH --> Size{"group<br/>size?"}
+    Size -- wrong --> Stop
+    Size -- right --> Bind["BIND, then PEERS<br/>(Cancel works)"]
+    Cancel(["Cancel or<br/>timeout"]) --> Stop
+    Silent(["client gone"]) --> Expire["dropped after 2 s"]
+```
+
+Frame Perfect: nothing here ships in the library, and Frame Perfect runs its
+own server. Its client and server can take the same lessons: a `LEAVE` and a
+short expiry, per-client rate limits, expiry on a timer, and a performance
+counter for round-trip times (its sources also use `GetTickCount`).
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -250,7 +290,7 @@ skipped frames when the delay rises, among others).
 | M2 | Packaging and build-order checks |
 | M3 | New `.github/ci/tests` files (`test_rendezvous_cleanup_steps`, `test_owner_approval`, `test_peer_timeouts`, `test_run_cancelled_flag`, `test_ci_checks_fail`) and cases in `test_affected_areas`, `test_infrastructure_paths`, `test_sdl2_pin`; new `tests/e2e` cases for the cleanup, the pair release, the shared public-game wait and its environments, and `build_platform`; each failing on `master` |
 | M4 | `terraform test`: `placement_kept` (a fallback VM keeps its placement and image), `placement_new_vm` and `placement_wrap` (the host runs that place a new VM, moved to files of their own, D25), `rejects_an_inverted_relay_range`, and the DuckDNS script assertions (D24); new `.github/ci/tests/test_matchmaking_deploy.py` runs the update script with a fake `curl` and checks the deploy workflow; each failing on `master` except the inverted range, which is coverage only |
-| M5 | Vector War contract cases |
+| M5 | Server: `Leaving`, `SharedAddress` and `FloodCost` cases and a `LEAVE` codec case (12 of 13 fail on `master`; the nonce check is coverage); client: `net_proxy_tool --client-errors` against a scripted lobby (5 cases fail on `master`), the clock check (fails only with `GetTickCount`, so on Windows), `TestLeave` in `vectorwar_net_contract`; frontends: `CheckSessionCounts` in `vectorwar_start_form_contract`; headless: ports and the ready file in `vectorwar_headless_negative_contracts` (both fail on `master`) |
 
 ## Decisions
 
@@ -280,4 +320,9 @@ skipped frames when the delay rises, among others).
 | D22 | The native E2E gate stays skipped on pull requests the owner did not start; documented in Testing (owner) | Only the owner can start the secret-using jobs today; running them for approved fork pull requests (`workflow_run`, posting the gate to the head commit) is deferred |
 | D23 | The owner cancelling a run by hand waives its cancelled macOS jobs, read from GitHub's "canceled by" annotation; every other job must still pass (owner) | Stops waiting on macOS runners without a re-run; GitHub cancels whole runs only, so an E2E cancel must wait for the other pairs |
 | D24 | The DuckDNS test's `ExecStart` assertion changed from the `curl` line to the update script, with new assertions for the script | It asserted the command this fix replaces; the URL, the root-only token and the timer assertions stay. Flagged as an exception to "add, never replace" |
+| D26 | `LEAVE` (type 10, version 2, 20 bytes, never answered) and a 2 s waiting expiry (owner) | Additive: an older server drops the type, older clients re-send every 500 ms |
+| D27 | Rate limits per client (10/s) and per IP (200/s); buckets only after the token check; at most 65,536 sources, new ones dropped while full (owner) | Carrier-grade NAT players queue together; a flood cannot grow the table or the per-datagram cost |
+| D28 | "Server full" ends matchmaking at once; "rate limited" keeps waiting, re-sending every second (owner) | A clear message instead of a 120 s timeout |
+| D29 | `master`'s Complete infrastructure checks stays red when macOS gets no runner (owner) | #71's excuse was closed as too hacky; the check is not in the ruleset |
+| D30 | GGPO's failed bind stays an `ASSERT`; documented as a limit | A library change; open: owner to decide whether it becomes an error code |
 | D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |

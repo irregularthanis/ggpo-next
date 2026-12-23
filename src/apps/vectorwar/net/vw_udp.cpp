@@ -223,7 +223,14 @@ uint32_t
 NowMs()
 {
 #if defined(_WIN32)
-   return (uint32_t)GetTickCount();
+   /* GetTickCount moves in 10-16 ms steps, coarser than the path selector's
+    * 5 ms switch margin; the performance counter is exact. */
+   static LARGE_INTEGER frequency;
+   if (!frequency.QuadPart) QueryPerformanceFrequency(&frequency);
+   LARGE_INTEGER now;
+   QueryPerformanceCounter(&now);
+   const uint64_t ticks = (uint64_t)now.QuadPart, hz = (uint64_t)frequency.QuadPart;
+   return (uint32_t)((ticks / hz) * 1000u + (ticks % hz) * 1000u / hz);
 #else
    timespec now;
    clock_gettime(CLOCK_MONOTONIC, &now);

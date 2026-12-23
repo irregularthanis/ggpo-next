@@ -174,10 +174,18 @@ RunWithArgs(HINSTANCE instance, int argc, char **argv)
       Syntax();
       return 1;
    }
+   /* The command-line bounds follow GGPO's (a compile error otherwise). */
+   typedef char vw_bounds_follow_ggpo[(VW_MAX_PLAYERS == GGPO_MAX_PLAYERS &&
+                                       VW_MAX_SPECTATORS == GGPO_MAX_SPECTATORS) ? 1 : -1];
+   (void)sizeof(vw_bounds_follow_ggpo);
    int offset = 1, local_player = 0;
    unsigned short local_port = (unsigned short)atoi(argv[offset++]);
    int num_players = atoi(argv[offset++]);
-   if (num_players < 0 || argc < offset + num_players) {
+   /* 1-4 players (one ship each) and up to 32 spectators: more would write
+    * past the ship and player arrays. */
+   const bool spectate = offset < argc && strcmp(argv[offset], "spectate") == 0;
+   if (argc < offset + num_players ||
+       !VwValidSessionCounts(num_players, spectate ? 0 : argc - offset - num_players)) {
       Syntax();
       return 1;
    }

@@ -26,8 +26,25 @@ static void ExpectArgs(const VwStartForm &form, VwStartMode mode, const char *ex
    }
 }
 
+/* Since 1.1.0 the Win32 and SDL command lines share these bounds. */
+static void CheckSessionCounts()
+{
+   const struct { int players, spectators; bool valid; } cases[] = {
+      { 1, 0, true }, { 4, 0, true }, { 2, 32, true },
+      { 0, 0, false }, { 5, 0, false }, { -1, 0, false }, { 2, 33, false }, { 2, -1, false },
+   };
+   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+      if (VwValidSessionCounts(cases[i].players, cases[i].spectators) != cases[i].valid) {
+         fprintf(stderr, "FAIL: %d players, %d spectators should be %s\n", cases[i].players,
+                 cases[i].spectators, cases[i].valid ? "valid" : "rejected");
+         ++failures;
+      }
+   }
+}
+
 int main()
 {
+   CheckSessionCounts();
    VwStartForm form;
    VwStartFormDefaults(&form);
    if (strcmp(form.local_port, "7000") || strcmp(form.player_number, "1") ||

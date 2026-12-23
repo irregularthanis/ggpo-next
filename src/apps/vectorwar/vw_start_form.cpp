@@ -112,6 +112,12 @@ bool VwStartFormArgs(const VwStartForm &form, VwStartMode mode, VwStartArgs *arg
    return true;
 }
 
+bool VwValidSessionCounts(int num_players, int num_spectators)
+{
+   return num_players >= 1 && num_players <= VW_MAX_PLAYERS &&
+          num_spectators >= 0 && num_spectators <= VW_MAX_SPECTATORS;
+}
+
 void VwStartWaitingText(int joined, int group_size, char *out, size_t length)
 {
    if (joined > 0 && group_size > 0) {

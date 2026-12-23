@@ -183,15 +183,42 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
        * settled (always after 10 s), and every player keeps pumping until
        * the coordinator finalizes. A player whose direct paths fell back, or
        * whose peers' did, therefore keeps everyone answering probes until it
-       * has recovered. A direct session is always settled. */
+       * has recovered. A direct session is always settled.
+       *
+       * The file is written when its contents change, not every
+       * millisecond, and a failed write is retried: on Windows a reader or a
+       * scanner can hold the file for a moment. Only writes failing for 2 s
+       * end the run, and with a message (before 1.1.0 the first failure
+       * exited 1 silently). */
+      int written_frame = -1;
+      unsigned int written_checksum = 0;
+      bool written = false;
+      bool failing = false;
+      unsigned int failing_since = 0;
       while (!MarkerExists(finalize_path)) {
          VectorWar_Idle(1);
          if (MatchmadePathsSettled(matchmade) ||
              host->NowMs() - barrier_start > 10000) {
-            if (!WriteState(ready_path, VectorWar_FrameNumber(),
-                            VectorWar_StateChecksum())) return 1;
-         } else {
+            const int frame_now = VectorWar_FrameNumber();
+            const unsigned int checksum_now = VectorWar_StateChecksum();
+            if (!written || frame_now != written_frame || checksum_now != written_checksum) {
+               if (WriteState(ready_path, frame_now, checksum_now)) {
+                  written = true;
+                  written_frame = frame_now;
+                  written_checksum = checksum_now;
+                  failing = false;
+               } else if (!failing) {
+                  failing = true;
+                  failing_since = host->NowMs();
+               } else if (host->NowMs() - failing_since > 2000) {
+                  fprintf(stderr, "cannot write the ready file %s\n", ready_path);
+                  VectorWar_Exit();
+                  return 1;
+               }
+            }
+         } else if (written) {
             remove(ready_path);
+            written = false;
          }
          host->SleepMs(1);
          if (host->NowMs() - barrier_start > 15000) {
@@ -229,6 +256,7 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
    if (!WriteResult(result_path, local_player, frame, checksum, saves, loads,
                     replay_frames, running_events, unexpected_disconnects,
                     true)) {
+      fprintf(stderr, "cannot write the result file %s\n", result_path);
       return 1;
    }
    printf("vectorwar-headless: player=%d frame=%d checksum=%08x loads=%d replay=%d\n",
@@ -300,8 +328,8 @@ main(int argc, char **argv)
    const int remote_port = atoi(argv[3]);
    const int target_frames = atoi(argv[4]);
    const char *remote_ip = argc == 7 ? argv[6] : "127.0.0.1";
-   if (local_player < 1 || local_player > 2 || local_port <= 0 ||
-       remote_port <= 0 || target_frames <= 0) {
+   if (local_player < 1 || local_player > 2 || local_port <= 0 || local_port > 65535 ||
+       remote_port <= 0 || remote_port > 65535 || target_frames <= 0) {
       fprintf(stderr, "invalid Vector War headless arguments\n");
       return 2;
    }

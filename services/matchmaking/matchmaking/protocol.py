@@ -9,6 +9,10 @@ No reply is ever larger than the request that caused it: ``JOIN`` is padded to
 64 bytes and ``MATCH`` is 44; ``BOUND`` is exactly the size of ``BIND``. The
 server therefore cannot amplify a spoofed flood.
 
+``LEAVE`` (version 2, since 1.1.0) withdraws a waiting player: it carries the
+``JOIN`` nonce and never gets a reply. A server from before 1.1.0 drops it as
+an unknown type, and the player then expires as before.
+
 Version 3 adds only hole-punching candidates: ``PEERS_REQUEST`` and ``PEERS``
 carry version 3 in their header and are the same size, so the rule still
 holds. Every other message stays version 2; a version-2 server never answers
@@ -36,6 +40,7 @@ HELLO = 6
 ERROR = 7
 PEERS_REQUEST = 8
 PEERS = 9
+LEAVE = 10
 
 PLATFORM_UNKNOWN = 0
 PLATFORM_WINDOWS = 1
@@ -67,12 +72,14 @@ _MATCH_SLOT = struct.Struct("<HBB")       # relay port, platform, reserved (x MA
 _BIND_BODY = struct.Struct("<QB3x")       # session token, sender player
 _HELLO_BODY = struct.Struct("<QB3x")      # sender nonce, sender platform
 _ERROR_BODY = struct.Struct("<QB3x")      # nonce, error code
+_LEAVE_BODY = struct.Struct("<Q4x")       # JOIN nonce, reserved
 _PEERS_REQUEST_BODY = struct.Struct("<QB3x4sH2x")  # token, sender player, LAN IPv4, LAN port
 _PEERS_BODY = struct.Struct("<QB3x")      # session token, player count
 _PEERS_SLOT = struct.Struct("<4sH4sH")    # public IPv4, port, LAN IPv4, port (x MAX_PLAYERS)
 
 MATCH_SIZE = HEADER.size + _MATCH_BODY.size + MAX_PLAYERS * _MATCH_SLOT.size
 BIND_SIZE = HEADER.size + _BIND_BODY.size
+LEAVE_SIZE = HEADER.size + _LEAVE_BODY.size
 PEERS_SIZE = HEADER.size + _PEERS_BODY.size + MAX_PLAYERS * _PEERS_SLOT.size
 NO_CANDIDATE = ("0.0.0.0", 0)
 
@@ -160,6 +167,13 @@ class Error:
 
 
 @dataclass(frozen=True)
+class Leave:
+    """Withdraw the waiting player that joined with ``nonce`` from this
+    address. Sent on cancel and exit; no reply."""
+    nonce: int
+
+
+@dataclass(frozen=True)
 class PeersRequest:
     """Version 3: ask for every member's hole-punching candidates and report
     this client's LAN address (``0.0.0.0``/0 when none). The server records
@@ -208,6 +222,8 @@ def encode(message):
         return _header(HELLO) + _HELLO_BODY.pack(message.nonce, message.platform)
     if isinstance(message, Error):
         return _header(ERROR) + _ERROR_BODY.pack(message.nonce, message.code)
+    if isinstance(message, Leave):
+        return _header(LEAVE) + _LEAVE_BODY.pack(message.nonce)
     if isinstance(message, PeersRequest):
         ip, port = message.lan
         data = _header(PEERS_REQUEST, PEERS_VERSION) + _PEERS_REQUEST_BODY.pack(
@@ -287,6 +303,11 @@ def decode(data):
         return Hello(*exact(_HELLO_BODY))
     if message_type == ERROR:
         return Error(*exact(_ERROR_BODY))
+    if message_type == LEAVE:
+        (nonce,) = exact(_LEAVE_BODY)
+        if any(body[8:]):
+            raise ProtocolError("LEAVE reserved bytes must be zero")
+        return Leave(nonce)
     if message_type == PEERS_REQUEST:
         if len(data) != PEERS_SIZE:
             raise ProtocolError(f"PEERS_REQUEST must be {PEERS_SIZE} bytes")

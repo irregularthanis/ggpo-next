@@ -620,13 +620,13 @@ libraries, which is the default.
 | `vectorwar_state_contract` | [`gamestate_contract_test.cpp`](../../tests/vectorwar/gamestate_contract_test.cpp) | Vector War simulation hits the canonical checkpoints over 180 frames |
 | `vectorwar_gameplay_contract` | [`gameplay_determinism_test.cpp`](../../tests/vectorwar/gameplay_determinism_test.cpp) | Vector War starts and initialization are identical on every platform |
 | `vectorwar_legend_contract` | [`legend_contract_test.cpp`](../../tests/vectorwar/legend_contract_test.cpp) | Legend rows (`P2 Android direct`), platform numbering shared with the wire protocol, player colors and the bitmap font |
-| `vectorwar_start_form_contract` | [`start_form_contract_test.cpp`](../../tests/vectorwar/start_form_contract_test.cpp) | Start-screen fields become the same arguments as the command line, with one error message per bad field |
+| `vectorwar_start_form_contract` | [`start_form_contract_test.cpp`](../../tests/vectorwar/start_form_contract_test.cpp) | Start-screen fields become the same arguments as the command line, with one error message per bad field; the command lines' player (1-4) and spectator (up to 32) bounds |
 | `vectorwar_headless_loopback` ¹ | [`run_headless_loopback.py`](../../tests/vectorwar/run_headless_loopback.py) | Two headless Vector War processes converge over UDP with rollback |
-| `vectorwar_headless_negative_contracts` ¹ | [`headless_negative.py`](../../tests/vectorwar/headless_negative.py) | The Vector War runner rejects controlled failures |
-| `matchmaking_server_contract` | [`services/matchmaking/tests`](../../services/matchmaking/tests) | Lobby and relay server: protocol v2/v3 and shared vectors, lobbies, relay forwarding, hole-punching candidates, expiry, rate limits, real sockets on loopback |
+| `vectorwar_headless_negative_contracts` ¹ | [`headless_negative.py`](../../tests/vectorwar/headless_negative.py) | The Vector War runner rejects controlled failures, ports above 65535, and reports a ready file it cannot write |
+| `matchmaking_server_contract` | [`services/matchmaking/tests`](../../services/matchmaking/tests) | Lobby and relay server: protocol v2/v3 and shared vectors, lobbies, `LEAVE`, relay forwarding, hole-punching candidates, expiry, rate limits per client and per IP, flood cost, real sockets on loopback |
 | `vectorwar_matchmaking_server_start` | [`test_matchmaking_server.py`](../../tests/vectorwar/test_matchmaking_server.py), [`matchmaking_server.py`](../../tests/vectorwar/matchmaking_server.py) | The loopback tests start the real server on free contiguous ports and only once it listens; a taken relay port restarts it on new ports; a silent or exiting server fails with its output |
 | `vectorwar_net_contract` | [`net_contract_test.cpp`](../../tests/vectorwar/net_contract_test.cpp), [`gen_net_vectors.py`](../../tests/vectorwar/gen_net_vectors.py) | Vector War's matchmaking codec against the server's shared vectors, SipHash, probe authentication, and the path selector on a fake clock |
-| `vectorwar_net_proxy_loopback` ² | [`run_proxy_loopback.py`](../../tests/vectorwar/run_proxy_loopback.py), [`net_proxy_tool.cpp`](../../tests/vectorwar/net_proxy_tool.cpp) | Real server and one path proxy per player: 2 and 3 players switch to direct with data flowing; relay-only stays on the relay; an unreachable server and a user cancel end matchmaking with a clear error |
+| `vectorwar_net_proxy_loopback` ² | [`run_proxy_loopback.py`](../../tests/vectorwar/run_proxy_loopback.py), [`net_proxy_tool.cpp`](../../tests/vectorwar/net_proxy_tool.cpp) | Real server and one path proxy per player: 2 and 3 players switch to direct with data flowing; relay-only stays on the relay; an unreachable server and a user cancel end matchmaking with a clear error; against a scripted lobby, server full, rate limiting, a wrong group size and a cancel while binding, each sending `LEAVE`; a clock finer than 2 ms |
 | `vectorwar_matchmaking_loopback` ¹ ² | [`run_matchmaking_loopback.py`](../../tests/vectorwar/run_matchmaking_loopback.py) | Real server and real Vector War sessions: 2, 3 and 4 players with every pair direct, a 3-player stall round (one player frozen with SIGSTOP for 1.5 s; every pair must recover to direct; POSIX only), 2 players relay-only; every group converges and two players reach the portable frozen checksum |
 
 ¹ Needs the headless Vector War app, which MinGW does not build.
@@ -804,7 +804,10 @@ can converge.
 
 [`headless_negative.py`](../../tests/vectorwar/headless_negative.py) proves the
 runner rejects controlled startup failure, timeout, divergent state, missing
-rollback evidence, and dirty shutdown. Rendering and interactive input remain
+rollback evidence, and dirty shutdown; refuses ports above 65535; and fails a
+run whose ready file cannot be written with "cannot write the ready file"
+(not on the Android emulator, whose launcher maps every `*_FILE` path to a
+writable file on the device). Rendering and interactive input remain
 separate frontend contracts.
 
 ### Shared deterministic state

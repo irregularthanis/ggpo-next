@@ -76,7 +76,18 @@ Status: In review
 - [x] M4-T03: Tests failing on `master` before each fix (D24, D25); docs
   (Terraform README, the pinned-image PRD).
 - [ ] M4-T04: Pull-request CI green.
-- [ ] M5: Vector War and the matchmaking client (E1–E2).
+- [x] M5-T01: Server: `LEAVE`, the 2 s expiry, rate limits per client and per
+  IP, the source cap, one sweep a second, rate-limited version errors (S1,
+  S2, S4, S10; D26, D27).
+- [x] M5-T02: Client: server full and rate limited (E1, D28), Cancel and
+  `LEAVE` at every step (S9), the `MATCH` size (S14), the Windows clock
+  (S11), GGPO's port probe (S12, D30).
+- [x] M5-T03: Frontends: player and spectator bounds, headless ports (E2);
+  the headless ready file.
+- [x] M5-T04: Tests failing on `master` before each fix; docs (Matchmaking,
+  Vector War, Testing, the server README, the internet_play trio, two trios'
+  CI links; S3, S5–S7, S13; D29).
+- [ ] M5-T05: Pull-request CI green.
 - [x] M6-T01: Connect status merge (F1); first frame, input size and
   input-while-syncing checks in the endpoint (F2–F4).
 - [x] M6-T02: Event-queue and packet-size limits (F5, F6); 32 spectators
@@ -119,3 +130,8 @@ Status: In review
 | M4 | `terraform fmt -check -recursive`, `terraform test` in each module (`hashicorp/terraform:1.9.8` in Docker) | Linux | Formatted; duckdns 3 of 3, host 19 of 19 (`host` 14, `placement_kept` 2, `placement_new_vm` 2, `placement_wrap` 1), prod 3 of 3 |
 | M4 | The same tests with `master`'s `modules/host/main.tf` and DuckDNS template | Linux | `renders_name_and_self_updating_record` fails; `a_default_plan_keeps_the_fallback_placement_and_image` fails all 4 assertions; the other 18 pass |
 | M4 | `python3 -m unittest discover -s .github/ci/tests`, then `test_matchmaking_deploy` with `master`'s template and workflows | Linux | All pass; the 5 new cases fail on `master` |
+| M5 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then with `master`'s `matchmaker.py` | Linux | 70 pass; on `master` 9 fail and 3 error (12 of the 13 new cases) |
+| M5 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` and `.h` | Linux | Passes, clock 1 ms; on `master` all 5 scripted cases fail (server full after 30 s, 500 ms gaps, no `LEAVE`, wrong size accepted, cancel while binding ignored) |
+| M5 | `vectorwar_headless_negative_contracts` with `master`'s `headless_main.cpp` | Linux | Port 70000 is accepted and the run hangs (10 s timeout); the unwritable ready file exits 1 with no output |
+| M5 | `ctest -j2` in a Debug build (`build/audit`) | Linux (GCC 16) | 70 of 70 pass; the Win32 frontend and the Windows clock are built and tested only by CI |
+| M5 | First CI run of #87 ([run 51240230211](https://github.com/irregularthanis/ggpo-next/actions/runs/51240230211)) | GitHub | The Android emulators failed `vectorwar_headless_negative_contracts`: the port check ran the Android binary on the host, not through `GGPO_TEST_LAUNCHER`. It now uses the launcher; the ready-file case is skipped there, since the launcher makes every `*_FILE` path writable. Windows lanes passed (Win32 frontend, performance-counter clock). armeabi-v7a hit a runner without AArch32 (`PER_LINUX32`), the known runner problem |
