@@ -76,7 +76,10 @@ jobs:
             # ldconfig indexes only the loader's trusted directories.
             ldconfig
             ldconfig -p | grep GGPO || true
-            ldconfig -p | grep -q 'libGGPO.so.1 .*=> /usr/lib64/libGGPO.so.1' || {
+            rpm -ql ggpo-sdk | grep -qx /usr/lib64/libGGPO.so.1 || {
+              echo 'the RPM does not install /usr/lib64/libGGPO.so.1' >&2; exit 1; }
+            # Fedora's /lib64 is a link to /usr/lib64; ldconfig names either.
+            ldconfig -p | grep -Eq 'libGGPO[.]so[.]1 .*=> (/usr)?/lib64/libGGPO[.]so[.]1\$' || {
               echo 'libGGPO.so.1 is not on the Fedora loader path' >&2; exit 1; }"
 
       - name: Upload Linux evidence
