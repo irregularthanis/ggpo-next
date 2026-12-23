@@ -2,8 +2,9 @@
 
 Groups 2 to 4 Vector War players and relays GGPO's packets between them, so
 friends behind any kind of router (including mobile data and carrier-grade NAT)
-can play without a VPN. GGPO is unchanged: each client sees every remote player
-at `server:relay_port`. See the
+can play without a VPN. GGPO is unchanged: on each client a path proxy gives
+GGPO one loopback endpoint per remote player and forwards it to that player's
+`server:relay_port`, or a direct path once one is validated. See the
 [internet play plan](../../doc/planning/2026-11-11-internet_play/TECH_PLAN.md#relay-forwarding).
 
 | Path | Contents |
@@ -24,14 +25,17 @@ at `server:relay_port`. See the
 ## How a session works
 
 1. Each client sends `JOIN` (group size 2-4, optional lobby code) to the lobby
-   port from the UDP port its GGPO session will use.
+   port from its public UDP port, which its path proxy keeps for the relay
+   and direct paths (GGPO binds a separate local port).
 2. When the group is full, every member gets `MATCH`: its player number, a
    secret session token, and each player's relay port `R[j]` and platform.
 3. Each client sends `BIND(token, me)` to every other player's relay port and
    waits for `BOUND`. The relay records the exact source address per port.
-4. GGPO starts with each remote player `k` at `server:R[k]`. A packet from
-   player `i` arriving at `R[k]` is forwarded unchanged from `R[i]` to player
-   `k`, who therefore sees it from the endpoint it configured for player `i`.
+4. GGPO starts with each remote player `k` at a loopback endpoint of the
+   path proxy, which sends to `server:R[k]`. A packet from player `i`
+   arriving at `R[k]` is forwarded unchanged from `R[i]` to player `k`, whose
+   proxy recognizes `server:R[i]` and hands it to GGPO from player `i`'s
+   loopback endpoint.
 5. Version-3 clients then send `PEERS_REQUEST(token, me, LAN address)` to the
    lobby port from the same socket and get `PEERS`: every member's public
    address (as the server saw that member's request) and private LAN address.

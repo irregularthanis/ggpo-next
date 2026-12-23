@@ -442,8 +442,9 @@ flowchart LR
 
 One Terraform job for the production environment, run with `plan`, `apply` or
 `destroy` (manual runs choose; Infrastructure passes `plan` or `apply`). Runs
-are serialized in the `deploy-matchmaking` concurrency group and never
-cancelled. Details: [Terraform README](../../infra/terraform/README.md).
+are serialized in the `deploy-matchmaking` concurrency group and not
+cancelled once started; a newer run replaces one still waiting, so the latest
+request is applied. Details: [Terraform README](../../infra/terraform/README.md).
 
 ```mermaid
 flowchart LR
@@ -638,9 +639,21 @@ flowchart TD
 ```
 
 A skipped pull request's aggregate checks pass and the `changes / classify`
-step summary says why. The [Native cross-platform E2E](#native-cross-platform-e2e)
-matrix already starts only for pull requests based on `master`, so a label
-does not add it to a stacked one. NAT traversal, the E2E matrix and
+step summary says why. Since the fifth audit pass the
+[Native cross-platform E2E](#native-cross-platform-e2e) matrix runs on every
+pull request like the other required checks; before, it started only for pull
+requests based on `master`, so a stacked one never reported its required check.
+
+**After a retarget, close and reopen the pull request** (or push to it).
+Changing the base, by hand (`gh pr edit --base master`) or by GitHub when the
+branch below is deleted, starts no workflow: GitHub sends `edited`, which the
+required workflows don't listen to, because a title or description edit sends
+the same event and would cancel running CI and report skipped, passing
+required checks. The runs a reopen starts see the new base and give full CI;
+[`test_gate_triggers.py`](../../.github/ci/tests/test_gate_triggers.py) keeps
+every required workflow on every pull request and off `edited`.
+
+NAT traversal, the E2E matrix and
 Infrastructure grant `pull-requests: read` for the label lookup. The rule is
 tested in [`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py).
 
@@ -769,8 +782,10 @@ run 50642617324 answered 502 at 100 every time and worked at 50.
   [Master runs after a tested merge](#master-runs-after-a-tested-merge)).
 - **Superseded runs:** the per-change workflows share one concurrency group
   per pull request, so a new push cancels the previous run. Runs on `master`
-  and manual runs always finish. Deploy and the public game serialize in their
-  own groups and are never cancelled.
+  and manual runs are not cancelled once started. Deploy and the public game
+  serialize in their own groups the same way. A group holds one waiting run:
+  when a newer run joins, GitHub cancels the one still waiting to start, so a
+  quick series of `master` pushes tests the first and the last.
 - **Caps:** the E2E matrices are capped (12 and 4 jobs) so paired roles can't
   deadlock the job limit; the macOS test matrix holds at most four macOS jobs.
 - **Typical wall-clock times** of recent `master` runs, including runner

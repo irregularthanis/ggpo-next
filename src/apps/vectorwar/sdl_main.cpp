@@ -29,11 +29,18 @@ static bool ParseRemote(const char *argument, GGPOPlayer *player)
    return true;
 }
 
-static void RunMainLoop(SDLVectorWarHost *host)
+/* Returns true when sync_deadline is set and the session gave up before
+ * GGPO_EVENTCODE_RUNNING (see VwSyncDeadlinePassed). */
+static bool RunMainLoop(SDLVectorWarHost *host, bool sync_deadline = false)
 {
-   unsigned int next = host->NowMs();
+   const unsigned int started = host->NowMs();
+   unsigned int next = started;
    bool running = true;
    while (running) {
+      if (sync_deadline &&
+          VwSyncDeadlinePassed(VectorWar_RunningEventCount(), started, host->NowMs())) {
+         return true;
+      }
       SDL_Event event;
       while (SDL_PollEvent(&event)) {
          if (event.type == SDL_QUIT) running = false;
@@ -55,6 +62,7 @@ static void RunMainLoop(SDLVectorWarHost *host)
          next = now + (1000 / 60);
       }
    }
+   return false;
 }
 
 /* Matchmaking from the start screen: progress and Cancel while the lobby fills. */
@@ -89,12 +97,17 @@ static int PlayMatchmade(MatchmadeSession *session, GGPOPlayer *players, int num
    SDLVectorWarHost host;
    VectorWar_Init(&host, ggpo_port, num_players, players, 0);
    MatchmadeAttachLegend(session);
-   RunMainLoop(&host);
+   const bool timed_out = RunMainLoop(&host, true);
+   if (timed_out) {
+      fprintf(stderr, "%s\n", VW_SYNC_TIMEOUT_TEXT);
+      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Vector War",
+                               VW_SYNC_TIMEOUT_TEXT, NULL);
+   }
    MatchmadeReportPaths(session);
    VectorWar_Exit();
    MatchmadeAttachLegend(NULL);
    MatchmadeStop(session);
-   return 0;
+   return timed_out ? 1 : 0;
 }
 
 static int RunWithArgs(int argc, char **argv)

@@ -10,6 +10,11 @@
 // Audit pass 4 adds: a goodbye that arrives while synchronizing ends the
 // endpoint once (`goodbye-syncing`), and a second, lower disconnect report
 // for one player re-simulates without a second event (`disconnect-once`).
+// Audit pass 5 adds: a goodbye while synchronizing that carries the peer's
+// real magic number (`goodbye-magic`), a disconnect handled in the same
+// poll as an earlier misprediction (`disconnect-rollback`), local input for
+// a remote player's handle (`local-input-handle`), and spectator input for
+// frames a peer never sent (`spectator-gap`).
 // Each case fails on 1.0.0's code: an assertion, an Input event from the bad
 // packet, or a disconnect at the wrong time.
 
@@ -49,6 +54,7 @@ public:
    int PeerLastFrame(int i) { return _peer_connect_status[i].last_frame; }
    bool PeerDisconnected(int i) { return _peer_connect_status[i].disconnected != 0; }
    int EventCapacity() { return _event_queue.capacity(); }
+   uint16 SyncRandom() { return (uint16)_state.sync.random; }
 };
 
 // Session callbacks for the backend case; on_event counts disconnects.
@@ -83,6 +89,91 @@ public:
    void Disconnect(int queue, int syncto) { DisconnectPlayerQueue(queue, syncto); }
    int LastFrame(int queue) { return _local_connect_status[queue].last_frame; }
 };
+
+// A running two-player session whose game state follows its inputs, for
+// the cases that roll back (audit pass 5).
+class RunningBackend;
+static RunningBackend *g_running = 0;
+static int g_running_state = 0;
+static bool GGPO_CALL RunningSave(unsigned char **buffer, int *len, int *checksum, int)
+{
+   static int states[64];
+   static int next = 0;
+   int *slot = &states[next++ % 64];
+   *slot = g_running_state;
+   *buffer = (unsigned char *)slot;
+   *len = (int)sizeof(*slot);
+   *checksum = g_running_state;
+   return true;
+}
+static bool GGPO_CALL RunningLoad(unsigned char *buffer, int)
+{
+   memcpy(&g_running_state, buffer, sizeof(g_running_state));
+   return true;
+}
+static bool GGPO_CALL RunningAdvance(int);
+
+class RunningBackend : public Peer2PeerBackend {
+public:
+   RunningBackend(GGPOSessionCallbacks *cb, uint16 port)
+      : Peer2PeerBackend(cb, "robustness-running", port, 2, 1) { }
+   void Run() { _synchronizing = false; }
+   void Deliver(UdpProtocol::Event &e) { OnUdpProtocolPeerEvent(e, 1); }
+   int Frame() { return _sync.GetFrameCount(); }
+   void Step()
+   {
+      char inputs[2];
+      int flags;
+      SyncInput(inputs, (int)sizeof(inputs), &flags);
+      g_running_state = g_running_state * 31 + inputs[0] * 3 + inputs[1] * 7;
+      IncrementFrame();
+   }
+};
+static bool GGPO_CALL RunningAdvance(int)
+{
+   g_running->Step();
+   return true;
+}
+
+static void StartRunning(RunningBackend &backend, GGPOPlayerHandle *local, GGPOPlayerHandle *remote)
+{
+   GGPOPlayer player;
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   Check(backend.AddPlayer(&player, local) == GGPO_OK, "the running backend adds the local player");
+   player.type = GGPO_PLAYERTYPE_REMOTE;
+   player.player_num = 2;
+   strcpy(player.u.remote.ip_address, "127.0.0.1");
+   player.u.remote.port = (uint16)7101;
+   Check(backend.AddPlayer(&player, remote) == GGPO_OK, "the running backend adds the remote player");
+   backend.Run();
+}
+
+static GGPOSessionCallbacks RunningCallbacks()
+{
+   GGPOSessionCallbacks cb;
+   memset(&cb, 0, sizeof(cb));
+   cb.begin_game = BackendBegin;
+   cb.save_game_state = RunningSave;
+   cb.load_game_state = RunningLoad;
+   cb.log_game_state = BackendLog;
+   cb.free_buffer = BackendFree;
+   cb.advance_frame = RunningAdvance;
+   cb.on_event = BackendEvent;
+   return cb;
+}
+
+// Fills the stack below the caller with a pattern, so a buffer the code
+// under test leaves unset shows that pattern instead of chance zeros.
+static void SmearStack()
+{
+   volatile unsigned char smear[4096];
+   for (size_t i = 0; i < sizeof(smear); i++) {
+      smear[i] = 0xA5;
+   }
+}
 
 static int CountEvents(TestProtocol &endpoint, UdpProtocol::Event::Type type)
 {
@@ -150,7 +241,8 @@ static void Deliver(TestProtocol &endpoint, UdpMsg &msg)
 
 static const char *const kSections[] = {
    "input", "queue", "wrap", "notify", "status", "first-frame", "size",
-   "syncing", "flood", "sender", "goodbye-syncing", "disconnect-once"
+   "syncing", "flood", "sender", "goodbye-syncing", "disconnect-once",
+   "goodbye-magic", "disconnect-rollback", "local-input-handle", "spectator-gap"
 };
 
 // An optional argument runs one section, so each fix can be checked on its
@@ -534,6 +626,155 @@ int main(int argc, char **argv)
       backend.Disconnect(1, 5);
       Check(g_disconnect_events == 1, "a second, lower report does not send it again");
       Check(backend.LastFrame(1) == 5, "the second report still lowers the last frame");
+   }
+
+   // --- A goodbye while synchronizing, with a real magic number ------------
+   // Audit pass 5: the pass-4 case above sends magic 0, which is also what a
+   // synchronizing endpoint expects, but a real peer's magic is never 0. The
+   // endpoint learns the peer's magic from a SyncReply that answers its own
+   // request, and accepts that peer's goodbye with it.
+   if (!only || !strcmp(only, "goodbye-magic")) {
+      TestProtocol receiver;
+      receiver.Init(&udp, poll, 0, address, 7015, status);
+      receiver.Synchronize();
+      UdpMsg reply(UdpMsg::SyncReply);
+      reply.hdr.magic = 0x5150;
+      reply.hdr.sequence_number = ++g_sequence;
+      reply.u.sync_reply.random_reply = receiver.SyncRandom();
+      Deliver(receiver, reply);
+      Check(CountEvents(receiver, UdpProtocol::Event::Disconnected) == 0,
+            "a SyncReply alone does not disconnect");
+
+      UdpMsg msg(UdpMsg::Input);
+      BuildInput(msg, 0, 1, 3);
+      msg.hdr.magic = 0x7777;
+      msg.u.input.disconnect_requested = 1;
+      Deliver(receiver, msg);
+      Check(CountEvents(receiver, UdpProtocol::Event::Disconnected) == 0,
+            "a goodbye with another endpoint's magic is still rejected");
+
+      BuildInput(msg, 0, 1, 3);
+      msg.hdr.magic = 0x5150;
+      msg.u.input.disconnect_requested = 1;
+      Deliver(receiver, msg);
+      int inputs = 0, disconnects = 0;
+      UdpProtocol::Event e;
+      while (receiver.GetEvent(e)) {
+         inputs += e.type == UdpProtocol::Event::Input;
+         disconnects += e.type == UdpProtocol::Event::Disconnected;
+      }
+      Check(disconnects == 1, "the peer's goodbye while synchronizing disconnects the endpoint");
+      Check(inputs == 0, "the peer's goodbye input is still dropped");
+   }
+
+   // --- A disconnect after an earlier misprediction --------------------------
+   // Audit pass 5: a peer's last inputs and its goodbye are handled in one
+   // poll. The inputs mark frame 2 wrong; the disconnect re-simulated from
+   // the peer's last frame (5) and failed an assertion in InputQueue.
+   if (!only || !strcmp(only, "disconnect-rollback")) {
+      GGPOSessionCallbacks cb = RunningCallbacks();
+      // On the heap: a backend is about 600 KB, and MSVC Debug gives each
+      // block's locals in main their own stack space (1 MB by default).
+      RunningBackend *backend = new RunningBackend(&cb, 7016);
+      g_running = backend;
+      g_running_state = 0;
+      GGPOPlayerHandle local, remote;
+      StartRunning(*backend, &local, &remote);
+      char zero = 0;
+      for (int f = 0; f < 7; f++) {
+         Check(backend->AddLocalInput(local, &zero, 1) == GGPO_OK, "local input is added");
+         backend->Step();
+      }
+      // Frames 0 and 1 match the prediction (0); frames 2 to 5 press.
+      for (int f = 0; f <= 5; f++) {
+         UdpProtocol::Event e(UdpProtocol::Event::Input);
+         char value = f >= 2 ? 1 : 0;
+         e.u.input.input.init(f, &value, 1);
+         backend->Deliver(e);
+      }
+      int before = ggpo_test::AssertFailureCount();
+      UdpProtocol::Event goodbye(UdpProtocol::Event::Disconnected);
+      backend->Deliver(goodbye);
+      Check(ggpo_test::AssertFailureCount() == before,
+            "the disconnect re-simulates without an assertion");
+      Check(backend->Frame() == 7, "the session is back at its frame after the rollback");
+
+      // The same frames replayed from scratch give the state the rollback
+      // must reach: the peer pressed in frames 2 to 5 and is gone at 6.
+      int expected = 0;
+      for (int f = 0; f < 7; f++) {
+         int pressed = f >= 2 && f <= 5 ? 1 : 0;
+         expected = expected * 31 + 0 * 3 + pressed * 7;
+      }
+      Check(g_running_state == expected, "the rollback replays the peer's real inputs");
+      g_running = 0;
+      delete backend;
+   }
+
+   // --- Local input for a remote player's handle -----------------------------
+   // Audit pass 5: 1.0.0 (and 1.1.0 before this pass) took the input,
+   // returned GGPO_OK, and failed an assertion when that peer's own input
+   // for the frame arrived.
+   if (!only || !strcmp(only, "local-input-handle")) {
+      GGPOSessionCallbacks cb = RunningCallbacks();
+      // On the heap: a backend is about 600 KB, and MSVC Debug gives each
+      // block's locals in main their own stack space (1 MB by default).
+      RunningBackend *backend = new RunningBackend(&cb, 7017);
+      g_running = backend;
+      g_running_state = 0;
+      GGPOPlayerHandle local, remote;
+      StartRunning(*backend, &local, &remote);
+      char zero = 0;
+      Check(backend->AddLocalInput(remote, &zero, 1) == GGPO_ERRORCODE_INVALID_PLAYER_HANDLE,
+            "local input for the remote player's handle is refused");
+      Check(backend->AddLocalInput(local, &zero, 1) == GGPO_OK, "local input still works");
+      backend->Step();
+      int before = ggpo_test::AssertFailureCount();
+      UdpProtocol::Event e(UdpProtocol::Event::Input);
+      e.u.input.input.init(0, &zero, 1);
+      backend->Deliver(e);
+      Check(ggpo_test::AssertFailureCount() == before,
+            "the peer's own input for that frame is taken without an assertion");
+      g_running = 0;
+      delete backend;
+   }
+
+   // --- Spectator input for frames a peer never sent -------------------------
+   // Audit pass 5: when the local player leaves, every peer's last frame
+   // becomes the current frame, past the input that peer sent. The frames
+   // in between went to spectators as uninitialized bytes; they are zeros.
+   if (!only || !strcmp(only, "spectator-gap")) {
+      UdpMsg::connect_status sync_status[UDP_MSG_MAX_PLAYERS];
+      memset(sync_status, 0, sizeof(sync_status));
+      for (int i = 0; i < UDP_MSG_MAX_PLAYERS; i++) {
+         sync_status[i].last_frame = -1;
+      }
+      Sync sync(sync_status);
+      Sync::Config config;
+      memset(&config, 0, sizeof(config));
+      config.callbacks = RunningCallbacks();
+      config.num_prediction_frames = 8;
+      config.num_players = 2;
+      config.input_size = 1;
+      sync.Init(config);
+      char pressed = 1;
+      for (int f = 0; f <= 3; f++) {
+         GameInput input;
+         input.init(f, &pressed, 1);
+         sync.AddRemoteInput(0, input);
+      }
+      GameInput first;
+      first.init(0, &pressed, 1);
+      sync.AddRemoteInput(1, first);
+      // The local player left at frame 3; player 2 sent frame 0 only.
+      sync_status[1].disconnected = 1;
+      sync_status[1].last_frame = 3;
+      char out[2] = { 0x5A, 0x5A };
+      SmearStack();
+      int flags = sync.GetConfirmedInputs(out, (int)sizeof(out), 2);
+      Check(flags == 0, "frame 2 is not past player 2's last frame");
+      Check(out[0] == 1, "player 1's frame 2 input is sent");
+      Check(out[1] == 0, "player 2's missing frame 2 input is sent as zeros");
    }
 
    Check(ggpo_test::AssertFailureCount() == 0, "no assertion");

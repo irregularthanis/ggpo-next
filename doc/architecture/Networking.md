@@ -95,7 +95,10 @@ in `Running`, so a peer that never answers the handshake stays in `Syncing`
 until the game disconnects it. A goodbye (an `Input` with
 `disconnect_requested`) from a peer that closes as the handshake ends does
 end it, once (since the fourth audit pass of 1.1.0; before, it was dropped
-with the input and the endpoint stayed in `Syncing`). Handshake requests carry a random value, which
+with the input and the endpoint stayed in `Syncing`). Since the fifth audit
+pass it is accepted with the peer's real `magic`, which the endpoint takes from
+a `SyncReply` answering its own request; the fourth pass checked the goodbye
+against magic 0, which no real peer sends. Handshake requests carry a random value, which
 replies echo; the endpoint's identity is the header's `magic`. Since 1.1.0
 both come from GGPO's own generator, seeded once per process, instead of the
 C library's `rand()`, so GGPO no longer draws from a game's `rand()`
@@ -206,6 +209,14 @@ combines frame-advantage history and input-idle observations to recommend that a
 leading client pause. The peer backend emits `GGPO_EVENTCODE_TIMESYNC`; the game
 decides how to apply the recommendation.
 
+A known bias, unchanged from 1.0.0: the estimate of the remote frame starts
+from the last input frame received, and that frame already includes the
+peer's frame delay. With equal delays on both sides the bias cancels. With
+unequal delays, the peer with the larger delay looks further ahead than it is,
+and its partner is told to wait less (or the peer itself more) than it should.
+A correction changes `TIMESYNC` against 1.0.0 peers, so it is planned for a
+release after 1.1.0.
+
 ## Disconnect handling
 
 Each protocol endpoint tracks the last receive time, an interruption-notification
@@ -215,6 +226,12 @@ while running, and `NetworkResumed` from `OnMsg` when a packet arrives after
 an interruption. The peer backend maps
 these to public [`GGPOEvent`](../../src/include/ggponet.h) notifications and updates
 the per-player connect-status frame used by synchronization.
+
+A disconnect re-simulates from the player's last frame, or since 1.1.0 from
+an earlier frame that an input queue has found mispredicted. Input handled in
+the same poll, such as a peer's last inputs just before its goodbye, can mark
+an earlier frame wrong; the replay from the later frame then failed an
+assertion in `InputQueue` (fifth audit pass; the goodbye made it routine).
 
 Since 1.1.0 the timers compare elapsed time (`now - last > interval`), so they
 stay right when the 32-bit millisecond clock wraps; on Windows that clock

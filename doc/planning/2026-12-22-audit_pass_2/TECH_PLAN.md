@@ -27,6 +27,7 @@ One native stack, one draft per area, docs and planning first:
 | 7 | M7 | Fourth audit, library (L1–L4), off `master` |
 | 8 | M8 | Fourth audit, build and CI, stacked on PR 7 |
 | 9 | M9 | Fourth audit, samples and server, stacked on PR 8 |
+| 10 | M10 | Fifth audit, every area, one draft off `master` |
 
 ```mermaid
 flowchart LR
@@ -39,6 +40,7 @@ flowchart LR
     M5 --> M7["PR 7: library,<br/>fourth audit"]
     M7 --> M8["PR 8: build<br/>and CI"]
     M8 --> M9["PR 9: samples<br/>and server"]
+    M9 --> M10["PR 10: fifth<br/>audit"]
 ```
 
 A doc fix that only becomes true with a later PR lands in that PR.
@@ -346,6 +348,45 @@ can take the same lessons: "relay busy" apart from "server full", a guard
 against a `JOIN` that overtakes its `LEAVE`, and a limited request still
 counting as alive.
 
+### M10: fifth audit
+
+Numbered as in the fifth audit's reviews: library L1–L5, build B1–B3, CI
+C1–C3, samples and server S1–S3. One draft off `master` (owner, D40).
+
+| Case | Before | After |
+| --- | --- | --- |
+| A disconnect after an earlier misprediction (L1) | A peer's last inputs, handled in the same poll as its goodbye, marked frame F wrong; the disconnect re-simulated from the peer's later last frame, and `InputQueue` failed an assertion | The re-simulation starts at the earlier of the two (D39); `disconnect-rollback` replays the peer's real inputs |
+| A goodbye while synchronizing (L2) | The fourth pass's fix accepted it only with magic 0: a synchronizing endpoint expects the remote magic it learns at the end of the handshake, and real magic is never 0 | Also accepted with the magic of a `SyncReply` that answered this endpoint's own request (D43) |
+| Local input for a remote handle (L3) | `GGPO_OK`, then an assertion when that peer's input for the frame arrived | `INVALID_PLAYER_HANDLE` |
+| Spectator input past a peer's last input (L4) | Disconnecting the local player set each peer's last frame to the current frame; spectators got uninitialized bytes for the frames between | Zeros (D44) |
+| Time sync with unequal frame delays (L5) | The remote frame estimate includes the peer's delay | Documented in Networking and API; fixed after 1.1.0 (D41) |
+| Embedded output directories (B1) | GGPO's Debug and Release output directories replaced the parent's; a parent's program did not find a shared `GGPO.dll` | Set only when GGPO is the top-level project; the static PDB keeps its own path (D45); `cmake_embed-output_contract` |
+| The Android consumer command (B2) | `CMAKE_PREFIX_PATH`, which the NDK toolchain re-roots | `GGPO_DIR`, as the guide's prose says |
+| The RPM's libraries (B3) | The guides said `/usr/lib` | `/usr/lib64` for the RPM |
+| E2E on stacked and retargeted pull requests (C1) | Only pull requests based on `master` ran it; a stacked one never reported the required check, and a retarget starts nothing | Every pull request; after a retarget, close and reopen (D40); `test_gate_triggers` |
+| Waiting runs (C2) | The docs said `master` and manual runs always finish | Not cancelled once started; a waiting run is replaced by a newer one in its group |
+| The E2E manifest count (C3) | The docs said 22 reports | 36 (20 generic, 16 Vector War); `test_doc_facts` ties it to the validator |
+| A player who leaves after `MATCH` (S1) | The others waited at "Connecting to peers" until they quit; the docs blamed a GGPO timeout that does not apply while synchronizing | The Win32 and SDL frontends give up 15 s after a match without `RUNNING`, with a message (D42) |
+| A LAN address two players share (S2) | The path proxy dropped data from it when the first player with that candidate was not validated there | It keeps looking for the validated one |
+| The server README and internet_play plan (S3) | Described the client before the path proxy | As built |
+
+```mermaid
+flowchart LR
+    Inputs["peer's last inputs:<br/>frame F wrong"] --> Bye["its goodbye,<br/>same poll"]
+    Bye --> Seek{"re-simulate from"}
+    Seek -- "last frame (before)" --> Assert["assertion in<br/>InputQueue"]
+    Seek -- "min(F, last frame) (now)" --> Play["plays on with the<br/>peer's real inputs"]
+```
+
+Frame Perfect: L1 is the fix it needs most; its 2–4 player games send a
+goodbye on close, so a player who quits mid-match hit the assertion on every
+other machine whenever the goodbye came with inputs that corrected a
+prediction. L2 makes its goodbye-on-close patch work during the handshake.
+L3 and L4 do not apply (local handles only, spectators relayed by the app). L5
+does not apply with equal delays. B1 does not apply: it embeds static GGPO and
+links by target name, with no GGPO output path in its build. Its own
+matchmaking client needs a sync deadline like S1's.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -381,6 +422,12 @@ skipped frames when the delay rises, among others).
 | One disconnect event per player (L4) | Handles `DISCONNECTED_FROM_PEER` in 3–4 player games | No second event for the same player |
 | Embedded flavor (B8) | Embeds GGPO with `add_subdirectory` | Set `BUILD_SHARED_LIBS` to `OFF` first, or link `GGPO::static`; `GGPO::GGPO` is shared when both flavors build |
 | `/MT` embedding (B7) | FBNeo builds `/MT` | Now tested on MSVC |
+| Disconnect after a misprediction (M10 L1) | Goodbye on close, 2–4 players | The players who stay no longer stop on an assertion when someone quits |
+| Goodbye with the real magic (M10 L2) | Vendored goodbye-on-close patch | A peer that closes during the handshake is reported |
+| Local input handle, spectator zeros (M10 L3, L4) | Local handles; app-relayed spectators | None |
+| Time-sync bias (M10 L5) | The same delay on every peer | None; a later fix changes `TIMESYNC` only with unequal delays |
+| Embedded output directories (M10 B1) | Links `GGPO::GGPO` by target, static | None |
+| Matchmade sync deadline (M10 S1) | Its own client and server | Lesson: give up when a matched peer never synchronizes |
 
 ## Tests
 
@@ -396,6 +443,7 @@ skipped frames when the delay rises, among others).
 | M7 | `robustness_contract` sections `goodbye-syncing` and `disconnect-once`; `public_api_contract` section `delay-handle`; embedder contract `max-delay-raise` (app peer build, new `GGPO_SMOKE_MAX_DELAY`); each failing on `master` |
 | M8 | `.github/ci/tests`: `test_macos_timeouts` (new), `test_deb_glibc` (new), `test_only_githubs_whole_message_waives` in `test_runner_availability`; `cmake_shared-libs_contract` (two new checks, coverage of the doc fix) `cmake_embed-mt_contract` (MSVC, coverage) and `cmake_python_contract`; the rule tests and `python` fail on `master` |
 | M9 | Server: `FourthAudit` (5 cases, each failing on `master`) and two changed expectations (D36); client: relay busy in `net_proxy_tool --client-errors` (fails with `master`'s client); `CheckCommandLine` in `vectorwar_start_form_contract` and the new `vectorwar_ready_file_contract` (new helpers; the old parsing and loop are in the diff); `vectorwar_net_contract`'s LEAVE-vector check; `test_matchmaking_port` (coverage) |
+| M10 | `robustness_contract` sections `goodbye-magic`, `disconnect-rollback`, `local-input-handle`, `spectator-gap`; `cmake_embed-output_contract`; `.github/ci/tests`: `test_doc_facts`, `test_gate_triggers`; `CheckSyncDeadline` in `vectorwar_start_form_contract`; the new `vectorwar_path_proxy_contract`; each failing on `master` (`CheckSyncDeadline` does not build there: the helper is new) |
 | M5 | Server: `Leaving`, `SharedAddress` and `FloodCost` cases and a `LEAVE` codec case (12 of 13 fail on `master`; the nonce check is coverage); client: `net_proxy_tool --client-errors` against a scripted lobby (5 cases fail on `master`), the clock check (fails only with `GetTickCount`, so on Windows), `TestLeave` in `vectorwar_net_contract`; frontends: `CheckSessionCounts` in `vectorwar_start_form_contract`; headless: ports and the ready file in `vectorwar_headless_negative_contracts` (both fail on `master`) |
 
 ## Decisions
@@ -439,4 +487,11 @@ skipped frames when the delay rises, among others).
 | D36 | Two server test expectations changed: `test_no_relay_ports_…` now expects relay busy to the sender, and `test_leave_after_match_…` expects a `JOIN` with the left nonce to be ignored; each keeps its intent and gains a new check | They asserted the behavior S5 and S6 remove. Flagged as an exception to "add, never replace" |
 | D37 | `ERROR_RELAY_BUSY` (4), additive: older clients ignore an unknown code and keep waiting | The server had no way to say "try again" for a full relay pool without ending matchmaking |
 | D38 | A spoofed flood is documented, not fixed; the return-routability cookie is a protocol change after 1.1.0 (owner) | Forged sources can always empty a bucket; only a cookie stops it |
+| D39 | A disconnect re-simulates from the earlier of the player's last frame and the first frame an input queue found mispredicted | Input handled in the same poll can mark an earlier frame wrong; starting later fails `InputQueue`'s assertion, and `CheckSimulation` would seek to that frame anyway |
+| D40 | Pass 5 lands as one draft off `master`. Retargeted pull requests get full CI by a close and reopen (or a push), not by an `edited` trigger or a dispatch workflow; E2E drops its `master`-only filter (owner) | `edited` cannot be limited to base changes: a title edit would cancel running CI and report skipped, passing required checks. One draft leaves no stack to retarget |
+| D41 | The time-sync bias from unequal frame delays (L5) is documented, and fixed after 1.1.0 (owner) | The fix changes `TIMESYNC` against 1.0.0 peers; with equal delays nothing changes |
+| D42 | The 15 s sync deadline applies to matchmade sessions in the Win32 and SDL frontends; direct play keeps waiting (owner chose the deadline; its scope follows S1) | Matched players start together, so 15 s without `RUNNING` means one left; in direct play the second player may start minutes later. 15 s is the headless runner's limit |
+| D43 | While synchronizing, a goodbye is accepted with the magic of a `SyncReply` that echoed this endpoint's random value; `_remote_magic_number` is still set only when the handshake completes | The echo proves the sender answered this endpoint; leaving the remote magic alone keeps 1.0.0's handling of sync requests and other messages |
+| D44 | Spectators get zeros for frames past a peer's last input when the local player disconnects | The bytes were uninitialized; sending the players' disconnect state is a wire change (out of scope) |
+| D45 | GGPO sets its per-configuration output directories only as the top-level project; the MSVC static PDB keeps GGPO's own library directory | The parent's output directories decide where its programs find a shared GGPO; the PDB's install rule reads that fixed path |
 | D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |

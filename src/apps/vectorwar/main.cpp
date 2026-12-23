@@ -67,19 +67,26 @@ CreateMainWindow(HINSTANCE hInstance)
    return hwnd;
 }
 
-void
-RunMainLoop()
+/* Returns true when sync_deadline is set and the session gave up before
+ * GGPO_EVENTCODE_RUNNING (see VwSyncDeadlinePassed). */
+bool
+RunMainLoop(bool sync_deadline = false)
 {
    MSG msg = { 0 };
    int next, now;
 
-   next = now = timeGetTime();
+   const DWORD started = timeGetTime();
+   next = now = started;
    while(1) {
+      if (sync_deadline &&
+          VwSyncDeadlinePassed(VectorWar_RunningEventCount(), started, timeGetTime())) {
+         return true;
+      }
       while(PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) {
          TranslateMessage(&msg); 
          DispatchMessage(&msg);
          if (msg.message == WM_QUIT) {
-            return;
+            return false;
          }
       }
       now = timeGetTime();
@@ -137,12 +144,15 @@ PlayMatchmade(HINSTANCE instance, MatchmadeSession *session, GGPOPlayer *players
    PlaceWindow(hwnd, local_player - 1);
    VectorWar_Init(&host, ggpo_port, num_players, players, 0);
    MatchmadeAttachLegend(session);
-   RunMainLoop();
+   const bool timed_out = RunMainLoop(true);
    VectorWar_Exit();
    MatchmadeAttachLegend(NULL);
    MatchmadeStop(session);
+   if (timed_out) {
+      MessageBoxA(hwnd, VW_SYNC_TIMEOUT_TEXT, "Vector War", MB_OK);
+   }
    DestroyWindow(hwnd);
-   return 0;
+   return timed_out ? 1 : 0;
 }
 
 /* The command line, narrowed to ASCII; argv[0] is the program. */

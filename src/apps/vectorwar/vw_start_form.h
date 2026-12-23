@@ -67,6 +67,18 @@ bool VwIsSpectate(const char *word);
  * or 4 players); play takes one per player plus up to 32 spectators. */
 bool VwValidCommandLine(int num_players, int remaining, bool spectate);
 
+/* Since the fifth audit pass: a matchmade session that has not reached
+ * GGPO_EVENTCODE_RUNNING VW_SYNC_DEADLINE_MS after it started gives up with
+ * VW_SYNC_TIMEOUT_TEXT. A matched player who leaves before the handshake
+ * ends never synchronizes, and GGPO has no timeout while synchronizing, so
+ * the others waited on "Connecting to peers" until they quit. The headless
+ * runner already gives up after the same 15 s. Direct sessions keep waiting:
+ * the second player may start much later. Wrap-safe in unsigned ms. */
+#define VW_SYNC_DEADLINE_MS 15000u
+#define VW_SYNC_TIMEOUT_TEXT \
+   "The other players did not connect within 15 seconds; they may have left the match."
+bool VwSyncDeadlinePassed(int running_events, unsigned int started_ms, unsigned int now_ms);
+
 /* "Waiting for players... 2 of 4" for the matchmaking screens. */
 void VwStartWaitingText(int joined, int group_size, char *out, size_t length);
 

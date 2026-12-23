@@ -45,7 +45,9 @@ on:
   workflow_dispatch:
 
 # A newer push to the same pull request supersedes this run, so cancel it and
-# free the runners. Runs on master pushes and manual dispatches always finish.
+# free the runners. Runs on master pushes and manual dispatches are not
+# cancelled once started; GitHub still replaces one waiting to start when a
+# newer run joins the group, since a group holds one pending run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

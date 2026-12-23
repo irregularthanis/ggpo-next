@@ -566,7 +566,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     else()
         set(GGPO_CONTRACT_PLATFORM -)
     endif()
-    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python)
+    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python embed-output)
     # Vector War, which sdk-off configures, doesn't build with MinGW.
     if(NOT MINGW)
         list(APPEND GGPO_CMAKE_SECTIONS sdk-off)
@@ -878,6 +878,26 @@ if(NOT CMAKE_CROSSCOMPILING)
     set_tests_properties(vectorwar_net_proxy_loopback PROPERTIES
         TIMEOUT 120
         LABELS "native;network;sample;matchmaking")
+    # Fifth audit pass: the path proxy routes data from a LAN address two
+    # players share to the one validated there (loopback sockets only).
+    add_executable(ggpo_vectorwar_path_proxy_contract
+        vectorwar/path_proxy_contract_test.cpp
+        ${GGPO_VECTORWAR_NET_SOURCES}
+        ${GGPO_VECTORWAR_NET_IO_SOURCES}
+    )
+    ggpo_configure_static_test(ggpo_vectorwar_path_proxy_contract)
+    target_include_directories(ggpo_vectorwar_path_proxy_contract PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/apps/vectorwar/net)
+    if(WIN32)
+        target_link_libraries(ggpo_vectorwar_path_proxy_contract PRIVATE ws2_32)
+    else()
+        target_link_libraries(ggpo_vectorwar_path_proxy_contract PRIVATE Threads::Threads)
+    endif()
+    add_test(NAME vectorwar_path_proxy_contract COMMAND ggpo_vectorwar_path_proxy_contract)
+    set_tests_properties(vectorwar_path_proxy_contract PROPERTIES
+        PASS_REGULAR_EXPRESSION "vectorwar-path-proxy: shared LAN candidates route"
+        TIMEOUT 30
+        LABELS "native;sample;matchmaking")
 endif()
 
 add_executable(ggpo_vectorwar_gameplay_contract
@@ -1062,6 +1082,9 @@ if(GGPO_STATIC_RUNTIME_TEST_TARGETS)
 endif()
 if(TARGET ggpo_vectorwar_net_proxy_tool)
     list(APPEND GGPO_PORTABLE_TEST_TARGETS ggpo_vectorwar_net_proxy_tool)
+endif()
+if(TARGET ggpo_vectorwar_path_proxy_contract)
+    list(APPEND GGPO_PORTABLE_TEST_TARGETS ggpo_vectorwar_path_proxy_contract)
 endif()
 if(TARGET ggpo_vectorwar_sdl_host_contract)
     list(APPEND GGPO_PORTABLE_TEST_TARGETS ggpo_vectorwar_sdl_host_contract)

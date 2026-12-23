@@ -55,6 +55,13 @@ public:
 
    void CheckSimulation(int timeout);
    void AdjustSimulation(int seek_to);
+   // The earliest frame an input queue found mispredicted, or
+   // GameInput::NullFrame (since 1.1.0).
+   int FirstIncorrectFrame()
+   {
+      int frame;
+      return CheckSimulationConsistency(&frame) ? (int)GameInput::NullFrame : frame;
+   }
    void IncrementFrame(void);
 
    int GetFrameCount() { return _framecount; }

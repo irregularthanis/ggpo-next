@@ -43,6 +43,15 @@ as three drafts by area: M7 (library, L1–L4), M8 (build and CI) and M9
 unacknowledged history, so the sender dropped its peer and the two sides
 played on apart.
 
+A fifth pass, after #88 and #91 merged, ran four reviews (library; build;
+CI; samples and server) on `master` at `c479ee9`. The 14 findings that held
+up against the code land in one draft off `master`: M10. The worst: when a
+peer's last inputs and its goodbye were handled in the same poll, and those
+inputs proved an earlier frame mispredicted, the players who stayed stopped on
+an assertion. Frame Perfect would hit this whenever a player quits mid-match.
+The pass also found that the fourth pass's fix for a goodbye while
+synchronizing never applied to real traffic.
+
 **Golden rule (owner, 2026-12-22):** every fix must stay compatible with the
 planned Frame Perfect port. Each change records its effect on Frame Perfect,
 checked against Frame Perfect's
@@ -59,6 +68,8 @@ and its vendored GGPO patches.
 - CI cleanup and routing do what the docs say.
 - The matchmaking server keeps its placement across applies.
 - The docs and planning trios describe the repository as it is.
+- A player who leaves mid-match, or before a matched game connects, never
+  stops or strands the others.
 
 ## Out of scope
 
@@ -67,5 +78,7 @@ and its vendored GGPO patches.
   (D2: documented as ignored instead).
 - Role 1's 20-minute limit in the main E2E matrix (D4: left as is).
 - Sending the players' disconnect state to spectators (a wire change).
+- Correcting the time-sync bias from unequal frame delays (L5, D41): it would
+  change `TIMESYNC` against 1.0.0 peers, so it waits for a later release.
 - The `PASS_REGULAR_EXPRESSION` rule for older contracts, and the release notes
   body's table of contents.

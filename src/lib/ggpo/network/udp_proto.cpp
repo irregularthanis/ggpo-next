@@ -103,6 +103,7 @@ UdpProtocol::UdpProtocol() :
    _queue(-1),
    _expected_input_size(0),
    _remote_magic_number(0),
+   _syncing_remote_magic(0),
    _connected(false),
    _send_latency(0),
    _oop_percent(0),
@@ -513,7 +514,13 @@ UdpProtocol::OnMsg(UdpMsg *msg, int len)
    uint16 seq = msg->hdr.sequence_number;
    if (msg->hdr.type != UdpMsg::SyncRequest &&
        msg->hdr.type != UdpMsg::SyncReply) {
-      if (msg->hdr.magic != _remote_magic_number) {
+      // Since 1.1.0, while synchronizing, an Input message (a goodbye) may
+      // also carry the magic of a SyncReply that answered this endpoint's
+      // own request: the peer has finished and this side has not.
+      const bool syncing_input = _current_state == Syncing &&
+         msg->hdr.type == UdpMsg::Input && _syncing_remote_magic != 0 &&
+         msg->hdr.magic == _syncing_remote_magic;
+      if (msg->hdr.magic != _remote_magic_number && !syncing_input) {
          LogMsg("recv rejecting", msg);
          return;
       }
@@ -697,6 +704,7 @@ UdpProtocol::OnSyncReply(UdpMsg *msg, int len)
       return false;
    }
 
+   _syncing_remote_magic = msg->hdr.magic;
    if (!_connected) {
       QueueEvent(Event(Event::Connected));
       _connected = true;

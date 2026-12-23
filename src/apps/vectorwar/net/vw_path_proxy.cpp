@@ -189,7 +189,11 @@ PathProxy::FromNetwork(const uint8_t *data, int size, const Endpoint &from, uint
       if (!peer.remote) continue;
       const int c = FindCandidate(k, from);
       if (c < 0) continue;
-      if (c != 0 && !peer.selector->Validated(c)) return;
+      /* Another player may advertise the same LAN address (the same
+       * private address and port on a different home network); keep
+       * looking for the one validated there (fifth audit pass; before,
+       * the datagram was dropped). */
+      if (c != 0 && !peer.selector->Validated(c)) continue;
       peer.selector->TrafficReceived(c, now);
       peer.loopback.SendTo(_ggpo, data, (size_t)size);
       return;

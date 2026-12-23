@@ -394,6 +394,12 @@ Peer2PeerBackend::AddLocalInput(GGPOPlayerHandle player,
    if (!GGPO_SUCCEEDED(result)) {
       return result;
    }
+   // Since 1.1.0: input is for a player added as local. 1.0.0 took a
+   // remote player's handle and failed an assertion when that peer's own
+   // input for the frame arrived.
+   if (!_local_player[queue]) {
+      return GGPO_ERRORCODE_INVALID_PLAYER_HANDLE;
+   }
 
    input.init(-1, (char *)values, size);
 
@@ -646,7 +652,15 @@ Peer2PeerBackend::DisconnectPlayerQueue(int queue, int syncto)
    // and frame -1 is never saved. Frame 0 always is (Sync saves it before
    // the first advance), and the prediction barrier keeps it in the ring
    // while nothing has come from that queue, so re-simulate from there.
-   const int seek_to = syncto < 0 ? 0 : syncto;
+   int seek_to = syncto < 0 ? 0 : syncto;
+   // Input handled earlier in the same poll may have marked an earlier frame
+   // wrong; start there, or InputQueue fails an assertion when the
+   // re-simulation resets its prediction (since 1.1.0; the 1.1.0 goodbye
+   // made this routine).
+   const int first_incorrect = _sync.FirstIncorrectFrame();
+   if (first_incorrect != GameInput::NullFrame && first_incorrect < seek_to) {
+      seek_to = first_incorrect;
+   }
    if (seek_to < framecount) {
       Log("adjusting simulation to account for the fact that %d disconnected @ %d.\n", queue, syncto);
       _sync.AdjustSimulation(seek_to);

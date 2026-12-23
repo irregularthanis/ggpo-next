@@ -360,7 +360,7 @@ sudo apt install ./ggpo-1.0.0-linux-x86_64.deb
 sudo dnf install ./ggpo-1.0.0-linux-x86_64.rpm
 ```
 
-パッケージ名は`ggpo-sdk`で、`/usr`以下にインストールされます。公開ヘッダーは`/usr/include`、`libGGPO.so*`、`libGGPO.a`、CMakeのメタデータは`/usr/lib`、ライセンスとreadmeは`/usr/share/GGPO`に置かれます。通常の`find_package(GGPO CONFIG REQUIRED)`で、追加のプレフィックスなしに見つかります。0.3.0からアップグレードすると、インストール済みの`ggpo-sdk-shared`または`ggpo-sdk-static`が置き換えられます。
+パッケージ名は`ggpo-sdk`で、`/usr`以下にインストールされます。公開ヘッダーは`/usr/include`、`libGGPO.so*`、`libGGPO.a`、CMakeのメタデータは`/usr/lib`（RPMでは`/usr/lib64`）、ライセンスとreadmeは`/usr/share/GGPO`に置かれます。通常の`find_package(GGPO CONFIG REQUIRED)`で、追加のプレフィックスなしに見つかります。0.3.0からアップグレードすると、インストール済みの`ggpo-sdk-shared`または`ggpo-sdk-static`が置き換えられます。
 
 <a id="linux-raw-sdk-targz"></a>
 #### Linux: 素のSDK（`tar.gz`）
@@ -524,7 +524,7 @@ ABIのプレフィックスから`lib/libGGPO.so`をリンクします。
 cmake -S . -B build -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
-  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-android/arm64-v8a
+  -DGGPO_DIR=$HOME/ggpo-1.0.0-android/arm64-v8a/lib/cmake/GGPO
 
 # Without CMake ($triple = aarch64-linux-android21, etc.; $abi = arm64-v8a, etc.)
 $triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \
@@ -744,7 +744,7 @@ add_subdirectory(third_party/ggpo-next)
 target_link_libraries(application_x PRIVATE GGPO::GGPO)
 ```
 
-1.1.0以降、組み込まれたGGPOはライブラリだけをビルドします。親プロジェクトの`CMAKE_BUILD_TYPE`、`CMAKE_CONFIGURATION_TYPES`、インストール先プレフィックス、CTestとCPackの設定は変更せず、テストもVector Warもビルドせず、インストールルールも追加せず、親のビルド中にテストスイートを実行することもありません。必要な場合は`-DGGPO_BUILD_TESTS=ON`（`BUILD_TESTING`と併用）、`-DGGPO_BUILD_VECTORWAR=ON`、`-DGGPO_INSTALL=ON`で有効にしてください。ターゲットは`GGPO::GGPO`（共有ライブラリをビルドした場合は共有、それ以外は静的）、`GGPO::shared`、`GGPO::static`です。オリジナルのGGPOの`GGPO`というターゲット名はありません。片方の形式だけをビルドするには、`add_subdirectory`の前に`BUILD_SHARED_LIBS`を設定してください。
+1.1.0以降、組み込まれたGGPOはライブラリだけをビルドします。親プロジェクトの`CMAKE_BUILD_TYPE`、`CMAKE_CONFIGURATION_TYPES`、インストール先プレフィックス、CTestとCPackの設定は変更せず、テストもVector Warもビルドせず、インストールルールも追加せず、親のビルド中にテストスイートを実行することもありません。必要な場合は`-DGGPO_BUILD_TESTS=ON`（`BUILD_TESTING`と併用）、`-DGGPO_BUILD_VECTORWAR=ON`、`-DGGPO_INSTALL=ON`で有効にしてください。ターゲットは`GGPO::GGPO`（共有ライブラリをビルドした場合は共有、それ以外は静的）、`GGPO::shared`、`GGPO::static`です。オリジナルのGGPOの`GGPO`というターゲット名はありません。片方の形式だけをビルドするには、`add_subdirectory`の前に`BUILD_SHARED_LIBS`を設定してください。出力先ディレクトリも親プロジェクトのものが使われます。`CMAKE_RUNTIME_OUTPUT_DIRECTORY`などを設定すると、共有ライブラリのGGPOは親のプログラムと同じ場所に出力されます（5回目の監査以降。以前はGGPO独自のDebugとReleaseのディレクトリが優先され、Windowsではプログラムが`GGPO.dll`を見つけられませんでした）。
 
 <a id="floating-point-determinism"></a>
 ### 浮動小数点の決定性

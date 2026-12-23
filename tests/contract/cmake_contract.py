@@ -16,6 +16,10 @@ Sections (all by default, or the ones named after --):
                CMAKE_MSVC_RUNTIME_LIBRARY to the static runtime (/MT), as
                Frame Perfect's FBNeo build does, embeds static GGPO and links.
   check-deps   ggpo_check depends on every program a registered test runs.
+  embed-output audit pass 5: a parent that sets CMAKE_*_OUTPUT_DIRECTORY
+               finds embedded GGPO's library there in a Release build, so a
+               shared GGPO.dll lands next to the parent's program. GGPO's
+               per-configuration output directories replaced the parent's.
 
 Each section failed on the CMake files before this change: the parent's
 state was rewritten and ggpo_check joined its build; the first flavors stayed
@@ -34,7 +38,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps", "embed-mt", "python")
+SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps", "embed-mt", "python",
+            "embed-output")
 failures = []
 
 
@@ -171,6 +176,40 @@ def embed_mt(builder, source, scratch):
           f"embedded GGPO uses the parent's static runtime ({sorted(runtimes)})")
     builder.build(build, "embedder")
     check(True, "a /MT parent links static GGPO")
+    shutil.rmtree(build, ignore_errors=True)
+
+
+# A parent with output directories of its own, embedding shared GGPO.
+PARENT_OUTPUT = """cmake_minimum_required(VERSION 3.13)
+project(GGPOEmbedderOutput C CXX)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${{CMAKE_BINARY_DIR}}/out)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${{CMAKE_BINARY_DIR}}/out)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${{CMAKE_BINARY_DIR}}/out)
+set(BUILD_SHARED_LIBS ON)
+add_subdirectory("{source}" ggpo)
+add_executable(embedder main.c)
+target_link_libraries(embedder PRIVATE GGPO::GGPO)
+"""
+
+
+def embed_output(builder, source, scratch):
+    parent = scratch / "embed-output-src"
+    build = scratch / "embed-output-build"
+    shutil.rmtree(parent, ignore_errors=True)
+    shutil.rmtree(build, ignore_errors=True)
+    parent.mkdir(parents=True)
+    (parent / "CMakeLists.txt").write_text(
+        PARENT_OUTPUT.format(source=source.as_posix()), encoding="utf-8")
+    (parent / "main.c").write_text(MAIN, encoding="utf-8")
+    args = [] if builder.multi else ["-DCMAKE_BUILD_TYPE=Release"]
+    builder.configure(parent, build, *args)
+    builder.build(build, "embedder")
+    out = build / "out"
+    found = sorted(path.name for path in out.rglob("*")
+                   if re.match(r"(lib)?GGPO\.(dll|so|dylib)", path.name)) if out.is_dir() else []
+    programs = [path for path in out.rglob("embedder*")] if out.is_dir() else []
+    check(programs, "the parent's program is in its own output directory")
+    check(found, "embedded shared GGPO is in the parent's output directory")
     shutil.rmtree(build, ignore_errors=True)
 
 
@@ -315,7 +354,7 @@ def main():
         try:
             {"embed": embed, "shared-libs": shared_libs, "sdk-off": sdk_off,
              "check-deps": check_deps, "embed-mt": embed_mt,
-             "python": python}[name](builder, source, scratch)
+             "python": python, "embed-output": embed_output}[name](builder, source, scratch)
         except subprocess.CalledProcessError as error:
             print((error.stdout or "")[-3000:], file=sys.stderr)
             check(False, f"{name}: {' '.join(map(str, error.cmd[:4]))} ... failed")

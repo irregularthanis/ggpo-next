@@ -111,7 +111,7 @@ Status: In review
 - [ ] M7-T05: Pull-request CI green.
 - [x] M8-T01: Owner approval as a ruleset; the workflow, script and tests
   removed; CI Workflows and Testing rewritten (B2, D33, D34).
-- [ ] M8-T02: The owner's OK, then the rulesets changed: `Owner approval`
+- [x] M8-T02: The owner's OK, then the rulesets changed: `Owner approval`
   created, `Fork owner approval` dropped from the required checks.
 - [x] M8-T03: The cancel annotation matched whole; 60-minute limits on the
   macOS jobs (B3).
@@ -128,6 +128,20 @@ Status: In review
 - [x] M9-T04: Docs: Matchmaking (S2, D38), Vector War, the server README,
   Testing, the internet_play trio (S9).
 - [ ] M9-T05: Pull-request CI green.
+- [x] M10-T01: Library: re-simulation from the first mispredicted frame on
+  disconnect (L1, D39); a goodbye while synchronizing with the real magic
+  (L2, D43); local input only for local handles (L3); spectator zeros (L4,
+  D44); the time-sync bias documented (L5, D41).
+- [x] M10-T02: Build: embedded output directories (B1, D45); the guides'
+  Android command and RPM paths (B2, B3).
+- [x] M10-T03: CI: E2E on every pull request, close and reopen after a
+  retarget (C1, D40); waiting runs (C2); the manifest count (C3).
+- [x] M10-T04: Samples: the matchmade sync deadline (S1, D42); shared LAN
+  candidates (S2); the server README and internet_play plan as built (S3).
+- [x] M10-T05: Tests failing on `master` before each fix; docs: Networking,
+  API, Matchmaking, Vector War, CI Workflows, Cross-platform testing,
+  Testing, Developer Guide EN/JA.
+- [ ] M10-T06: Pull-request CI green.
 
 ## Evidence ledger
 
@@ -169,6 +183,14 @@ Status: In review
 | M9 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then `FourthAudit` with `master`'s `matchmaker.py` | Linux | 75 pass; on `master` all 5 new cases fail (the relay-busy one errors: no `ERROR_RELAY_BUSY`) |
 | M9 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` | Linux | Passes; on `master` relay busy re-sends every 500 ms and times out without the hint |
 | M9 | `ctest -j2` in a Debug build (`build/audit`) | Linux (GCC 16) | 72 of 72 pass (71 before, plus `vectorwar_ready_file_contract`); Win32 is built only by CI |
+| M8 | `gh api repos/irregularthanis/ggpo-next/rulesets` after the owner's OK (2026-12-23) | GitHub | Ruleset 30335022 `Owner approval` (one review, dismissed on push, the owner's role as bypass for pull requests); 26776893 keeps the seven `Complete …` checks; #91 merged through the bypass |
+| M10 | Four read-only reviews of `master` at `c479ee9` (library; build; CI; samples and server) | Linux | 14 findings held up against the code; L1 reproduced with a scratch harness (`input_queue.cpp:91` assertion, exit 1; the same inputs with F at the last frame pass) |
+| M10 | The new `robustness_contract` sections against `master`'s library | Linux | `disconnect-rollback` exits on the assertion; `goodbye-magic`, `local-input-handle`, `spectator-gap` fail their checks; the pass-4 sections still pass |
+| M10 | `cmake_contract.py -- embed-output`, `embed`, `python` before and after B1 | Linux | `embed-output` fails on `master` (no shared GGPO in the parent's `out`); all three pass after |
+| M10 | `test_doc_facts`, `test_gate_triggers` against `master`'s docs and workflows; `python3 -m unittest discover -s .github/ci/tests` | Linux | 3 and 1 failures on `master`; 178 rule tests pass after (171 before) |
+| M10 | `ggpo_vectorwar_path_proxy_contract` with `master`'s `vw_path_proxy.cpp` | Linux | 0 bytes reach GGPO on `master`; passes after |
+| M10 | `ctest -j2` in a Debug build (`build/audit`); `python3 -m unittest discover -s tests` in `services/matchmaking` | Linux (GCC 16) | 75 of 75 pass (73 at `c479ee9`, plus `cmake_embed-output_contract` and `vectorwar_path_proxy_contract`); 75 server tests pass. Win32 is built only by CI |
+| M10 | #92's Windows x64 Debug job ([158854797074](https://github.com/irregularthanis/ggpo-next/actions/runs/51410962584/job/158854797074)); `robustness_test.cpp` built with `-fstack-reuse=none` and run under `ulimit -s 1024` | GitHub, Linux | `robustness_contract` SegFault in 0.01 s: two more 600 KB backends in `main` overflowed MSVC Debug's 1 MB stack. Reproduced on Linux (exit 139; `master`'s test passes); the new sections' backends moved to the heap, then passes, also with ASan and UBSan |
 | M5 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then with `master`'s `matchmaker.py` | Linux | 70 pass; on `master` 9 fail and 3 error (12 of the 13 new cases) |
 | M5 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` and `.h` | Linux | Passes, clock 1 ms; on `master` all 5 scripted cases fail (server full after 30 s, 500 ms gaps, no `LEAVE`, wrong size accepted, cancel while binding ignored) |
 | M5 | `vectorwar_headless_negative_contracts` with `master`'s `headless_main.cpp` | Linux | Port 70000 is accepted and the run hangs (10 s timeout); the unwritable ready file exits 1 with no output |

@@ -98,6 +98,11 @@ flowchart TB
    player `k` is configured as `server:R[k]`. GGPO's packets then flow through
    the relay.
 
+As built since D6 (noted in audit pass 5): the client keeps its socket as the
+path proxy's public socket, GGPO binds a separate local port, and each remote
+player `k` is a loopback endpoint of the proxy, which forwards to `server:R[k]`
+or a validated direct path ([direct path negotiation](#direct-path-negotiation)).
+
 ### Relay forwarding
 
 For a session with players `1..N` and relay ports `R[1..N]`:
@@ -184,7 +189,7 @@ needs it.
 | --- | --- | --- |
 | Relay `server:R[k]` | `MATCH` (protocol v2) | Always available; the start path and fallback |
 | Public (server-reflexive) address of peer `k` | Server, as observed on its lobby port | Direct path across different routers |
-| LAN address of peer `k` | Sent by the peer in `JOIN` | Players on the same network, where routers often do not hairpin |
+| LAN address of peer `k` | Sent by the peer in `PEERS_REQUEST` | Players on the same network, where routers often do not hairpin |
 
 Protocol v3 adds `PEERS_REQUEST` (session token, player, LAN address) and
 `PEERS` (each member's public and LAN candidates). The client sends the request
@@ -394,6 +399,13 @@ New portable sources in `src/apps/vectorwar/`, shared by all frontends:
 Then the client closes its socket and calls the existing `VectorWar_Init` with
 `num_players` from `MATCH`, itself as the local player at its player number, and
 every remote player `k` at `server_ip:R[k]`.
+
+As built (noted in audit pass 5): the sources are in `src/apps/vectorwar/net/`
+with the path proxy (`vw_path_proxy`, `vw_path_selector`, `vw_path_probe`);
+`BIND` waits up to 10 s; there is no `vw_hello`, and direct mode takes the
+player number from the command line or start screen instead of a `HELLO`
+nonce exchange; GGPO's remote players are the proxy's loopback endpoints (see
+[relay forwarding](#relay-forwarding)).
 
 - **Player order in direct mode:** both peers exchange random nonces in
   `HELLO`; the higher nonce is player 1, so no one has to choose.

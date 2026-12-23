@@ -190,6 +190,11 @@ flowchart LR
 | 1.. | Peer's LAN address | `PEERS`: RFC 1918 address reported by the peer (same-network play) |
 | 1.. | Peer-reflexive address | An authenticated probe arriving from an address the server did not advertise |
 
+Two players can advertise the same LAN address: home networks often reuse
+the same private address and port. GGPO data from such an address goes to the
+player validated there; before the fifth audit pass the proxy stopped at the
+first player with that candidate, validated or not, and dropped the data.
+
 ### Probes
 
 32 bytes: magic `VWPATH01`, type, sender, receiver, a reserved byte, sequence,
@@ -336,9 +341,13 @@ does not depend on a networking-code change.
 - The NAT matrix runs only on Linux in CI because namespaces and `tc netem`
   require root; real carrier-grade and mobile networks remain manual trials.
 - IPv4 only, like GGPO's endpoints.
-- A player who cancels after `MATCH` leaves the others waiting at
-  "Connecting to peers" until GGPO's disconnect timeout; `LEAVE` only stops
-  the lobby from matching or re-sending to that player.
+- A player who cancels after `MATCH` never synchronizes, and GGPO has no
+  timeout while synchronizing (its disconnect timeout starts once a peer is
+  running). Since the fifth audit pass the Vector War frontends give up 15 s
+  after the match without GGPO's `RUNNING` event and say the other players did
+  not connect, as the headless runner already did; before, the others waited at
+  "Connecting to peers" until they quit. `LEAVE` only stops the lobby from
+  matching or re-sending to that player.
 - GGPO's local port is found by opening and closing a socket on every
   interface; another program can take it before GGPO binds it, and GGPO then
   stops on an assertion (a failed bind is an `ASSERT` in the library, not an
