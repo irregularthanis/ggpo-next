@@ -170,8 +170,10 @@ tflint --recursive --config "$PWD/.tflint.hcl"
 
 | Test file | What it proves |
 | --- | --- |
-| [`modules/host/tests/host.tftest.hcl`](modules/host/tests/host.tftest.hcl) | The UDP lobby and relay range are public and key-only SSH follows `admin_cidr`, including an explicitly requested `0.0.0.0/0`; malformed CIDRs, a relay range containing the lobby port, and ranges larger than 1000 ports are rejected; the VM is the always-free A1 shape; cloud-init runs the image by digest with the relay range, read-only on the host network, opens both in iptables, and merges extra parts; after a mocked apply, the instance, subnet, route and outputs are wired in state |
-| [`modules/duckdns/tests/duckdns.tftest.hcl`](modules/duckdns/tests/duckdns.tftest.hcl) | The update URL names the subdomain and lets DuckDNS use the server's own IP; refresh at boot and every 5 minutes; the token file is root-only; bad names and tokens are rejected |
+| [`modules/host/tests/host.tftest.hcl`](modules/host/tests/host.tftest.hcl) | The UDP lobby and relay range are public and key-only SSH follows `admin_cidr`, including an explicitly requested `0.0.0.0/0`; malformed CIDRs, a relay range containing the lobby port, ranges larger than 1000 ports and inverted ranges are rejected; the VM is the always-free A1 shape; cloud-init runs the image by digest with the relay range, read-only on the host network, opens both in iptables, and merges extra parts; after a mocked apply, the instance, subnet, route and outputs are wired in state |
+| [`modules/duckdns/tests/duckdns.tftest.hcl`](modules/duckdns/tests/duckdns.tftest.hcl) | The update URL names the subdomain and lets DuckDNS use the server's own IP; refresh at boot and every 5 minutes; the token file is root-only, and the unit runs an update script that requires DuckDNS's `OK` (since 1.1.0; a refused token answers `KO` with HTTP 200, which the unit used to accept; [`test_matchmaking_deploy.py`](../../.github/ci/tests/test_matchmaking_deploy.py) runs that script); bad names and tokens are rejected |
+| [`modules/host/tests/placement_kept.tftest.hcl`](modules/host/tests/placement_kept.tftest.hcl) | A VM placed by the fallback (E2.1.Micro, third availability domain) keeps its shape, domain and image when the next plan uses the defaults and a newer Ubuntu image exists |
+| [`modules/host/tests/placement_new_vm.tftest.hcl`](modules/host/tests/placement_new_vm.tftest.hcl), [`placement_wrap.tftest.hcl`](modules/host/tests/placement_wrap.tftest.hcl) | Where a new VM lands: the fallback shape has no `shape_config`, and `availability_domain_index` selects, and wraps around, the domain. Each in a file of its own, since an existing VM keeps its placement |
 | [`envs/prod/tests/pinned_image.tftest.hcl`](envs/prod/tests/pinned_image.tftest.hcl) | The deployed image is the pinned default digest, not `:latest`, so a republished image never replaces the server by itself |
 | [`envs/prod/tests/prod.tftest.hcl`](envs/prod/tests/prod.tftest.hcl) | After a mocked apply, state exposes the `name:port` Vector War uses, the relay range and the instance IP, including with a custom port |
 
@@ -186,6 +188,15 @@ is **Complete infrastructure checks**.
   apply workflow retries every availability domain with A1, then with the AMD
   micro shape (same multi-arch image). Locally, pass
   `-var shape=VM.Standard.E2.1.Micro` or `-var availability_domain_index=1`.
+- Since 1.1.0 the placement is chosen once, when the VM is created: the
+  instance ignores later changes to its shape, size, availability domain and
+  Ubuntu image (`lifecycle.ignore_changes` in
+  [`modules/host/main.tf`](modules/host/main.tf)). Before, a VM placed by the
+  fallback, or a newer Ubuntu image, made every plan replace the server, and
+  every `master` apply destroyed it before trying A1 again. A replacement for
+  another reason, such as a new container image, takes the current defaults
+  and the newest image. To move a running server back to A1, run **destroy**
+  and then **apply** from the Deploy matchmaking server workflow.
 - Variable validation keeps the VM inside the always-free Ampere A1 allowance
   (at most 2 OCPUs and 12 GB).
 - One VCN, one public IP, no load balancer, no block volume beyond the boot

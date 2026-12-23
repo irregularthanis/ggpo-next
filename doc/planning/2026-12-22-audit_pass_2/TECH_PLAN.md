@@ -179,6 +179,36 @@ flowchart LR
 Frame Perfect: nothing here ships in the library. The harness changes match
 the shape of Frame Perfect's own E2E harness, which can take the same fixes.
 
+### M4: Terraform placement
+
+Findings D1–D3 are the second audit's infrastructure findings (not the
+Decisions-table IDs); the comments that said the server was deployed by hand
+were fixed in M0.
+
+| Case | Before | Since 1.1.0 |
+| --- | --- | --- |
+| A server placed by the fallback (finding D1) | The next plan, with the default A1 shape and first availability domain, replaced it; every `master` apply destroyed it before trying A1 again | Shape, size, availability domain and Ubuntu image are chosen when the VM is created and ignored afterwards (decision D3) |
+| A newer Ubuntu image (finding D2) | Replaced the server on the next plan | Ignored until the server is replaced for another reason |
+| Moving a running server back to A1 | Happened by itself, through a replacement | **destroy**, then **apply**, documented in the Terraform README |
+| A refused DuckDNS token (finding D3) | DuckDNS answers `KO` with HTTP 200; `curl -f` succeeded, so the unit looked healthy | An update script fails unless the answer is `OK`, and logs the answer |
+| The public game's server (finding D3) | `<subdomain>.duckdns.org:7100`, fixed in the workflow | The deploy's `server_address` output, which carries the lobby port |
+| Destroy (finding D3) | Passed an all-zero `container_image` digest | Uses the pinned default |
+| The deploy summary | Lobby port only | Also the relay range, from the Terraform output |
+| `relay_port_range` | An inverted range had no test | `rejects_an_inverted_relay_range` |
+
+```mermaid
+flowchart LR
+    Plan["plan on master"] --> Exists{"server<br/>exists?"}
+    Exists -- no --> Pick["A1, then the AMD<br/>micro fallback,<br/>every domain"]
+    Exists -- yes --> Keep["keep shape, domain<br/>and image"]
+    Keep --> Other{"pin or cloud-init<br/>changed?"}
+    Other -- yes --> Replace["replace with the<br/>current defaults"]
+    Other -- no --> Noop["no change"]
+```
+
+Frame Perfect: none. It runs its own matchmaking deployment; the same
+`ignore_changes` suits an always-free server that may land on the fallback.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -219,7 +249,7 @@ skipped frames when the delay rises, among others).
 | M6 | New `robustness_contract` sections (`status`, `first-frame`, `size`, `syncing`, `flood`, `sender`) and `public_api_contract` sections (`frame-delay`, `spectators`, `synctest-null`), each failing on `master` |
 | M2 | Packaging and build-order checks |
 | M3 | New `.github/ci/tests` files (`test_rendezvous_cleanup_steps`, `test_owner_approval`, `test_peer_timeouts`, `test_run_cancelled_flag`, `test_ci_checks_fail`) and cases in `test_affected_areas`, `test_infrastructure_paths`, `test_sdl2_pin`; new `tests/e2e` cases for the cleanup, the pair release, the shared public-game wait and its environments, and `build_platform`; each failing on `master` |
-| M4 | `terraform test` cases for the lifecycle rule |
+| M4 | `terraform test`: `placement_kept` (a fallback VM keeps its placement and image), `placement_new_vm` and `placement_wrap` (the host runs that place a new VM, moved to files of their own, D25), `rejects_an_inverted_relay_range`, and the DuckDNS script assertions (D24); new `.github/ci/tests/test_matchmaking_deploy.py` runs the update script with a fake `curl` and checks the deploy workflow; each failing on `master` except the inverted range, which is coverage only |
 | M5 | Vector War contract cases |
 
 ## Decisions
@@ -249,3 +279,5 @@ skipped frames when the delay rises, among others).
 | D21 | The changed expectation in `test_server_and_infrastructure` (matchmaking server areas) | It asserted the routing this fix changes; a new test covers each platform. Flagged as an exception to "add, never replace" |
 | D22 | The native E2E gate stays skipped on pull requests the owner did not start; documented in Testing (owner) | Only the owner can start the secret-using jobs today; running them for approved fork pull requests (`workflow_run`, posting the gate to the head commit) is deferred |
 | D23 | The owner cancelling a run by hand waives its cancelled macOS jobs, read from GitHub's "canceled by" annotation; every other job must still pass (owner) | Stops waiting on macOS runners without a re-run; GitHub cancels whole runs only, so an E2E cancel must wait for the other pairs |
+| D24 | The DuckDNS test's `ExecStart` assertion changed from the `curl` line to the update script, with new assertions for the script | It asserted the command this fix replaces; the URL, the root-only token and the timer assertions stay. Flagged as an exception to "add, never replace" |
+| D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |

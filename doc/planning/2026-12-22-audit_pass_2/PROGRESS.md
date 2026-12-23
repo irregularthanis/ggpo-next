@@ -65,8 +65,17 @@ Status: In review
   Testing, cross-platform testing, AGENTS.md).
 - [x] M3-T06: Non-owner pull requests and the E2E gate: documented as
   skipped; running it for approved fork pull requests is deferred (D22).
-- [ ] M3-T07: Pull-request CI green.
-- [ ] M4: Terraform placement (D1–D3).
+- [x] M3-T07: Pull-request CI green: #85, every aggregate passes; the 30
+  failed jobs are macOS jobs, cancelled by hand while waiting for a runner
+  and waived (D23).
+- [x] M4-T01: The server keeps its shape, size, availability domain and image
+  (findings D1, D2; decision D3); moving back to A1 documented.
+- [x] M4-T02: DuckDNS updates require `OK` (finding D3); the public game reads the
+  deploy's `server_address`; destroy uses the pinned image; the summary shows
+  the relay range.
+- [x] M4-T03: Tests failing on `master` before each fix (D24, D25); docs
+  (Terraform README, the pinned-image PRD).
+- [ ] M4-T04: Pull-request CI green.
 - [ ] M5: Vector War and the matchmaking client (E1–E2).
 - [x] M6-T01: Connect status merge (F1); first frame, input size and
   input-while-syncing checks in the endpoint (F2–F4).
@@ -106,3 +115,7 @@ Status: In review
 | M3 | `CancelledByHand` and `test_run_cancelled_flag` against the old script and workflows | Linux | 6 errors and 1 failure in `CancelledByHand`, 2 failures in `test_run_cancelled_flag`; 164 rule tests pass after |
 | M3 | Run 51229108503 (#85, `c25f920`), cancelled by hand while the macOS build waited | GitHub | Not waived: the `if: cancelled()` step was skipped (the aggregate started after the cancel), and the unexpanded, unlabelled test job counted as a failure. Now read from the "canceled by @irregularthanis" annotation; every macOS-workflow job counts as macOS; that run's jobs are a test fixture |
 | M3 | `ctest -j2` in a Debug build; two `close` and one `silent` spectator run at once | Linux (GCC 16) | 70 of 70 pass; the three runs took separate ports and passed |
+| M3 | `gh pr checks 85` | GitHub | 101 pass, 2 skipped (apply and the public game run on `master` only); the 30 failures are macOS jobs cancelled by hand, waived by both aggregates |
+| M4 | `terraform fmt -check -recursive`, `terraform test` in each module (`hashicorp/terraform:1.9.8` in Docker) | Linux | Formatted; duckdns 3 of 3, host 19 of 19 (`host` 14, `placement_kept` 2, `placement_new_vm` 2, `placement_wrap` 1), prod 3 of 3 |
+| M4 | The same tests with `master`'s `modules/host/main.tf` and DuckDNS template | Linux | `renders_name_and_self_updating_record` fails; `a_default_plan_keeps_the_fallback_placement_and_image` fails all 4 assertions; the other 18 pass |
+| M4 | `python3 -m unittest discover -s .github/ci/tests`, then `test_matchmaking_deploy` with `master`'s template and workflows | Linux | All pass; the 5 new cases fail on `master` |

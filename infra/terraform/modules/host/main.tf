@@ -168,4 +168,20 @@ resource "oci_core_instance" "server" {
     # which would otherwise print it in base64, from leaking it into CI logs.
     user_data = sensitive(data.cloudinit_config.server.rendered)
   }
+
+  # Placement is chosen once, when the VM is created. The master apply tries
+  # A1 then E2.1.Micro in each availability domain until one has capacity, so
+  # the running VM may not match the defaults; and the Ubuntu image is the
+  # newest one at every plan. Until 1.1.0 either difference made every later
+  # plan replace the server, and every master apply destroyed it before
+  # retrying. A replacement for another reason (a new container image) still
+  # takes the current shape, domain and image.
+  lifecycle {
+    ignore_changes = [
+      availability_domain,
+      shape,
+      shape_config,
+      source_details[0].source_id,
+    ]
+  }
 }
