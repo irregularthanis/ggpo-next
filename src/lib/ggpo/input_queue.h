@@ -29,6 +29,9 @@ public:
    void ResetPrediction(int frame);
    void DiscardConfirmedFrames(int frame);
    bool GetConfirmedInput(int frame, GameInput *input);
+   // The input this queue predicts a missing frame from: the last one
+   // added, or zeros before any (since 1.1.0).
+   void GetPredictionBase(int frame, GameInput *input);
    bool GetInput(int frame, GameInput *input);
    void AddInput(GameInput &input);
 

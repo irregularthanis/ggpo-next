@@ -153,12 +153,17 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          STACKED: ${{ needs.changes.outputs.stacked }}
           BASELINE: ${{ needs.baseline.result }}
           FINAL_COMPATIBILITY: ${{ needs.final-compatibility.result }}
           PORTABLE_HEADER: ${{ needs.portable-header.result }}
         run: |
           # A failed classifier must not look like a documentation-only change.
           test "$CHANGES" = success
+          if test "$STACKED" = true; then
+            echo "::error::Stacked pull request: nothing was tested. Close and reopen it (or push) once it is based on master."
+            exit 1
+          fi
           if test "$CODE_CHANGED" != true; then
             echo "Documentation-only change: Windows qualification is not required."
             exit 0

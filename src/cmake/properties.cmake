@@ -42,8 +42,18 @@ set(GGPO_LIBRARY_OUTPUT_DIR ${PROJECT_BINARY_DIR}/lib/${GGPO_OUTPUT_DIR_PREFIX})
 
 # An embedding project's output directories are its own (since 1.1.0;
 # before, GGPO's per-configuration ones replaced them, and a parent's
-# program did not find a shared GGPO next to it).
-if(GGPO_IS_TOP_LEVEL)
+# program did not find a shared GGPO next to it). A parent that sets none
+# keeps GGPO's, so GGPO's own tests and Vector War, when turned on, find a
+# shared GGPO.dll next to them on Windows (audit pass 6).
+if(GGPO_IS_TOP_LEVEL OR NOT (CMAKE_RUNTIME_OUTPUT_DIRECTORY OR
+                             CMAKE_LIBRARY_OUTPUT_DIRECTORY OR
+                             CMAKE_ARCHIVE_OUTPUT_DIRECTORY OR
+                             CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG OR
+                             CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE OR
+                             CMAKE_LIBRARY_OUTPUT_DIRECTORY_DEBUG OR
+                             CMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE OR
+                             CMAKE_ARCHIVE_OUTPUT_DIRECTORY_DEBUG OR
+                             CMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE))
 	set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG ${GGPO_BINARY_OUTPUT_DIR}/Debug)
 	set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${GGPO_BINARY_OUTPUT_DIR}/Release)
 

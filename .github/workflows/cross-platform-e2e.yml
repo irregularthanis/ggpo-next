@@ -561,7 +561,13 @@ jobs:
         if: always()
         env:
           CHANGES: ${{ needs.changes.result }}
-        run: test "$CHANGES" = success
+          STACKED: ${{ needs.changes.outputs.stacked }}
+        run: |
+          test "$CHANGES" = success
+          if test "$STACKED" = true; then
+            echo "::error::Stacked pull request: nothing was tested. Close and reopen it (or push) once it is based on master."
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         if: always() && needs.changes.outputs.code == 'true'
         with:

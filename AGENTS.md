@@ -130,6 +130,10 @@ none:
 
 - Open pull requests as drafts. Split large work into a stack of pull
   requests (`gh stack`), one milestone each, starting with the planning trio.
+- A stacked pull request's required checks fail on purpose (nothing is
+  tested). Once the one below merges, retarget it to `master` at once, then
+  close and reopen it (or push) so full CI runs: a retarget alone starts no
+  workflow.
 - The description covers what changed, the tests and their results, the
   documents updated, and the ABI and API section.
 - Never merge without the owner's explicit instruction for that pull request.

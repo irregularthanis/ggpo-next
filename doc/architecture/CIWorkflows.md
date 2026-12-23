@@ -50,7 +50,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 | [MinGW compatibility](#mingw-compatibility) | [`mingw-compatibility.yml`](../../.github/workflows/mingw-compatibility.yml) | PR, push to `master`, manual | `Complete MinGW compatibility` |
 | [Android compatibility](#android-compatibility) | [`android-compatibility.yml`](../../.github/workflows/android-compatibility.yml) | PR, push to `master`, manual | `Complete Android compatibility` |
 | [macOS compatibility](#macos-compatibility) | [`macos-compatibility.yml`](../../.github/workflows/macos-compatibility.yml) | PR, push to `master`, manual | `Complete macOS compatibility` |
-| [Native cross-platform E2E](#native-cross-platform-e2e) | [`cross-platform-e2e.yml`](../../.github/workflows/cross-platform-e2e.yml) | PR to `master`, push to `master`, manual | `Complete native E2E matrix` |
+| [Native cross-platform E2E](#native-cross-platform-e2e) | [`cross-platform-e2e.yml`](../../.github/workflows/cross-platform-e2e.yml) | PR, push to `master`, manual | `Complete native E2E matrix` |
 | [NAT traversal](#nat-traversal) | [`nat-traversal.yml`](../../.github/workflows/nat-traversal.yml) | PR, push to `master`, Mondays 07:23 UTC, manual | `Complete NAT traversal checks` |
 | [Infrastructure](#infrastructure) | [`infrastructure.yml`](../../.github/workflows/infrastructure.yml) | PR or push to `master` touching its paths, manual | — (`Complete infrastructure checks` reports, not required) |
 | [Deploy matchmaking server](#deploy-matchmaking-server) | [`deploy-matchmaking.yml`](../../.github/workflows/deploy-matchmaking.yml) | Called by Infrastructure, manual | — |
@@ -624,7 +624,7 @@ only to a pull request that is next to merge:
 | Based on `master` | Full |
 | Based on a branch already merged into `master`, or deleted (the one below has just merged and GitHub has not retargeted it yet) | Full |
 | Labelled `ci-full` (read live, so add the label and press **Re-run**) | Full |
-| Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules) |
+| Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules); the seven required aggregates fail (since audit pass 6) |
 | The check cannot be made (API error) | Full |
 
 ```mermaid
@@ -635,11 +635,16 @@ flowchart TD
     Merged -->|yes| Full
     Merged -->|no| Label{"label ci-full?"}
     Label -->|yes| Full
-    Label -->|no| Cheap(["cheap checks only:<br/>code=false"])
+    Label -->|no| Cheap(["cheap checks only:<br/>code=false, stacked=true;<br/>required aggregates fail"])
 ```
 
-A skipped pull request's aggregate checks pass and the `changes / classify`
-step summary says why. Since the fifth audit pass the
+The `changes / classify` step summary says why a pull request is stacked, and
+the classifier's `stacked` output makes each of the seven required aggregates
+fail with "Stacked pull request: nothing was tested". Nothing is blocked
+while the pull request is stacked, since the rulesets apply to `master` only.
+Before the sixth audit pass those aggregates passed, and the passes still
+counted after a retarget to `master`, so a stacked pull request could merge
+with no build or test run (#90's checks were all green). Since the fifth audit pass the
 [Native cross-platform E2E](#native-cross-platform-e2e) matrix runs on every
 pull request like the other required checks; before, it started only for pull
 requests based on `master`, so a stacked one never reported its required check.
@@ -649,9 +654,11 @@ Changing the base, by hand (`gh pr edit --base master`) or by GitHub when the
 branch below is deleted, starts no workflow: GitHub sends `edited`, which the
 required workflows don't listen to, because a title or description edit sends
 the same event and would cancel running CI and report skipped, passing
-required checks. The runs a reopen starts see the new base and give full CI;
+required checks. The runs a reopen starts see the new base and give full CI; until then the
+required checks stay red from the stacked runs.
 [`test_gate_triggers.py`](../../.github/ci/tests/test_gate_triggers.py) keeps
-every required workflow on every pull request and off `edited`.
+every required workflow on every pull request and off `edited`, and every
+required aggregate failing while stacked.
 
 NAT traversal, the E2E matrix and
 Infrastructure grant `pull-requests: read` for the label lookup. The rule is

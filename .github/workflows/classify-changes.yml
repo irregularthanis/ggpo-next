@@ -28,12 +28,18 @@ on:
     outputs:
       code:
         value: ${{ jobs.classify.outputs.code }}
+      stacked:
+        # "true" for a pull request stacked on another one (stack_scope.py);
+        # the required aggregates then fail, so their result cannot count
+        # after a retarget to master (audit pass 6).
+        value: ${{ jobs.classify.outputs.stacked }}
 
 jobs:
   classify:
     runs-on: ubuntu-24.04
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      stacked: ${{ steps.changes.outputs.stacked }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,6 +81,7 @@ jobs:
             scope=$(python3 .github/ci/stack_scope.py --base-ref "$BASE_REF" \
               --default-branch "$DEFAULT_BRANCH" --pr "$PR_NUMBER" || echo full)
             if [[ "$scope" = stacked ]]; then
+              echo "stacked=true" >> "$GITHUB_OUTPUT"
               echo "code=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi

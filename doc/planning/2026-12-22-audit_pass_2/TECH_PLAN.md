@@ -28,6 +28,7 @@ One native stack, one draft per area, docs and planning first:
 | 8 | M8 | Fourth audit, build and CI, stacked on PR 7 |
 | 9 | M9 | Fourth audit, samples and server, stacked on PR 8 |
 | 10 | M10 | Fifth audit, every area, one draft off `master` |
+| 11 | M11 | Sixth audit, every area, one draft off `master` |
 
 ```mermaid
 flowchart LR
@@ -41,6 +42,7 @@ flowchart LR
     M7 --> M8["PR 8: build<br/>and CI"]
     M8 --> M9["PR 9: samples<br/>and server"]
     M9 --> M10["PR 10: fifth<br/>audit"]
+    M10 --> M11["PR 11: sixth<br/>audit"]
 ```
 
 A doc fix that only becomes true with a later PR lands in that PR.
@@ -387,6 +389,33 @@ does not apply with equal delays. B1 does not apply: it embeds static GGPO and
 links by target name, with no GGPO output path in its build. Its own
 matchmaking client needs a sync deadline like S1's.
 
+### M11: sixth audit
+
+Numbered as in the sixth audit's reviews (C1–C3, L1, B1, S1). One draft off
+`master` (owner).
+
+| Case | Before | After |
+| --- | --- | --- |
+| Stacked pull requests (C1) | Every lane skipped and the seven required aggregates passed; after a retarget those passes still satisfied the ruleset, so the pull request could merge untested (#90's checks were all green) | The classifier reports `stacked`, and each required aggregate fails with "Stacked pull request: nothing was tested" until a reopen or push runs full CI; `AGENTS.md` says to close and reopen after a retarget (D47) |
+| Doc slips (C2, C3) | CI Workflows said E2E starts on "PR to `master`"; Testing said `master` runs are never cancelled | Every PR; not cancelled once started, a waiting run replaced |
+| Spectator input past a peer's last input (L1) | Pass 5 sent zeros, but the host's game ran those frames on its prediction, the peer's last input, so spectators drifted | The input the game ran with: the last input, or zeros if none (D46) |
+| Embedded output directories (B1) | Pass 5 dropped GGPO's own directories whenever embedded; with GGPO's tests or Vector War turned on and no parent directories, a shared `GGPO.dll` was not next to them on Windows | GGPO's directories are kept unless the parent sets any (D48); `cmake_embed-tests_contract` |
+| internet_play status (S1) | Listed the done M6-T01 as open | Removed |
+
+```mermaid
+flowchart LR
+    Stacked(["stacked PR"]) --> Red["required aggregates fail:<br/>nothing tested"]
+    Red --> Merge["PR below merges"]
+    Merge --> Retarget["retarget to master<br/>(starts nothing)"]
+    Retarget --> Reopen["close and reopen<br/>or push"]
+    Reopen --> Full(["full CI"])
+```
+
+Frame Perfect: none of these reach its use of GGPO. It relays spectators
+itself and never disconnects its local player through GGPO (L1); it embeds
+static GGPO without GGPO's tests or Vector War (B1); C1 is this repository's
+CI.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -428,6 +457,8 @@ skipped frames when the delay rises, among others).
 | Time-sync bias (M10 L5) | The same delay on every peer | None; a later fix changes `TIMESYNC` only with unequal delays |
 | Embedded output directories (M10 B1) | Links `GGPO::GGPO` by target, static | None |
 | Matchmade sync deadline (M10 S1) | Its own client and server | Lesson: give up when a matched peer never synchronizes |
+| Spectator input as played (M11 L1) | App-relayed spectators | None |
+| GGPO's output directories when the parent sets none (M11 B1) | Embeds static GGPO, links by target | None; its static library goes back to GGPO's `lib/<arch>/<Config>` |
 
 ## Tests
 
@@ -444,6 +475,7 @@ skipped frames when the delay rises, among others).
 | M8 | `.github/ci/tests`: `test_macos_timeouts` (new), `test_deb_glibc` (new), `test_only_githubs_whole_message_waives` in `test_runner_availability`; `cmake_shared-libs_contract` (two new checks, coverage of the doc fix) `cmake_embed-mt_contract` (MSVC, coverage) and `cmake_python_contract`; the rule tests and `python` fail on `master` |
 | M9 | Server: `FourthAudit` (5 cases, each failing on `master`) and two changed expectations (D36); client: relay busy in `net_proxy_tool --client-errors` (fails with `master`'s client); `CheckCommandLine` in `vectorwar_start_form_contract` and the new `vectorwar_ready_file_contract` (new helpers; the old parsing and loop are in the diff); `vectorwar_net_contract`'s LEAVE-vector check; `test_matchmaking_port` (coverage) |
 | M10 | `robustness_contract` sections `goodbye-magic`, `disconnect-rollback`, `local-input-handle`, `spectator-gap`; `cmake_embed-output_contract`; `.github/ci/tests`: `test_doc_facts`, `test_gate_triggers`; `CheckSyncDeadline` in `vectorwar_start_form_contract`; the new `vectorwar_path_proxy_contract`; each failing on `master` (`CheckSyncDeadline` does not build there: the helper is new) |
+| M11 | `test_gate_triggers` `StackedGates` (2 cases); `cmake_embed-tests_contract`; `spectator-gap` changed to expect the last input and gaining a player who sent nothing and a check against the input the host's game ran with (D46); each failing on `master` |
 | M5 | Server: `Leaving`, `SharedAddress` and `FloodCost` cases and a `LEAVE` codec case (12 of 13 fail on `master`; the nonce check is coverage); client: `net_proxy_tool --client-errors` against a scripted lobby (5 cases fail on `master`), the clock check (fails only with `GetTickCount`, so on Windows), `TestLeave` in `vectorwar_net_contract`; frontends: `CheckSessionCounts` in `vectorwar_start_form_contract`; headless: ports and the ready file in `vectorwar_headless_negative_contracts` (both fail on `master`) |
 
 ## Decisions
@@ -492,6 +524,9 @@ skipped frames when the delay rises, among others).
 | D41 | The time-sync bias from unequal frame delays (L5) is documented, and fixed after 1.1.0 (owner) | The fix changes `TIMESYNC` against 1.0.0 peers; with equal delays nothing changes |
 | D42 | The 15 s sync deadline applies to matchmade sessions in the Win32 and SDL frontends; direct play keeps waiting (owner chose the deadline; its scope follows S1) | Matched players start together, so 15 s without `RUNNING` means one left; in direct play the second player may start minutes later. 15 s is the headless runner's limit |
 | D43 | While synchronizing, a goodbye is accepted with the magic of a `SyncReply` that echoed this endpoint's random value; `_remote_magic_number` is still set only when the handshake completes | The echo proves the sender answered this endpoint; leaving the remote magic alone keeps 1.0.0's handling of sync requests and other messages |
-| D44 | Spectators get zeros for frames past a peer's last input when the local player disconnects | The bytes were uninitialized; sending the players' disconnect state is a wire change (out of scope) |
-| D45 | GGPO sets its per-configuration output directories only as the top-level project; the MSVC static PDB keeps GGPO's own library directory | The parent's output directories decide where its programs find a shared GGPO; the PDB's install rule reads that fixed path |
+| D44 | Spectators get zeros for frames past a peer's last input when the local player disconnects (superseded by D46) | The bytes were uninitialized; sending the players' disconnect state is a wire change (out of scope) |
+| D45 | GGPO sets its per-configuration output directories only as the top-level project; the MSVC static PDB keeps GGPO's own library directory (narrowed by D48) | The parent's output directories decide where its programs find a shared GGPO; the PDB's install rule reads that fixed path |
+| D46 | Spectators get the input the game ran with for frames past a peer's last input: that input, or zeros if the peer sent none. The pass-5 `spectator-gap` assertion that expected zeros now expects the last input (owner OK), and new checks compare with the queue's prediction | Zeros differed from what the host played, so native spectators drifted. Flagged as an exception to "add, never replace": the old assertion encoded the bug |
+| D47 | A stacked pull request's seven required aggregates fail; full CI after a retarget still needs a close and reopen or a push (D40) (owner) | A passing result from a run that tested nothing must not count after a retarget; failing blocks nothing while stacked, since the rulesets cover `master` only |
+| D48 | Embedded, GGPO keeps its own output directories unless the parent sets any `CMAKE_*_OUTPUT_DIRECTORY` | A parent with directories gets its own (D45); without them, GGPO's tests and Vector War must find a shared `GGPO.dll` next to them on Windows |
 | D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |
