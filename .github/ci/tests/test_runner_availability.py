@@ -537,5 +537,101 @@ class CancelledByHand(unittest.TestCase):
         self.assertEqual(jobs[0]["annotations"], ["The run was canceled by @irregularthanis."])
 
 
+class ReleasePackages(unittest.TestCase):
+    """Since 1.1.0 the release's publish job excuses the two macOS packaging
+    jobs the same two ways, so a tag still publishes the other platforms.
+    Job names and labels as in the dry run 51440306687."""
+
+    OTHERS = ["Linux x86-64 SDK", "Windows x64 SDK", "Windows x86 SDK",
+              "Windows x64 MinGW SDK", "Windows x86 MinGW SDK", "Android SDK",
+              "Android Vector War APK", "Linux x86-64 Vector War",
+              "Windows x64 Vector War", "Windows x86 Vector War"]
+    MACOS = ["macOS universal SDK", "macOS Vector War"]
+
+    def others(self):
+        return [job(name, "success", label="ubuntu-24.04") for name in self.OTHERS]
+
+    def test_macos_packages_without_a_runner_are_excused(self):
+        ok, excused, genuine, _ = r.assess(
+            self.others() + [unacquired(name) for name in self.MACOS], "release")
+        self.assertTrue(ok, genuine)
+        self.assertEqual(excused, sorted(self.MACOS))
+
+    def test_macos_packages_cancelled_by_the_owner_are_excused(self):
+        jobs = self.others() + [job(name, "cancelled", runner=False, annotations=CANCELLED_BY_OWNER)
+                                for name in self.MACOS]
+        self.assertTrue(r.cancelled_by_owner(jobs, "irregularthanis"))
+        ok, excused, genuine, _ = r.assess(jobs, "release", waive_cancelled=True)
+        self.assertTrue(ok, genuine)
+        self.assertEqual(excused, sorted(self.MACOS))
+
+    def test_every_package_built_passes_with_nothing_excused(self):
+        ok, excused, genuine, _ = r.assess(
+            self.others() + [job(name, "success") for name in self.MACOS], "release")
+        self.assertTrue(ok, genuine)
+        self.assertEqual(excused, [])
+
+    def test_a_macos_package_that_ran_and_failed_still_fails(self):
+        ok, _, genuine, _ = r.assess(
+            self.others() + [job("macOS universal SDK", "failure"), unacquired("macOS Vector War")],
+            "release", waive_cancelled=True)
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["macOS universal SDK: failure"])
+
+    def test_a_cancelled_macos_package_without_the_owners_cancel_fails(self):
+        ok, _, genuine, _ = r.assess(
+            self.others() + [job("macOS universal SDK", "cancelled")], "release")
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["macOS universal SDK: cancelled"])
+
+    def test_another_package_cancelled_by_hand_still_fails(self):
+        jobs = self.others()
+        jobs[1] = job("Windows x64 SDK", "cancelled", label="windows-2022",
+                      annotations=CANCELLED_BY_OWNER)
+        ok, _, genuine, _ = r.assess(jobs + [unacquired(n) for n in self.MACOS],
+                                     "release", waive_cancelled=True)
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["Windows x64 SDK: cancelled"])
+
+    def test_another_package_without_a_runner_is_not_excused(self):
+        jobs = self.others()
+        jobs[0] = unacquired("Linux x86-64 SDK", label="ubuntu-24.04")
+        ok, _, genuine, _ = r.assess(jobs, "release")
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["Linux x86-64 SDK: cancelled"])
+
+    def run_main(self, jobs):
+        env = {"GITHUB_REPOSITORY": "irregularthanis/ggpo-next", "GITHUB_TOKEN": "x",
+               "GITHUB_RUN_ID": "1", "GITHUB_REPOSITORY_OWNER": "irregularthanis"}
+        out = io.StringIO()
+        with mock.patch.dict("os.environ", env, clear=True), \
+                mock.patch.object(r, "fetch_jobs", return_value=jobs), \
+                mock.patch("sys.stdout", out):
+            code = r.main(["--scope", "release", "--exclude", "Publish release assets"])
+        return code, out.getvalue()
+
+    def test_main_takes_the_release_scope_and_names_the_missing_packages(self):
+        publish = job("Publish release assets", None, label="ubuntu-24.04")
+        code, output = self.run_main(
+            self.others() + [unacquired(n) for n in self.MACOS] + [publish])
+        self.assertEqual(code, 0)
+        self.assertIn("excused (no macOS runner): macOS universal SDK", output)
+        self.assertIn("this release has no macOS packages", output)
+
+    def test_main_fails_when_another_package_failed(self):
+        jobs = self.others()
+        jobs[2] = job("Windows x86 SDK", "failure", label="windows-2022")
+        code, output = self.run_main(jobs + [unacquired(n) for n in self.MACOS])
+        self.assertEqual(code, 1)
+        self.assertIn("failed: Windows x86 SDK: failure", output)
+
+    def test_a_skipped_package_is_never_excused(self):
+        ok, _, genuine, _ = r.assess(
+            self.others() + [unacquired("macOS universal SDK"), job("macOS Vector War", "skipped")],
+            "release")
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["macOS Vector War: skipped"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -38,6 +38,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 - [Stacked pull requests](#stacked-pull-requests)
 - [Master runs after a tested merge](#master-runs-after-a-tested-merge)
 - [Missing macOS runners](#missing-macos-runners)
+  - [Releases without macOS packages](#releases-without-macos-packages)
 - [Runners, concurrency and cost](#runners-concurrency-and-cost)
 - [Running a workflow by hand](#running-a-workflow-by-hand)
 
@@ -492,8 +493,11 @@ macOS app. GitHub's generated changelog follows. The section's heading and its
 links to the upgrade guide at the tag must match `project()`'s version
 ([`test_release_version.py`](../../.github/ci/tests/test_release_version.py)). A tag must
 match `project(GGPO VERSION …)` in [`CMakeLists.txt`](../../CMakeLists.txt)
-(`vX.Y.Z` or `vX.Y.Z-rc.N`, published as a pre-release). A manual run is a dry
-run: it builds and validates everything and publishes nothing; use it to
+(`vX.Y.Z` or `vX.Y.Z-rc.N`, published as a pre-release). Missing macOS
+packages do not stop a tag's other packages from publishing
+([Releases without macOS packages](#releases-without-macos-packages)). A
+manual run is a dry run: it builds and validates everything and publishes
+nothing; use it to
 qualify packaging changes before a tag. The Linux SDK is built on Ubuntu 22.04
 and audited at a glibc 2.35 ceiling; the Android SDK uses the pinned NDK r27.
 Details: [Release packages](Build.md#release-packages).
@@ -513,9 +517,13 @@ flowchart LR
         VA["Android APK"]
         VM["macOS .dmg"]
     end
+    Gate{"Every package built?<br/>Otherwise: only macOS<br/>missing, no runner or<br/>cancelled by the owner?"}
     Pub["Publish release<br/>assets<br/>(tag push only)"]
-    SDKs --> Pub
-    Apps --> Pub
+    None(["Nothing published"])
+    SDKs --> Gate
+    Apps --> Gate
+    Gate -->|yes| Pub
+    Gate -->|no| None
 ```
 
 ### Extended sanitizer qualification
@@ -769,6 +777,32 @@ flowchart TD
 The aggregate jobs need `actions: read` (the run's jobs) and `checks: read`
 (their annotations). The rule is tested on recorded job data in
 [`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py).
+
+### Releases without macOS packages
+
+Since 1.1.0 a tag publishes the other platforms when the two macOS package
+jobs ("macOS universal SDK", "macOS Vector War") cannot finish. The publish
+job runs after every package job, finished or not (`if: always()`), and its
+first step passes if every package succeeded; otherwise it runs
+`runner_availability.py --scope release`. That scope uses the same two
+excuses as above, and nothing else:
+
+| A package job that did not succeed | Release |
+| --- | --- |
+| A macOS package that never got a runner | Excused; published without it |
+| A macOS package, when the owner cancelled the run by hand | Excused; published without it |
+| A macOS package that ran and failed, or was cancelled by anyone else | Nothing is published |
+| Any other package, for any reason, including a cancel by hand | Nothing is published |
+
+So when the macOS jobs sit queued, wait until every other package has
+finished, then cancel the run: the publish job still runs and uploads the
+rest. The release text then opens with a line naming what is missing ("Not
+in this release: the macOS SDK and Vector War for macOS"), and the run shows
+a "macOS packages not built" warning. `SHA256SUMS` covers the files that
+were published. The rule is tested in `ReleasePackages` in
+[`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)
+and `PublishWithoutMacOS` in
+[`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py).
 
 The script reads the API through the E2E transport in
 [`rendezvous.py`](../../tests/e2e/rendezvous.py), so it retries GitHub 5xx

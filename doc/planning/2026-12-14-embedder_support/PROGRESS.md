@@ -1,6 +1,6 @@
 # PROGRESS — Embedder support
 
-Status: M0–M5 merged (#44–#51), M6-T01 and M6-T02 in #96; open: M6-T03, M6-T04, M6-T05 (the 1.1.0 release)
+Status: M0–M5 merged (#44–#51), M6-T01 and M6-T02 in #96; open: M6-T03, M6-T04, M6-T05 (the 1.1.0 release); M6-T06 in review
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -151,8 +151,12 @@ modal dialog there.
   started since [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)
   (#89 stacked on #88, 2026-12-23 05:59 UTC), where arm64 tests passed and
   Intel failed on the Python path. #89's fix for it and #90–#94 have not run
-  on macOS. The release's `package-macos` and `package-vectorwar-macos` jobs,
-  which the publish job needs, still need a macOS runner.
+  on macOS. Since D10 the release publishes without the macOS packages
+  when they cannot run.
+- [x] M6-T06: A tag publishes the other platforms when the macOS package
+  jobs get no runner or the owner cancels them (D10): `--scope release` in
+  `runner_availability.py`, the publish job's gate, and a release-text line
+  naming what is missing.
 
 ### Upkeep
 
@@ -186,6 +190,7 @@ modal dialog there.
 
 | Task | Commit / artifact | Command / method | Environment / input | Result |
 | --- | --- | --- | --- | --- |
+| M6-T06 | `ci/release-excuse-macos` | `ReleasePackages` (`test_runner_availability`) and `PublishWithoutMacOS` (`test_release_packaging`) against `master`'s script and workflow, then this branch; the notes and checksum steps run under bash with no, one and both macOS files; `python3 -m unittest discover -s .github/ci/tests` | Linux | On `master` the owner-cancel case fails (the other release cases already pass through the generic rule) and all 6 workflow cases fail or error; all pass after. The notes name both, one or no missing packages; `SHA256SUMS` lists only the files present |
 | M6-T01–T03 | `release/1.1.0` | `test_release_version` against `master`'s docs, then this branch; `python3 -m unittest discover -s .github/ci/tests`; `ctest -j12` in a Debug build at 1.1.0; `cmake --install`, then `audit_linux_sdk.py` | Linux, GCC 16 | On `master` 3 of 4 cases fail (no release section, no tag links, the README's 16); all pass after. 76 of 76 tests pass. Installed: `libGGPO.so.1.1.0`, soname `libGGPO.so.1`, 23 `ggpo_*` exports, CMake package version 1.1.0 |
 | U-T04 | `docs/upstream-parity-notice` | Three read-only reviews (user docs, architecture docs, testing and CI docs) against `src/`, the workflows and `tests/CMakeLists.txt`; every finding checked against the code before editing; anchors rendered through the GitHub markdown API | — | 41 findings: 38 fixed here; the version bump moved to M6-T01; the Japanese guide's translation note left where it is; `ggpo_client_chat` is code only. Code and workflow follow-ups for separate pull requests: stale comments in `ggponet.h` (`quark.log`, frame delay), the undeclared `ggpo_client_chat` export, the Android sanitizer job not halting on UBSan findings, unlabelled `cross_host_*` tests, and the stale `container_image` input text in `deploy-matchmaking.yml`; all five fixed in [#72](https://github.com/irregularthanis/ggpo-next/pull/72) ([trio](../2026-12-22-pre_1_1_0_cleanup/PROGRESS.md)). 0 broken links or anchors in the 16 files checked |
 | U-T03 | `fix/test-udpmsg-buffers` | `goodbye_contract`, `app_message_contract` under ASan + UBSan, `UBSAN_OPTIONS=halt_on_error=1`; the full suite under the same options | Linux, Clang 23 and GCC 16 | On `master` both fail with "insufficient space for an object of type 'UdpMsg'" under Clang (GCC does not flag it), as in [run 50829052155](https://github.com/irregularthanis/ggpo-next/actions/runs/50829052155); with the fix both pass under both compilers, and the full suite passes under Clang, 55 of 55 |

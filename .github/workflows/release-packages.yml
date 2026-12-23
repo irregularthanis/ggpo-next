@@ -590,15 +590,42 @@ jobs:
 
   publish-release:
     name: Publish release assets
-    if: github.event_name == 'push'
+    # Runs even when a macOS package did not finish (always()). A macOS
+    # package job that never got a runner, or that the owner cancelled by
+    # hand, is excused (runner_availability.py --scope release) and the other
+    # platforms publish without it; every other package must have succeeded.
+    # Cancel by hand only once the other packages are done: a cancelled
+    # non-macOS job publishes nothing.
+    if: always() && github.event_name == 'push'
     needs: [package-windows, package-windows-mingw, package-linux, package-android, package-macos, package-vectorwar-linux, package-vectorwar-windows, package-vectorwar-android, package-vectorwar-macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # The excuse reads this run's jobs and their annotations.
+      actions: read
+      checks: read
     steps:
+      # Every step needs always() to run in a run cancelled by hand, and the
+      # ones after the gate also need the gate to have passed.
       - name: Check out the tagged source (release notes)
+        if: always()
         uses: actions/checkout@v4
+      - name: Require every package (macOS may be excused)
+        id: gate
+        if: always()
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_CANCELLED: ${{ job.status == 'cancelled' }}
+        run: |
+          if python3 -c 'import json, os, sys; sys.exit(any(n["result"] != "success" for n in json.loads(os.environ["NEEDS"]).values()))'; then
+            echo "Every package was built."
+          else
+            python3 .github/ci/runner_availability.py --scope release \
+              --exclude "Publish release assets"
+          fi
       - name: Collect packaged SDK artifacts
+        if: always() && steps.gate.outcome == 'success'
         uses: actions/download-artifact@v4
         with:
           pattern: release-package-*
@@ -606,10 +633,34 @@ jobs:
           merge-multiple: true
 
       - name: Generate checksums
+        if: always() && steps.gate.outcome == 'success'
         working-directory: release-assets
-        run: sha256sum ggpo-*.zip ggpo-*.tar.gz ggpo-*.deb ggpo-*.rpm ggpo-*.apk ggpo-*.dmg > SHA256SUMS
+        run: |
+          # An excused macOS package leaves its pattern unmatched.
+          shopt -s nullglob
+          files=(ggpo-*.zip ggpo-*.tar.gz ggpo-*.deb ggpo-*.rpm ggpo-*.apk ggpo-*.dmg)
+          sha256sum "${files[@]}" > SHA256SUMS
+
+      - name: Note missing macOS packages
+        if: always() && steps.gate.outcome == 'success'
+        run: |
+          shopt -s nullglob
+          missing=()
+          sdk=(release-assets/ggpo-*-macos-universal.tar.gz)
+          app=(release-assets/ggpo-*-vectorwar-macos.dmg)
+          test ${#sdk[@]} -gt 0 || missing+=("the macOS SDK")
+          test ${#app[@]} -gt 0 || missing+=("Vector War for macOS")
+          if test ${#missing[@]} -gt 0; then
+            list=$(IFS=,; echo "${missing[*]}" | sed 's/,/ and /')
+            printf '> **Not in this release:** %s. The release run got no macOS runner; every other package is complete.\n\n' "$list" > release-notes.md
+            echo "::warning title=macOS packages not built::missing: $list"
+          else
+            : > release-notes.md
+          fi
+          cat .github/release-notes.md >> release-notes.md
 
       - name: Create or update the GitHub Release
+        if: always() && steps.gate.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -623,7 +674,9 @@ jobs:
             # Fixed install notes (unsigned macOS app) first, then the
             # generated changelog.
             gh release create "$TAG" --verify-tag --generate-notes \
-              --notes-file .github/release-notes.md \
+              --notes-file release-notes.md \
               --title "GGPO $TAG" "${prerelease_args[@]}"
           fi
-          gh release upload "$TAG" release-assets/ggpo-*.zip release-assets/ggpo-*.tar.gz release-assets/ggpo-*.deb release-assets/ggpo-*.rpm release-assets/ggpo-*.apk release-assets/ggpo-*.dmg release-assets/SHA256SUMS --clobber
+          shopt -s nullglob
+          files=(release-assets/ggpo-*.zip release-assets/ggpo-*.tar.gz release-assets/ggpo-*.deb release-assets/ggpo-*.rpm release-assets/ggpo-*.apk release-assets/ggpo-*.dmg)
+          gh release upload "$TAG" "${files[@]}" release-assets/SHA256SUMS --clobber
