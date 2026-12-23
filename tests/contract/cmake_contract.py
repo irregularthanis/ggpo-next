@@ -180,8 +180,11 @@ def python(builder, source, scratch):
     builder.configure(source, build, "-DBUILD_TESTING=ON", "-DGGPO_BUILD_VECTORWAR=OFF",
                       "-DGGPO_RUN_TESTS_ON_BUILD=OFF", "-DPYTHON_EXECUTABLE:STRING=python3")
     listed = (build / "tests" / "CTestTestfile.cmake").read_text(encoding="utf-8")
-    # add_test(name "command" ...), with the name bracketed on newer CMake.
-    commands = re.findall(r'^add_test\((?:\[=\[[^]]*\]=\]|\S+) "([^"]+)"', listed, re.M)
+    # add_test(name "command" ...), with the name bracketed on newer CMake and,
+    # for multi-config generators (Visual Studio), indented inside one
+    # if(CTEST_CONFIGURATION_TYPE ...) block per configuration.
+    commands = re.findall(r'^\s*add_test\((?:\[=\[[^]]*\]=\]|\S+) "([^"]+)"', listed, re.M)
+    check(commands, "the CTest file lists test commands")
     pythons = {c for c in commands if re.search(r"python[0-9.]*(\.exe)?$", c, re.I)}
     check(pythons == {"python3"},
           f"CTest runs the PYTHON_EXECUTABLE passed in ({sorted(pythons)})")
