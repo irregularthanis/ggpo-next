@@ -1,6 +1,6 @@
 # PRD — Second repository audit before 1.1.0
 
-Status: In review
+Status: Merged (#80, #81, #83–#94, 2026-12-22 to 2026-12-23)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

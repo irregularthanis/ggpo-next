@@ -1,6 +1,6 @@
 # TECH_PLAN — Second repository audit before 1.1.0
 
-Status: In review
+Status: Merged (#80, #81, #83–#94, 2026-12-22 to 2026-12-23)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 
@@ -503,7 +503,7 @@ skipped frames when the delay rises, among others).
 | D3 | `ignore_changes` on the server's availability domain, shape and image (owner) | A running server keeps its placement; a pin or cloud-init change still replaces it |
 | D4 | Leave role 1's 20 minutes in the main E2E matrix (owner) | Partners outside macOS have not arrived that late |
 | D5 | One stacked draft per area (owner) | Each area reviewable on its own |
-| D6 | `.github/release-notes.md` keeps no table of contents; it is the release body | Open: owner to confirm |
+| D6 | `.github/release-notes.md` keeps no table of contents; it is the release body (owner, 2026-12-23) | GitHub shows it as the release text, where a ToC is noise; the rule for docs does not cover it |
 | D7 | The frame delay bound is per session: `ggpo_set_max_frame_delay`, 0 to `GGPO_MAX_FRAME_DELAY` (60), default `GGPO_DEFAULT_MAX_FRAME_DELAY` (30) (owner) | Games pick their own limit; 60 frames is a second at 60 Hz, far above any playable delay |
 | D8 | A receiver checks a peer's first frame against the fixed 60, not its own session's maximum | Peers with different maximums still play together |
 | D9 | The #81 connect-status assertions that expected a dropped packet now expect the packet's input to be used | They tested the behavior F1 removes; the scenario and the "status changed nothing" check stay |
