@@ -203,7 +203,10 @@ protected:
    /*
     * Packet loss...
     */
-   RingBuffer<GameInput, 64>  _pending_output;
+   /* Unacknowledged local input: up to GGPO_MAX_FRAME_DELAY padding frames
+    * after a raise, plus prediction and round-trip lag (64 before the
+    * fourth audit, which a raise of about 50 frames overflowed). */
+   RingBuffer<GameInput, 128>  _pending_output;
    GameInput                  _last_received_input;
    GameInput                  _last_sent_input;
    GameInput                  _last_acked_input;

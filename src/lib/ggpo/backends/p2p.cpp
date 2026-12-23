@@ -49,6 +49,7 @@ Peer2PeerBackend::Peer2PeerBackend(GGPOSessionCallbacks *cb,
 
    _endpoints = new UdpProtocol[_num_players];
    memset(_local_connect_status, 0, sizeof(_local_connect_status));
+   memset(_local_player, 0, sizeof(_local_player));
    for (int i = 0; i < ARRAY_SIZE(_local_connect_status); i++) {
       _local_connect_status[i].last_frame = -1;
    }
@@ -361,6 +362,7 @@ Peer2PeerBackend::AddPlayer(GGPOPlayer *player,
       return GGPO_ERRORCODE_PLAYER_OUT_OF_RANGE;
    }
    *handle = QueueToPlayerHandle(queue);
+   _local_player[queue] = player->type == GGPO_PLAYERTYPE_LOCAL;
 
    if (player->type == GGPO_PLAYERTYPE_REMOTE) {
       AddRemotePlayer(player->u.remote.ip_address, player->u.remote.port, queue);
@@ -632,6 +634,7 @@ Peer2PeerBackend::DisconnectPlayerQueue(int queue, int syncto)
    int framecount = _sync.GetFrameCount();
 
    _endpoints[queue].Disconnect();
+   const bool already_reported = _local_connect_status[queue].disconnected != 0;
 
    Log("Changing queue %d local connect status for last frame from %d to %d on disconnect request (current: %d).\n",
        queue, _local_connect_status[queue].last_frame, syncto, framecount);
@@ -650,9 +653,14 @@ Peer2PeerBackend::DisconnectPlayerQueue(int queue, int syncto)
       Log("finished adjusting simulation.\n");
    }
 
-   info.code = GGPO_EVENTCODE_DISCONNECTED_FROM_PEER;
-   info.u.disconnected.player = QueueToPlayerHandle(queue);
-   _callbacks.on_event(&info);
+   // A later, lower report for the same player re-simulates from there but
+   // is not announced again (since 1.1.0; before, each report sent the
+   // event, which 3-4 player games could see twice).
+   if (!already_reported) {
+      info.code = GGPO_EVENTCODE_DISCONNECTED_FROM_PEER;
+      info.u.disconnected.player = QueueToPlayerHandle(queue);
+      _callbacks.on_event(&info);
+   }
 
    CheckInitialSync();
 }
@@ -686,8 +694,9 @@ Peer2PeerBackend::SetFrameDelay(GGPOPlayerHandle player, int delay)
       return result;
    }
    // Since 1.1.0: delay applies to local input only.  1.0.0 accepted a
-   // remote handle and later sent input for frames that peer never played.
-   if (_endpoints[queue].HasPeer()) {
+   // remote handle and later sent input for frames that peer never played;
+   // a slot not yet added is refused too.
+   if (!_local_player[queue]) {
       return GGPO_ERRORCODE_INVALID_PLAYER_HANDLE;
    }
    // A negative delay would send input for frames already played, and one
@@ -708,7 +717,7 @@ Peer2PeerBackend::SetMaxFrameDelay(int max_delay)
    // A local player already above the new maximum keeps the delay it has,
    // so refuse rather than leave the session outside its own bound.
    for (int i = 0; i < _num_players; i++) {
-      if (!_endpoints[i].HasPeer() && _sync.GetFrameDelay(i) > max_delay) {
+      if (_local_player[i] && _sync.GetFrameDelay(i) > max_delay) {
          return GGPO_ERRORCODE_INVALID_REQUEST;
       }
    }

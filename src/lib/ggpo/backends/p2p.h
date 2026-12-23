@@ -77,6 +77,7 @@ protected:
    int                   _disconnect_timeout;
    int                   _disconnect_notify_start;
    int                   _max_frame_delay;
+   bool                  _local_player[GGPO_MAX_PLAYERS];   /* added as local */
    int                   _next_app_message_queue;
 
    UdpMsg::connect_status _local_connect_status[UDP_MSG_MAX_PLAYERS];

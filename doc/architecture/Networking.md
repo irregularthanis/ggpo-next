@@ -83,7 +83,7 @@ stateDiagram-v2
     Syncing --> Running: handshake<br/>round trips<br/>complete
     Running --> Running: input, ACK,<br/>quality,<br/>keepalive
     Running --> Disconnected: timeout, local<br/>or remote<br/>disconnect
-    Syncing --> Disconnected: explicit<br/>disconnect only
+    Syncing --> Disconnected: explicit<br/>disconnect or<br/>goodbye
     Disconnected --> [*]
 ```
 
@@ -92,7 +92,10 @@ the `Synchronzied` event (spelled as in
 [`udp_proto.h`](../../src/lib/ggpo/network/udp_proto.h)); the `Synchronzied`
 state in that enum is never entered. The disconnect timeouts are checked only
 in `Running`, so a peer that never answers the handshake stays in `Syncing`
-until the game disconnects it. Handshake requests carry a random value, which
+until the game disconnects it. A goodbye (an `Input` with
+`disconnect_requested`) from a peer that closes as the handshake ends does
+end it, once (since the fourth audit pass of 1.1.0; before, it was dropped
+with the input and the endpoint stayed in `Syncing`). Handshake requests carry a random value, which
 replies echo; the endpoint's identity is the header's `magic`. Since 1.1.0
 both come from GGPO's own generator, seeded once per process, instead of the
 C library's `rand()`, so GGPO no longer draws from a game's `rand()`
@@ -172,10 +175,14 @@ frames to a message once another frame might pass `MAX_COMPRESSED_BITS`
 (4096 bits), and the rest go in later messages. 1.0.0 failed an assertion in
 both cases (since 1.1.0).
 
-The unacknowledged history holds 64 frames. Players never reach that (the
-prediction limit stops the sender first), but a spectator that stops
-acknowledging can: since 1.1.0 its endpoint is then disconnected, as if it
-had timed out, instead of failing an assertion in the host.
+The unacknowledged history holds 128 frames: a raise to `GGPO_MAX_FRAME_DELAY`
+(60) queues that many padding frames at once, and prediction and the round
+trip add more before the first acknowledgement. Players stay below it, but a
+spectator that stops acknowledging does not: since 1.1.0 its endpoint is then
+disconnected, as if it had timed out, instead of failing an assertion in the
+host. Before the fourth audit pass the history held 64 frames, and a raise of
+about 50 frames filled it, so the sender dropped the peer and the two sides
+played on apart.
 
 ```mermaid
 sequenceDiagram

@@ -35,6 +35,14 @@ three of those came from #81 itself: its connect-status check drops a
 endpoint has moved on. Milestone M6 fixes the library ones first, as a
 follow-up to M1 (F1–F10); the others join M2–M5 by area.
 
+A fourth pass, after #86 and #87 merged, ran three focused reviews (library;
+build and CI; samples and server) on `master` at `1b416db`. Its fixes land
+as three drafts by area: M7 (library, L1–L4), M8 (build and CI) and M9
+(samples and server). The worst library finding: raising the frame delay to
+50 or more, which 1.1.0's maximum allows, filled the 64-frame
+unacknowledged history, so the sender dropped its peer and the two sides
+played on apart.
+
 **Golden rule (owner, 2026-12-22):** every fix must stay compatible with the
 planned Frame Perfect port. Each change records its effect on Frame Perfect,
 checked against Frame Perfect's

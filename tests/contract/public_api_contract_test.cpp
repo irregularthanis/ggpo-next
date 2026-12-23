@@ -564,6 +564,44 @@ static void TestFrameDelayLimits()
    Check(ggpo_close_session(session) == GGPO_OK, "frame delay spectator session closes");
 }
 
+// Audit pass 4: a frame delay is for a player added as local. 1.0.0 (and
+// 1.1.0 before this pass) accepted the handle of a slot not added yet, and
+// that delay then blocked a lower maximum.
+static void TestFrameDelayHandle()
+{
+   GGPOSessionCallbacks callbacks = Callbacks();
+   GGPOSession *session = 0;
+   GGPOPlayer player;
+   GGPOPlayerHandle local = GGPO_INVALID_HANDLE;
+   GGPOPlayerHandle remote = GGPO_INVALID_HANDLE;
+   char game[] = "api-contract-delay-handle";
+   char host[] = "127.0.0.1";
+
+   Check(ggpo_start_session(&session, &callbacks, game, 2, 1, 7200) == GGPO_OK,
+         "P2P starts for the delay handle checks");
+   memset(&player, 0, sizeof(player));
+   player.size = sizeof(player);
+   player.type = GGPO_PLAYERTYPE_LOCAL;
+   player.player_num = 1;
+   Check(ggpo_add_player(session, &player, &local) == GGPO_OK,
+         "P2P registers the local player for the delay handle checks");
+   Check(ggpo_set_frame_delay(session, 2, 20) == GGPO_ERRORCODE_INVALID_PLAYER_HANDLE,
+         "P2P rejects a frame delay for a slot not added yet");
+   Check(ggpo_set_max_frame_delay(session, 10) == GGPO_OK,
+         "a slot not added does not hold the maximum up");
+   player.type = GGPO_PLAYERTYPE_REMOTE;
+   player.player_num = 2;
+   strcpy(player.u.remote.ip_address, host);
+   player.u.remote.port = 7201;
+   Check(ggpo_add_player(session, &player, &remote) == GGPO_OK,
+         "P2P registers the remote player for the delay handle checks");
+   Check(ggpo_set_frame_delay(session, remote, 2) == GGPO_ERRORCODE_INVALID_PLAYER_HANDLE,
+         "P2P still rejects a frame delay for the remote player");
+   Check(ggpo_set_frame_delay(session, local, 10) == GGPO_OK,
+         "P2P accepts a delay for the local player");
+   Check(ggpo_close_session(session) == GGPO_OK, "delay handle P2P session closes");
+}
+
 // Since 1.1.0 a session holds GGPO_MAX_SPECTATORS spectators; 1.0.0's poll
 // loop held 16 endpoints and failed an assertion at the 14th spectator of a
 // two-player session.
@@ -631,7 +669,7 @@ int main(int argc, char **argv)
    const char *only = argc > 1 ? argv[1] : 0;
    static const char *const sections[] = {
       "limits", "inputs", "failed-save", "count-frames", "frame-delay",
-      "spectators", "synctest-null"
+      "spectators", "synctest-null", "delay-handle"
    };
    if (only) {
       bool known = false;
@@ -653,6 +691,7 @@ int main(int argc, char **argv)
    if (!only || !strcmp(only, "failed-save")) TestSyncTestFailedSave();
    if (!only || !strcmp(only, "count-frames")) TestSyncTestCountsFrames();
    if (!only || !strcmp(only, "frame-delay")) TestFrameDelayLimits();
+   if (!only || !strcmp(only, "delay-handle")) TestFrameDelayHandle();
    if (!only || !strcmp(only, "spectators")) TestSpectatorCapacity();
    if (!only || !strcmp(only, "synctest-null")) TestSyncTestNullInput();
    return failures == 0 ? 0 : 1;

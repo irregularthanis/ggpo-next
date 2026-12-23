@@ -182,10 +182,11 @@ UdpProtocol::SendInput(GameInput &input)
          _timesync.advance_frame(input, _local_frame_advantage, _remote_frame_advantage);
 
          /*
-          * Save this input packet until the peer acknowledges it. Players
-          * cannot fall this far behind (the prediction limit stops the
-          * sender first), but a spectator can: since 1.1.0 an endpoint whose
-          * queue is full is disconnected instead of failing an assertion.
+          * Save this input packet until the peer acknowledges it. The queue
+          * holds a raise to GGPO_MAX_FRAME_DELAY plus prediction and lag, so
+          * players do not fill it; a spectator that stops acknowledging can:
+          * since 1.1.0 an endpoint whose queue is full is disconnected
+          * instead of failing an assertion.
           */
          if (_pending_output.size() >= _pending_output.capacity() - 1) {
             if (!_disconnect_event_sent) {
@@ -727,6 +728,14 @@ UdpProtocol::OnInput(UdpMsg *msg, int len)
     * backend, which could fail an assertion before the session started.
     */
    if (_current_state == Syncing) {
+      /* A peer that closes as our handshake ends says goodbye in an Input
+       * message; honour it, or nothing would ever end this endpoint (it has
+       * no timeout while synchronizing). */
+      if (msg->u.input.disconnect_requested && !_disconnect_event_sent) {
+         Log("Disconnecting endpoint on remote request while synchronizing.\n");
+         QueueEvent(Event(Event::Disconnected));
+         _disconnect_event_sent = true;
+      }
       Log("Dropping input received while synchronizing.\n");
       return false;
    }

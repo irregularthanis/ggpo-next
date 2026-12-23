@@ -163,7 +163,8 @@ typedef enum {
  * sending inputs with ggpo_add_local_input.
  *
  * GGPO_EVENTCODE_DISCONNECTED_FROM_PEER - The network connection on 
- * the other end of the network has closed.
+ * the other end of the network has closed.  Sent once per player (since
+ * 1.1.0).
  *
  * GGPO_EVENTCODE_TIMESYNC - The time synchronziation code has determined
  * that this client is too far ahead of the other one and should slow

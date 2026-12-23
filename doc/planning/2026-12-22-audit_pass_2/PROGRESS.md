@@ -101,6 +101,15 @@ Status: In review
 - [x] M6-T06: Pull-request CI green: #83, 92 checks pass; only the two
   macOS jobs failed, cancelled with no runner.
 
+- [x] M7-T01: The unacknowledged history holds 128 frames (L1, D31).
+- [x] M7-T02: A goodbye while synchronizing ends the endpoint (L2); a frame
+  delay only for players added as local (L3); one disconnect event per
+  player (L4, D32).
+- [x] M7-T03: Tests failing on `master` before each fix.
+- [x] M7-T04: Docs: Networking, API, Testing, the header comment, Developer
+  Guide EN/JA.
+- [ ] M7-T05: Pull-request CI green.
+
 ## Evidence ledger
 
 | Milestone | Command | Platform | Result |
@@ -130,6 +139,9 @@ Status: In review
 | M4 | `terraform fmt -check -recursive`, `terraform test` in each module (`hashicorp/terraform:1.9.8` in Docker) | Linux | Formatted; duckdns 3 of 3, host 19 of 19 (`host` 14, `placement_kept` 2, `placement_new_vm` 2, `placement_wrap` 1), prod 3 of 3 |
 | M4 | The same tests with `master`'s `modules/host/main.tf` and DuckDNS template | Linux | `renders_name_and_self_updating_record` fails; `a_default_plan_keeps_the_fallback_placement_and_image` fails all 4 assertions; the other 18 pass |
 | M4 | `python3 -m unittest discover -s .github/ci/tests`, then `test_matchmaking_deploy` with `master`'s template and workflows | Linux | All pass; the 5 new cases fail on `master` |
+| M7 | Three read-only reviews of `master` at `1b416db` (library; build and CI; samples and server) | Linux | Library: L1–L6, L1–L3 re-checked against the code |
+| M7 | `ctest -j2` in a Debug build (`build/audit`) | Linux (GCC 16) | 71 of 71 pass (70 before, plus `embedder_max-delay-raise`) |
+| M7 | The new sections and contract against `master`'s library (`git checkout` of `src/lib`, tests kept) | Linux | `goodbye-syncing`: no disconnect; `disconnect-once`: a second event; `delay-handle`: the unadded slot's delay accepted and the maximum refused; `max-delay-raise`: the peers finish with different checksums |
 | M5 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then with `master`'s `matchmaker.py` | Linux | 70 pass; on `master` 9 fail and 3 error (12 of the 13 new cases) |
 | M5 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` and `.h` | Linux | Passes, clock 1 ms; on `master` all 5 scripted cases fail (server full after 30 s, 500 ms gaps, no `LEAVE`, wrong size accepted, cancel while binding ignored) |
 | M5 | `vectorwar_headless_negative_contracts` with `master`'s `headless_main.cpp` | Linux | Port 70000 is accepted and the run hangs (10 s timeout); the unwritable ready file exits 1 with no output |

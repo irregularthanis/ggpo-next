@@ -588,7 +588,7 @@ spectators, `TOO_MANY_SPECTATORS` past `GGPO_MAX_SPECTATORS` (since 1.1.0 all
 synchronization or, since 1.1.0, when `input_size × num_players` exceeds 18
 bytes (a spectator receives every player's input for a frame in one buffer). The current implementation does not validate `player->size`.
 
-Sources: [`Peer2PeerBackend::AddPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L351-L369)
+Sources: [`Peer2PeerBackend::AddPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L352-L371)
 and [`SyncTestBackend::AddPlayer()`](../../src/lib/ggpo/backends/synctest.cpp#L68-L76).
 
 #### `ggpo_set_frame_delay`
@@ -621,13 +621,14 @@ any delay, and a large one failed an assertion in the input queue.
 Frame Perfect keeps it from 0 to 4.
 
 **Returns:** P2P returns `GGPO_OK`; `INVALID_PLAYER_HANDLE` for an
-out-of-range handle and, since 1.1.0, for a remote player (1.0.0 accepted it
-and later failed an assertion); since 1.1.0 `INVALID_REQUEST` for a negative
+out-of-range handle and, since 1.1.0, for any player not added as local: a
+remote player (1.0.0 accepted it and later failed an assertion) or a slot not
+added yet; since 1.1.0 `INVALID_REQUEST` for a negative
 delay (1.0.0 accepted it, which moves inputs to frames already played) or one
 above the session's maximum; spectator and SyncTest sessions return
 `UNSUPPORTED`; null returns `INVALID_SESSION`.
 
-Source: [`Peer2PeerBackend::SetFrameDelay()`](../../src/lib/ggpo/backends/p2p.cpp#L678-L700).
+Source: [`Peer2PeerBackend::SetFrameDelay()`](../../src/lib/ggpo/backends/p2p.cpp#L686-L709).
 
 #### `ggpo_set_max_frame_delay`
 
@@ -640,7 +641,7 @@ GGPOErrorCode ggpo_set_max_frame_delay(
 Since 1.1.0. Sets the largest delay `ggpo_set_frame_delay` accepts in this
 session, from 0 to `GGPO_MAX_FRAME_DELAY` (60). A session starts at
 `GGPO_DEFAULT_MAX_FRAME_DELAY` (30). It may be called at any time, but not
-below a local player's current delay.
+below a local player's current delay (only players added as local count).
 
 Peers do not need to agree on it. A receiver checks a peer's first input
 frame, which is that peer's delay, against the fixed `GGPO_MAX_FRAME_DELAY`,
@@ -651,7 +652,7 @@ so a peer on 1.0.0 with a delay above 60 cannot play with 1.1.0
 range or below a local player's current delay; spectator and SyncTest
 sessions return `UNSUPPORTED`; null returns `INVALID_SESSION`.
 
-Source: [`Peer2PeerBackend::SetMaxFrameDelay()`](../../src/lib/ggpo/backends/p2p.cpp#L702-L717).
+Source: [`Peer2PeerBackend::SetMaxFrameDelay()`](../../src/lib/ggpo/backends/p2p.cpp#L711-L726).
 
 ### Per-frame execution
 
@@ -678,7 +679,7 @@ SyncTest can return `NOT_SYNCHRONIZED`, and since 1.1.0 `INVALID_REQUEST` when
 the input would end past its 18-byte frame buffer. The spectator backend accepts this call
 as a no-op; spectator applications should not submit local input.
 
-Source: [`Peer2PeerBackend::AddLocalInput()`](../../src/lib/ggpo/backends/p2p.cpp#L371-L428).
+Source: [`Peer2PeerBackend::AddLocalInput()`](../../src/lib/ggpo/backends/p2p.cpp#L373-L430).
 
 #### `ggpo_synchronize_input`
 
@@ -706,7 +707,7 @@ for a null `values`; P2P and spectator sessions also for a `size` below input
 size × players, and SyncTest for a negative `size` (1.0.0 failed an assertion
 or wrote past the buffer). Null returns `INVALID_SESSION`.
 
-Sources: [`Peer2PeerBackend::SyncInput()`](../../src/lib/ggpo/backends/p2p.cpp#L442-L461)
+Sources: [`Peer2PeerBackend::SyncInput()`](../../src/lib/ggpo/backends/p2p.cpp#L444-L463)
 and [`SpectatorBackend::SyncInput()`](../../src/lib/ggpo/backends/spectator.cpp#L67-L98).
 
 #### `ggpo_advance_frame`
@@ -740,7 +741,7 @@ does not guarantee that it blocks for exactly that duration.
 **Returns:** `GGPO_OK`, or `INVALID_SESSION` for null.
 
 Source: [`ggpo_idle()`](../../src/lib/ggpo/main.cpp#L112-L119) and
-[`Peer2PeerBackend::DoPoll()`](../../src/lib/ggpo/backends/p2p.cpp#L209-L277).
+[`Peer2PeerBackend::DoPoll()`](../../src/lib/ggpo/backends/p2p.cpp#L210-L278).
 
 ### Connection management and diagnostics
 
@@ -753,7 +754,9 @@ GGPOErrorCode ggpo_disconnect_player(
 ```
 
 Records a local disconnect decision, synchronizes it to the appropriate frame,
-and emits `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`. Disconnecting the local
+and emits `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`. The event comes once per
+player: since 1.1.0 a later peer report of a lower frame for that player
+re-simulates from there without a second event. Disconnecting the local
 slot causes the P2P backend to disconnect its initialized remote endpoints.
 
 **Returns:** P2P returns `GGPO_OK`, `INVALID_PLAYER_HANDLE`, or
@@ -761,7 +764,7 @@ slot causes the P2P backend to disconnect its initialized remote endpoints.
 `INVALID_SESSION`. SyncTest currently inherits a successful no-op and should
 not use this operation.
 
-Source: [`Peer2PeerBackend::DisconnectPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L596-L626).
+Source: [`Peer2PeerBackend::DisconnectPlayer()`](../../src/lib/ggpo/backends/p2p.cpp#L598-L628).
 
 #### `ggpo_get_network_stats`
 
@@ -779,7 +782,7 @@ estimated ping, sent bandwidth, and local/remote frame advantage.
 `UNSUPPORTED`; null returns `INVALID_SESSION`. SyncTest currently reports
 success without populating statistics, so only use this function with P2P.
 
-Source: [`Peer2PeerBackend::GetNetworkStats()`](../../src/lib/ggpo/backends/p2p.cpp#L661-L676).
+Source: [`Peer2PeerBackend::GetNetworkStats()`](../../src/lib/ggpo/backends/p2p.cpp#L669-L684).
 
 #### `ggpo_set_disconnect_timeout`
 
@@ -799,7 +802,7 @@ keep their value, and future players and spectators inherit the stored value.
 **Returns:** `GGPO_OK` for P2P, `UNSUPPORTED` for spectator/SyncTest, or
 `INVALID_SESSION` for null.
 
-Source: [`Peer2PeerBackend::SetDisconnectTimeout()`](../../src/lib/ggpo/backends/p2p.cpp#L719-L729).
+Source: [`Peer2PeerBackend::SetDisconnectTimeout()`](../../src/lib/ggpo/backends/p2p.cpp#L728-L738).
 
 #### `ggpo_set_disconnect_notify_start`
 
@@ -818,7 +821,7 @@ spectators the same way as the disconnect timeout.
 **Returns:** `GGPO_OK` for P2P, `UNSUPPORTED` for spectator/SyncTest, or
 `INVALID_SESSION` for null.
 
-Source: [`Peer2PeerBackend::SetDisconnectNotifyStart()`](../../src/lib/ggpo/backends/p2p.cpp#L731-L741).
+Source: [`Peer2PeerBackend::SetDisconnectNotifyStart()`](../../src/lib/ggpo/backends/p2p.cpp#L740-L750).
 
 #### `ggpo_log` and `ggpo_logv`
 
@@ -1002,7 +1005,7 @@ Source: [`Peer2PeerBackend`](../../src/lib/ggpo/backends/p2p.cpp) and
 | `SYNCHRONIZING_WITH_PEER` | Handshake progress | `synchronizing.player/count/total` |
 | `SYNCHRONIZED_WITH_PEER` | One peer finished synchronization | `synchronized.player` |
 | `RUNNING` | All required peers are ready | none |
-| `DISCONNECTED_FROM_PEER` | Peer is no longer participating | `disconnected.player` |
+| `DISCONNECTED_FROM_PEER` | Peer is no longer participating; once per player since 1.1.0 | `disconnected.player` |
 | `TIMESYNC` | Local client is sufficiently ahead to consider pausing | `timesync.frames_ahead` |
 | `CONNECTION_INTERRUPTED` | No packet within notification threshold | player and remaining timeout |
 | `CONNECTION_RESUMED` | Packets resumed before final disconnect | `connection_resumed.player` |
