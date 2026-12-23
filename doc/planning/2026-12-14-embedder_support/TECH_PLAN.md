@@ -470,7 +470,7 @@ the bytes that make it work.
 
 ## Decisions
 
-Every recommendation was accepted by the owner: D1–D7 on 2026-12-14, D2 revised the same day, D1 revised on 2026-12-20, D8 on 2026-12-23.
+Every recommendation was accepted by the owner: D1–D7 on 2026-12-14, D2 revised the same day, D1 revised on 2026-12-20, D8 and D9 on 2026-12-23.
 
 | # | Question | Recommendation | Owner's decision |
 | --- | --- | --- | --- |
@@ -483,6 +483,7 @@ Every recommendation was accepted by the owner: D1–D7 on 2026-12-14, D2 revise
 | D6 | glibc ceiling of the Linux package | Lower the Linux support plan's 2.39 to 2.35 (Ubuntu 22.04 LTS base image). A widening: everything that runs `v1.0.0` still runs, and Ubuntu 22.04, Mint 21 and Debian 12 are added. Cost: the older image's compiler, and the audit set to 2.35. | Accepted |
 | D7 | Pinned and minimum Android NDK | Not a floor change (API 21 stays): carry out the Android support plan's pin of the newest NDK LTS (r27), which the workflows never applied; the minimum consumer NDK is the same LTS. | Accepted |
 | D8 | Release notes for 1.1.0 | A short "What changes in 1.1.0" section at the top of `.github/release-notes.md` with the main behavior changes, linking the Developer Guide's "Upgrading from 1.0.0" table, rather than the whole list or a link alone; the next release replaces the section (owner, 2026-12-23). The file keeps no table of contents (the audit plan's D6) | Accepted |
+| D9 | macOS CI while GitHub gives this account no macOS runners (since 2026-12-21; none at all after 05:59 UTC on 2026-12-23, $0 billed, Actions operational) | Continue with the macOS jobs excused: the aggregates already waive jobs cancelled with no runner. Tests of the changes since #89 on macOS wait for runners to come back; packaging the release still needs one, since the publish job depends on both macOS packages (owner, 2026-12-23) | Accepted |
 
 ## Rollout
 

@@ -147,10 +147,12 @@ modal dialog there.
   "What changes in 1.1.0" section that links the Developer Guide's
   "Upgrading from 1.0.0" table; the next release replaces that section (D8).
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
-- [ ] M6-T05: macOS CI passes on the release commit. No macOS runner has
+- [ ] M6-T05: macOS CI is excused for now (D9): no macOS runner has
   started since [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)
-  (#89 stacked on #88, 2026-12-23 05:59 UTC): arm64 tests passed, Intel failed
-  on the Python path. #89's fix for it and #90–#94 have not run on macOS.
+  (#89 stacked on #88, 2026-12-23 05:59 UTC), where arm64 tests passed and
+  Intel failed on the Python path. #89's fix for it and #90–#94 have not run
+  on macOS. The release's `package-macos` and `package-vectorwar-macos` jobs,
+  which the publish job needs, still need a macOS runner.
 
 ### Upkeep
 
