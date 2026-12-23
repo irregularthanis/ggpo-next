@@ -284,6 +284,68 @@ leaves as the handshake ends is reported, and each departure once. L5: its
 first `ggpo_set_frame_delay` should stay checked against the error code, as
 1.1.0 refuses values above the session maximum.
 
+### M8: build and CI, fourth audit
+
+Numbered as in the fourth audit's build and CI review (B1–B10). B1, a release
+dry run before the tag, and B6, the versioned names, belong to the release
+pull request.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Owner approval (B2) | A required `Fork owner approval` check from `owner-approval.yml`. A pull request runs its own copy of that workflow, so it could change the check or add a passing job of the same name; the docs said an approval survived pushes, but the ruleset dismissed it | A second ruleset, `Owner approval`: one approving review, dismissed on push, the owner as bypass actor; the workflow, its script and tests are removed (D33, D34) |
+| The cancel annotation (B3) | Searched anywhere in an annotation | The whole annotation must be GitHub's message |
+| macOS job time limits (B3) | Six macOS jobs on GitHub's 360-minute default | 60 minutes, as the network diagnostics build; a rule test covers every macOS job |
+| A flavor passed with a changed `BUILD_SHARED_LIBS` (B4) | The CMake comment said it won; the reset overrode it | Comment and guides say the reset wins; `shared-libs` checks it (D35) |
+| The DEB's `libc6` minimum (B5) | Only its presence was checked | Compared with the newest `GLIBC_` the library uses and the release ceiling |
+| `/MT` embedding (B7) | Only a `/MT` consumer of an installed SDK was tested | `cmake_embed-mt_contract` on MSVC: a `/MT` parent embeds static GGPO and links |
+| macOS Intel test runners (found by #89's CI) | Since #84, `tests/CMakeLists.txt` replaced the workflow's bare `python3` with the arm64 build machine's Homebrew path, so 35 of 71 tests were "Not Run" on Intel runners | A `PYTHON_EXECUTABLE` passed in wins; `cmake_python_contract` checks it |
+| Infrastructure PR paths (B9) | Without the public game's harness | Unchanged: PR runs do not play the game, and the platform builds' CTest tests the harness |
+| `VW_MATCHMAKING_HOST` port (B10) | Assumes 7100 | Left to M9 with the samples |
+
+```mermaid
+flowchart LR
+    PR(["outside PR"]) --> Checks["checks ruleset<br/>(no bypass)"]
+    PR --> Approval["Owner approval ruleset<br/>1 review, dismissed on push"]
+    Own(["owner's PR"]) --> Checks
+    Own --> Bypass["bypass at merge<br/>(this ruleset only)"]
+```
+
+Frame Perfect: nothing here changes the library. `embed-mt` covers its FBNeo
+`/MT` build. B8: when GGPO is embedded with both flavors, `GGPO::GGPO` is the
+shared library; the port should set `BUILD_SHARED_LIBS` to `OFF` before
+`add_subdirectory`, or link `GGPO::static`, to link GGPO in statically.
+
+### M9: samples and server, fourth audit
+
+Numbered as in the fourth audit's samples and server review (S1–S9), plus
+B10 from the build and CI review.
+
+| Case | Before | After |
+| --- | --- | --- |
+| A rate-limited `JOIN` (S1) | Did not refresh the player, who re-sends once a second while limited, so it could expire while still sending | Counts as seen |
+| A spoofed flood (S2) | Undocumented | Matchmaking says what players see (rate limited, or no answer once 65,536 forged sources fill the table); a return-routability cookie is planned after 1.1.0 (D38) |
+| A `JOIN` while the server is full (S3) | Left an empty group behind for each new lobby code | No group until a member joins |
+| Win32 spectating (S4) | Asked for `NUM_PLAYERS` arguments, so 3 or 4 players could not be spectated | One shared parser: the word and the host |
+| No relay ports free (S5) | "Server full" to every member, which ends matchmaking on 1.1.0 clients | `ERROR_RELAY_BUSY` (4) to the sender only; the group waits and retries; the client keeps waiting and says so on timeout (D37) |
+| A `JOIN` reordered after its `LEAVE` (S6) | Queued the player again | Ignored for 2 s; remembered only for a real withdrawal |
+| The headless ready file (S7) | A failed removal was not retried; a failure streak survived the paths unsettling | `vw_ready_file.h`: both retried, each streak on its own 2 s budget |
+| GUI ports and `spectate` (S8) | Ports above 65535 wrapped; Win32 matched `spectate` case-sensitively | 1 to 65535; any case (`VwParsePort`, `VwIsSpectate`) |
+| Docs and counts (S9) | internet_play lacked `LEAVE` and said "per source"; `WAITING` counted stale members between sweeps | Corrected; `WAITING` counts members seen within 2 s; a new LEAVE-vector check |
+| The public host's port (B10) | Releases pass the host alone, so clients rely on 7100 | `test_matchmaking_port` keeps the client, server and Terraform defaults equal |
+
+```mermaid
+flowchart LR
+    Full["group full"] --> Ports{"relay<br/>ports?"}
+    Ports -- yes --> Match["MATCH to all"]
+    Ports -- "no (now)" --> Busy["RELAY_BUSY to the sender;<br/>group waits, next JOIN retries"]
+    Ports -- "no (before)" --> AllFull["SERVER_FULL to all;<br/>1.1.0 clients stop"]
+```
+
+Frame Perfect: nothing here ships in the library. Its own server and client
+can take the same lessons: "relay busy" apart from "server full", a guard
+against a `JOIN` that overtakes its `LEAVE`, and a limited request still
+counting as alive.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -317,6 +379,8 @@ skipped frames when the delay rises, among others).
 | Goodbye while synchronizing (L2) | Vendored goodbye-on-close patch | A peer that closes as the handshake ends is reported instead of hanging |
 | Delay only for local players (L3) | Sets it on its local handles | None |
 | One disconnect event per player (L4) | Handles `DISCONNECTED_FROM_PEER` in 3–4 player games | No second event for the same player |
+| Embedded flavor (B8) | Embeds GGPO with `add_subdirectory` | Set `BUILD_SHARED_LIBS` to `OFF` first, or link `GGPO::static`; `GGPO::GGPO` is shared when both flavors build |
+| `/MT` embedding (B7) | FBNeo builds `/MT` | Now tested on MSVC |
 
 ## Tests
 
@@ -330,6 +394,8 @@ skipped frames when the delay rises, among others).
 | M3 | New `.github/ci/tests` files (`test_rendezvous_cleanup_steps`, `test_owner_approval`, `test_peer_timeouts`, `test_run_cancelled_flag`, `test_ci_checks_fail`) and cases in `test_affected_areas`, `test_infrastructure_paths`, `test_sdl2_pin`; new `tests/e2e` cases for the cleanup, the pair release, the shared public-game wait and its environments, and `build_platform`; each failing on `master` |
 | M4 | `terraform test`: `placement_kept` (a fallback VM keeps its placement and image), `placement_new_vm` and `placement_wrap` (the host runs that place a new VM, moved to files of their own, D25), `rejects_an_inverted_relay_range`, and the DuckDNS script assertions (D24); new `.github/ci/tests/test_matchmaking_deploy.py` runs the update script with a fake `curl` and checks the deploy workflow; each failing on `master` except the inverted range, which is coverage only |
 | M7 | `robustness_contract` sections `goodbye-syncing` and `disconnect-once`; `public_api_contract` section `delay-handle`; embedder contract `max-delay-raise` (app peer build, new `GGPO_SMOKE_MAX_DELAY`); each failing on `master` |
+| M8 | `.github/ci/tests`: `test_macos_timeouts` (new), `test_deb_glibc` (new), `test_only_githubs_whole_message_waives` in `test_runner_availability`; `cmake_shared-libs_contract` (two new checks, coverage of the doc fix) `cmake_embed-mt_contract` (MSVC, coverage) and `cmake_python_contract`; the rule tests and `python` fail on `master` |
+| M9 | Server: `FourthAudit` (5 cases, each failing on `master`) and two changed expectations (D36); client: relay busy in `net_proxy_tool --client-errors` (fails with `master`'s client); `CheckCommandLine` in `vectorwar_start_form_contract` and the new `vectorwar_ready_file_contract` (new helpers; the old parsing and loop are in the diff); `vectorwar_net_contract`'s LEAVE-vector check; `test_matchmaking_port` (coverage) |
 | M5 | Server: `Leaving`, `SharedAddress` and `FloodCost` cases and a `LEAVE` codec case (12 of 13 fail on `master`; the nonce check is coverage); client: `net_proxy_tool --client-errors` against a scripted lobby (5 cases fail on `master`), the clock check (fails only with `GetTickCount`, so on Windows), `TestLeave` in `vectorwar_net_contract`; frontends: `CheckSessionCounts` in `vectorwar_start_form_contract`; headless: ports and the ready file in `vectorwar_headless_negative_contracts` (both fail on `master`) |
 
 ## Decisions
@@ -353,7 +419,7 @@ skipped frames when the delay rises, among others).
 | D15 | The RPM is packed from a second install with `lib64`; DEB, tarball and source installs keep `lib` (owner) | Fedora-correct without changing anyone else's layout |
 | D16 | Drop `/GL` and `/GS-`; document separate Debug and Release prefixes, no `d` postfix (owner) | A static library for any VS 2022+ toolset, stack cookies on, no renamed files |
 | D17 | Hidden visibility on ELF and Mach-O (owner) | Only the API is exported, as on Windows; a game's `Log()` no longer clashes |
-| D18 | Owner approval counts the owner's latest deciding review; pushes keep it (owner) | "Active" approval, without a re-approval for every push |
+| D18 | Owner approval counts the owner's latest deciding review; pushes keep it (owner). Superseded by D33: the ruleset already dismissed approvals on push | "Active" approval, without a re-approval for every push |
 | D19 | Role 1 keeps one timer for the wait and the match; only its message changes (owner) | D4 stands |
 | D20 | `Repository rules` stays optional (owner) | AGENTS.md says not to merge while it is red |
 | D21 | The changed expectation in `test_server_and_infrastructure` (matchmaking server areas) | It asserted the routing this fix changes; a new test covers each platform. Flagged as an exception to "add, never replace" |
@@ -367,4 +433,10 @@ skipped frames when the delay rises, among others).
 | D30 | GGPO's failed bind stays an `ASSERT`; documented as a limit | A library change; open: owner to decide whether it becomes an error code |
 | D31 | The unacknowledged history grows from 64 to 128 frames; `GGPO_MAX_FRAME_DELAY` stays 60 (owner) | Keeps the API's documented range; 60 padding frames plus the frames sent before the first acknowledgement fit with room |
 | D32 | `DISCONNECTED_FROM_PEER` is sent once per player; a later, lower report only re-simulates | The event means "this player left", which happens once; documented in the header and API |
+| D33 | Approval is a ruleset: `Owner approval` requires one approving review, dismissed on push, with the owner (admin role) as its only bypass actor; the checks ruleset keeps no bypass (owner) | A check a pull request can run its own copy of cannot gate it; GitHub's own review rule can |
+| D34 | `owner-approval.yml`, `owner_approval.py` and `test_owner_approval.py` are removed; `affected_areas.py` keeps the workflow's entry | The code they tested is gone. Flagged as an exception to "add, never replace"; the entry keeps `test_affected_areas`' assertion |
+| D35 | A changed `BUILD_SHARED_LIBS` keeps overriding a `GGPO_BUILD_*` passed in the same configure; the comment and guides now say so | CMake cannot tell a value passed now from a cached one, so "the explicit one wins" would misfire when the same value is passed again |
+| D36 | Two server test expectations changed: `test_no_relay_ports_…` now expects relay busy to the sender, and `test_leave_after_match_…` expects a `JOIN` with the left nonce to be ignored; each keeps its intent and gains a new check | They asserted the behavior S5 and S6 remove. Flagged as an exception to "add, never replace" |
+| D37 | `ERROR_RELAY_BUSY` (4), additive: older clients ignore an unknown code and keep waiting | The server had no way to say "try again" for a full relay pool without ending matchmaking |
+| D38 | A spoofed flood is documented, not fixed; the return-routability cookie is a protocol change after 1.1.0 (owner) | Forged sources can always empty a bucket; only a cookie stops it |
 | D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |

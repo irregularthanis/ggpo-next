@@ -54,6 +54,19 @@ bool VwStartFormArgs(const VwStartForm &form, VwStartMode mode, VwStartArgs *arg
 #define VW_MAX_SPECTATORS 32
 bool VwValidSessionCounts(int num_players, int num_spectators);
 
+/* Since the fourth audit pass, shared by the Win32 and SDL command lines. */
+/* A port: decimal digits only, 1 to 65535 (before, 70000 wrapped to 4464). */
+bool VwParsePort(const char *text, unsigned short *port);
+/* HOST:PORT, split at the last colon; HOST non-empty and shorter than
+ * host_size. */
+bool VwParseRemote(const char *text, char *host, size_t host_size, unsigned short *port);
+/* "spectate" in any case (Win32 compared it case-sensitively). */
+bool VwIsSpectate(const char *word);
+/* The arguments after NUM_PLAYERS: spectate mode takes exactly the word and
+ * the host (Win32 asked for NUM_PLAYERS of them, so it could not spectate 3
+ * or 4 players); play takes one per player plus up to 32 spectators. */
+bool VwValidCommandLine(int num_players, int remaining, bool spectate);
+
 /* "Waiting for players... 2 of 4" for the matchmaking screens. */
 void VwStartWaitingText(int joined, int group_size, char *out, size_t length);
 

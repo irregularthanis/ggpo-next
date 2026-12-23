@@ -13,8 +13,14 @@ members holding a live session's token are answered, and the reply is the
 request's size.
 
 A waiting player is dropped by ``LEAVE`` or when it has not re-sent ``JOIN``
-for ``WAITING_EXPIRY_S`` (clients re-send every 500 ms), and only members
-seen within that time are matched.
+for ``WAITING_EXPIRY_S`` (clients re-send every 500 ms, every second while
+rate limited; a limited ``JOIN`` still counts), and only members seen within
+that time are matched. A ``JOIN`` that arrives after its own ``LEAVE`` is
+ignored for that long, so a reordered datagram cannot queue the player again.
+
+A group that fills while every relay port is taken keeps waiting: the
+sender of the completing ``JOIN`` gets ``ERROR_RELAY_BUSY`` and the next
+``JOIN`` tries again.
 
 Requests are rate limited per client (IP and port) and per IP, so players
 behind one carrier-grade NAT can queue together. The bucket table is capped,
@@ -91,6 +97,7 @@ class Matchmaker:
         self._buckets = {}              # (ip, port) -> _TokenBucket
         self._ip_buckets = {}           # ip -> _TokenBucket
         self._candidates = {}           # session token -> _Candidates
+        self._left = {}                 # address -> (nonce, until) after a LEAVE
         self._swept = None
 
     @property
@@ -112,7 +119,7 @@ class Matchmaker:
             return []
         if (message_type == protocol.LEAVE and version == protocol.VERSION
                 and len(data) == protocol.LEAVE_SIZE):
-            return self._withdraw(data, address)
+            return self._withdraw(data, address, now)
         if (message_type == protocol.PEERS_REQUEST and version == protocol.PEERS_VERSION
                 and len(data) == protocol.PEERS_SIZE):
             return self._peers(data, address, now)
@@ -130,10 +137,18 @@ class Matchmaker:
         except protocol.ProtocolError:
             return []
 
+        left = self._left.get(address)
+        if left is not None and left[0] == join.nonce and now <= left[1]:
+            return []                               # Sent before its own LEAVE.
+
         admitted = self._admit(address, now)
         if admitted is None:
             return []                               # Bucket table full.
         if not admitted:
+            # Still alive: a limited client re-sends only once a second.
+            waiting = self._waiting_client(address)
+            if waiting is not None and waiting.nonce == join.nonce:
+                waiting.last_seen = now
             return [(protocol.encode(protocol.Error(join.nonce, protocol.ERROR_RATE_LIMITED)), address)]
 
         assignment = self._assigned.get(address)
@@ -145,13 +160,15 @@ class Matchmaker:
         key = (join.lobby, join.group_size)
         if self._member_of.get(address) not in (None, key):
             self._leave(address)                    # Changed lobby or group size.
-        group = self._groups.setdefault(key, OrderedDict())
-        client = group.get(address)
+        group = self._groups.get(key)
+        client = group.get(address) if group is not None else None
         if client is not None and client.nonce == join.nonce:
             client.last_seen = now
         else:
             if client is None and len(self._member_of) >= MAX_WAITING:
                 return [(protocol.encode(protocol.Error(join.nonce, protocol.ERROR_SERVER_FULL)), address)]
+            if group is None:
+                group = self._groups[key] = OrderedDict()  # Only for a member.
             group.pop(address, None)
             group[address] = _Client(join.nonce, join.platform, now)
             self._member_of[address] = key
@@ -161,8 +178,15 @@ class Matchmaker:
             for stale in [a for a, c in group.items() if now - c.last_seen > WAITING_EXPIRY_S]:
                 self._leave(stale)
         if len(group) < join.group_size:
-            return [(protocol.encode(protocol.Waiting(join.nonce, len(group), join.group_size)), address)]
-        return self._start(key, group, now)
+            # Counted like matching: only members seen within the expiry
+            # (before audit pass 4, stale ones too until the next sweep).
+            fresh = sum(1 for c in group.values() if now - c.last_seen <= WAITING_EXPIRY_S)
+            return [(protocol.encode(protocol.Waiting(join.nonce, fresh, join.group_size)), address)]
+        return self._start(key, group, now, address, join.nonce)
+
+    def _waiting_client(self, address):
+        key = self._member_of.get(address)
+        return self._groups[key][address] if key is not None else None
 
     def _admit(self, address, now):
         """Take a token from the client's and its IP's buckets: True, False
@@ -177,26 +201,33 @@ class Matchmaker:
             ip = self._ip_buckets[address[0]] = _TokenBucket(now, IP_RATE_PER_SECOND, IP_RATE_BURST)
         return client.take(now) and ip.take(now)
 
-    def _withdraw(self, data, address):
+    def _withdraw(self, data, address, now):
         try:
             leave = protocol.decode(data)
         except protocol.ProtocolError:
             return []
+        withdrew = False
         key = self._member_of.get(address)
         if key is not None and self._groups[key][address].nonce == leave.nonce:
             self._leave(address)
+            withdrew = True
         assignment = self._assigned.get(address)
         if assignment is not None and assignment.nonce == leave.nonce:
             del self._assigned[address]
+            withdrew = True
+        if withdrew:
+            # Remembered only for a real withdrawal, so a spoofed LEAVE
+            # cannot grow the table.
+            self._left[address] = (leave.nonce, now + WAITING_EXPIRY_S)
         return []                                   # Never answered.
 
-    def _start(self, key, group, now):
+    def _start(self, key, group, now, sender, nonce):
         members = list(group.items())[:key[1]]
         session = self._relay.allocate(len(members), now)
         if session is None:
-            # No relay ports: everyone keeps waiting and is told why.
-            return [(protocol.encode(protocol.Error(c.nonce, protocol.ERROR_SERVER_FULL)), a)
-                    for a, c in members]
+            # No relay ports: the group keeps waiting and the next JOIN tries
+            # again. Only the sender is told, so one datagram gets one reply.
+            return [(protocol.encode(protocol.Error(nonce, protocol.ERROR_RELAY_BUSY)), sender)]
         platforms = tuple(client.platform for _, client in members)
         self._candidates[session.token] = _Candidates([None] * len(members), [None] * len(members))
         replies = []
@@ -252,6 +283,8 @@ class Matchmaker:
             self._leave(address)
         for address in [a for a, s in self._assigned.items() if now > s.expires]:
             del self._assigned[address]
+        for address in [a for a, (_, until) in self._left.items() if now > until]:
+            del self._left[address]
         for table in (self._buckets, self._ip_buckets):
             for source in [s for s, b in table.items() if now - b.updated > BUCKET_IDLE_S]:
                 del table[source]

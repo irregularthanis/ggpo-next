@@ -22,12 +22,9 @@ static void Syntax(const char *program)
 
 static bool ParseRemote(const char *argument, GGPOPlayer *player)
 {
-   char address[128];
    unsigned short port = 0;
-   if (sscanf(argument, "%127[^:]:%hu", address, &port) != 2) return false;
-   if (strlen(address) >= sizeof(player->u.remote.ip_address)) return false;
-   snprintf(player->u.remote.ip_address,
-            sizeof(player->u.remote.ip_address), "%s", address);
+   if (!VwParseRemote(argument, player->u.remote.ip_address,
+                      sizeof(player->u.remote.ip_address), &port)) return false;
    player->u.remote.port = port;
    return true;
 }
@@ -168,22 +165,18 @@ static int RunWithArgs(int argc, char **argv)
    typedef char vw_bounds_follow_ggpo[(VW_MAX_PLAYERS == GGPO_MAX_PLAYERS &&
                                        VW_MAX_SPECTATORS == GGPO_MAX_SPECTATORS) ? 1 : -1];
    (void)sizeof(vw_bounds_follow_ggpo);
-   const unsigned short local_port = (unsigned short)atoi(argv[1]);
+   unsigned short local_port = 0;
    const int num_players = atoi(argv[2]);
-   if (!local_port || num_players < 1 || num_players > GGPO_MAX_PLAYERS) {
-      Syntax(argv[0]);
-      return 2;
-   }
    /* Up to 32 spectators fit the player array; checked before any window. */
-   const bool spectate = argc == 5 && strcasecmp(argv[3], "spectate") == 0;
-   if (!spectate && argc >= 3 + num_players &&
-       !VwValidSessionCounts(num_players, argc - 3 - num_players)) {
+   const bool spectate = VwIsSpectate(argv[3]);
+   if (!VwParsePort(argv[1], &local_port) ||
+       !VwValidCommandLine(num_players, argc - 3, spectate)) {
       Syntax(argv[0]);
       return 2;
    }
 
    SDLVectorWarHost host;
-   if (argc == 5 && strcasecmp(argv[3], "spectate") == 0) {
+   if (spectate) {
       GGPOPlayer remote;
       memset(&remote, 0, sizeof(remote));
       if (!ParseRemote(argv[4], &remote)) {

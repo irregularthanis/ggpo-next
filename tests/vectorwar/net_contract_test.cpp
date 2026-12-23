@@ -240,6 +240,7 @@ int main()
 {
    const int vectors = CheckProtocolVectors();
    CHECK(vectors >= 13, "all shared vectors present");
+   CHECK(vectors >= 14, "the LEAVE vector is present (audit pass 4)");
    TestSipHashReference();
    TestProtocolRejections();
    TestLeave();

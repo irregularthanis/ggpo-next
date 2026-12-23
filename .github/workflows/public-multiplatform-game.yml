@@ -160,6 +160,7 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.run == 'true'
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Build the native static headless peer (universal, macOS 11)

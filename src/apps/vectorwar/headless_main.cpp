@@ -1,11 +1,13 @@
 #include "headless_host.h"
 #include "vectorwar.h"
 #include "matchmade.h"
+#include "vw_ready_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <errno.h>
 
 #if defined(_WIN32)
 #include <winsock2.h>
@@ -57,6 +59,14 @@ WriteState(const char *path, int frame, unsigned int checksum)
    fclose(output);
    return true;
 }
+
+/* The ready file on disk for VwReadyFile. */
+struct ReadyFileIo : public VwReadyFileIo {
+   explicit ReadyFileIo(const char *path) : path_(path) { }
+   virtual bool Write(int frame, unsigned int checksum) { return WriteState(path_, frame, checksum); }
+   virtual bool Remove() { return remove(path_) == 0 || errno == ENOENT; }
+   const char *path_;
+};
 
 static bool
 MarkerExists(const char *path)
@@ -185,40 +195,23 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
        * whose peers' did, therefore keeps everyone answering probes until it
        * has recovered. A direct session is always settled.
        *
-       * The file is written when its contents change, not every
-       * millisecond, and a failed write is retried: on Windows a reader or a
-       * scanner can hold the file for a moment. Only writes failing for 2 s
-       * end the run, and with a message (before 1.1.0 the first failure
-       * exited 1 silently). */
-      int written_frame = -1;
-      unsigned int written_checksum = 0;
-      bool written = false;
-      bool failing = false;
-      unsigned int failing_since = 0;
+       * The file is written when its contents change, and a failed write or
+       * removal is retried (vw_ready_file.h); only 2 s of failures end the
+       * run, with a message (before 1.1.0 the first failure exited 1
+       * silently, and before the fourth audit pass a failed removal was not
+       * retried). */
+      ReadyFileIo io(ready_path);
+      VwReadyFile ready(&io);
       while (!MarkerExists(finalize_path)) {
          VectorWar_Idle(1);
-         if (MatchmadePathsSettled(matchmade) ||
-             host->NowMs() - barrier_start > 10000) {
-            const int frame_now = VectorWar_FrameNumber();
-            const unsigned int checksum_now = VectorWar_StateChecksum();
-            if (!written || frame_now != written_frame || checksum_now != written_checksum) {
-               if (WriteState(ready_path, frame_now, checksum_now)) {
-                  written = true;
-                  written_frame = frame_now;
-                  written_checksum = checksum_now;
-                  failing = false;
-               } else if (!failing) {
-                  failing = true;
-                  failing_since = host->NowMs();
-               } else if (host->NowMs() - failing_since > 2000) {
-                  fprintf(stderr, "cannot write the ready file %s\n", ready_path);
-                  VectorWar_Exit();
-                  return 1;
-               }
-            }
-         } else if (written) {
-            remove(ready_path);
-            written = false;
+         const bool settled = MatchmadePathsSettled(matchmade) ||
+                              host->NowMs() - barrier_start > 10000;
+         if (!ready.Step(settled, VectorWar_FrameNumber(), VectorWar_StateChecksum(),
+                         host->NowMs())) {
+            fprintf(stderr, "cannot %s the ready file %s\n",
+                    ready.FailedRemoving() ? "remove" : "write", ready_path);
+            VectorWar_Exit();
+            return 1;
          }
          host->SleepMs(1);
          if (host->NowMs() - barrier_start > 15000) {

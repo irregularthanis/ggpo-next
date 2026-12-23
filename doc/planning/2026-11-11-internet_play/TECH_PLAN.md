@@ -259,7 +259,8 @@ version 1 (two-player hole punching).
 | `BIND` | client → relay port | magic, version, type, session token, sender player number, padding to `BOUND` size |
 | `BOUND` | relay port → client | magic, version, type, session token, sender player number |
 | `HELLO` | client ↔ client (direct `IP:PORT` mode only) | magic, version, type, sender nonce, sender platform code |
-| `ERROR` | server → client | magic, version, type, nonce echo, code (version mismatch, rate limited, server full); a bad group size gets no reply |
+| `ERROR` | server → client | magic, version, type, nonce echo, code (version mismatch, rate limited, server full; relay busy since the fourth audit pass of 1.1.0); a bad group size gets no reply |
+| `LEAVE` | client → server (since 1.1.0) | magic, version, type, `JOIN` nonce, padding; never answered |
 
 Rules:
 
@@ -284,7 +285,8 @@ Rules:
   (default 7101–7499, so up to 99 four-player sessions at once).
 - **State:** in memory only. Restarting the container ends sessions; players
   rejoin.
-- **Limits:** per-source rate limit on `JOIN`, maximum waiting clients,
+- **Limits:** rate limits on `JOIN` per client (IP and port) and per IP (one
+  per source IP before 1.1.0), maximum waiting clients,
   maximum concurrent sessions, per-player forwarding rate cap well above
   GGPO's needs, and no logging of addresses.
 - **Health:** answers a `JOIN` with an unknown version with `ERROR`, which
