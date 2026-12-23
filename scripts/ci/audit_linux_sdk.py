@@ -3,9 +3,18 @@
 
 import argparse
 import json
+import platform
 import re
 import subprocess
 from pathlib import Path
+
+# readelf -h "Machine:" for the host architectures packages are built on.
+ELF_MACHINES = {
+    "x86_64": "Advanced Micro Devices X86-64",
+    "aarch64": "AArch64",
+}
+# Symbols the linker defines in every shared object.
+LINKER_SYMBOLS = {"_init", "_fini", "_edata", "_end", "__bss_start"}
 
 
 # Capture one inspection command, failing if the tool reports an error.
@@ -48,7 +57,10 @@ def main():
                              "stay within --max-glibc")
     args = parser.parse_args()
 
+    # The RPM installs into lib64 (since 1.1.0); the other formats into lib.
     library_dir = args.prefix.resolve() / "lib"
+    if (args.prefix.resolve() / "lib64/cmake/GGPO").is_dir():
+        library_dir = args.prefix.resolve() / "lib64"
     shared = sorted(library_dir.glob("libGGPO.so.*.*.*"))
     static = library_dir / "libGGPO.a"
     if not shared and not static.is_file():
@@ -75,11 +87,27 @@ def main():
                                         re.MULTILINE)))
         if not exports:
             raise SystemExit(f"no public ggpo_* symbols exported by {library.name}")
+        # Since 1.1.0 the library is built with hidden visibility: nothing
+        # but the ggpo_* API is exported (1.0.0 exported about 290 symbols).
+        internal = sorted(name for name in
+                          re.findall(r"^\S*\s+[A-Za-z]\s+(\S+)$", symbols, re.MULTILINE)
+                          if not name.startswith("ggpo_") and name not in LINKER_SYMBOLS)
+        if internal:
+            raise SystemExit(f"{library.name} exports internal symbols: "
+                             + ", ".join(internal[:10]))
+        # The package is labelled with the build host's architecture.
+        expected_machine = ELF_MACHINES.get(platform.machine())
+        header = output("readelf", "-h", str(library))
+        machine = re.search(r"Machine:\s+(.*)", header).group(1).strip()
+        if expected_machine and machine != expected_machine:
+            raise SystemExit(f"{library.name} is built for {machine}, "
+                             f"not this host's {platform.machine()}")
         report.update({
             "library": library.name,
             "max_glibc_required": f"{maximum[0]}.{maximum[1]}",
             "soname": soname,
             "ggpo_exports": exports,
+            "machine": machine,
         })
     else:
         report.update({"library": static.name, "archive": True})

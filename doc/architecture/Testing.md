@@ -222,6 +222,10 @@ Actions runs it across this matrix:
 | Win32 | Shared and static | Release | Shipped configuration, 32-bit |
 | x64 | Shared and static | Debug | MSVC debug runtime checks: `/RTC1`, debug heap, checked iterators |
 
+Since 1.1.0 the x64 Release lane also builds a static SDK with
+`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` and links the consumers against it
+with `/MT`; 1.0.0 forced `/MD`, so such a link failed with `LNK2038`.
+
 GGPO's `ASSERT` is unconditional, so additional Debug variants compile the same
 checks as Release; the scheduled MSVC AddressSanitizer lane below covers memory
 errors more thoroughly than the debug runtime.
@@ -332,7 +336,13 @@ python3 scripts/linux/build_in_container.py --compiler clang --library static \
 builds [`docker/linux/Dockerfile`](../../docker/linux/Dockerfile), then runs the
 GCC and Clang lanes inside that image, each building both libraries. Each lane runs CTest,
 installs the SDK, builds and executes external C11/C++98 consumers, and audits
-the installed Linux library.
+the installed Linux library. Since 1.1.0 the audit
+([`audit_linux_sdk.py`](../../scripts/ci/audit_linux_sdk.py)) also fails when
+the library exports anything but `ggpo_*` functions or is built for another
+architecture than the host's. The GCC lane's packages put the RPM's library in
+`/usr/lib64`, and the lane installs that RPM with `dnf` in a `fedora:42`
+container, where `ldconfig` must find `libGGPO.so.1` in `/usr/lib64` (1.0.0's
+`/usr/lib` copy is not on that loader's path).
 
 Those lanes build the library without Vector War, so each lane then configures
 a second tree with `GGPO_BUILD_VECTORWAR=ON` (SDL2 from the image) and runs
@@ -605,6 +615,7 @@ libraries, which is the default.
 | `udp_send_contract` | [`udp_send_test.cpp`](../../tests/unit/udp_send_test.cpp) | A failed UDP send (would block or error) is logged and dropped, never an assertion |
 | `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 original public entry points: construction, lifecycle, null guards, config, logging; since 1.1.0 the input-size limits (18 bytes per player in P2P, `input_size × num_players` for SyncTest, spectating and spectators), the `num_players` and SyncTest `frames` ranges, null and wrong-size input buffers, a negative frame delay, a SyncTest whose saves fail on frames it never loads, and a frame counted once when it mismatches twice; the frame delay limits, `ggpo_set_max_frame_delay` and a remote handle (`frame-delay`), `GGPO_MAX_SPECTATORS` spectators and a rejected 33rd (`spectators`), and a NULL SyncTest input (`synctest-null`). A section name (`limits`, `inputs`, `failed-save`, `count-frames`, `frame-delay`, `spectators`, `synctest-null`) runs one of the 1.1.0 cases; an unknown name fails |
 | `default_build_type_contract` | [`default_build_type.py`](../../tests/contract/default_build_type.py) | Since 1.1.0 a single-config configure without `CMAKE_BUILD_TYPE` is `Release`; multi-config generators keep none (native builds only) |
+| `cmake_<section>_contract` | [`cmake_contract.py`](../../tests/contract/cmake_contract.py) | Since 1.1.0, one test per section (native builds only): `embed`, a parent project's `add_subdirectory` keeps its build type, configuration types, CPack name and tests, gets no GGPO install rules, and links `GGPO::GGPO`; `shared-libs`, setting, flipping and removing `BUILD_SHARED_LIBS` in one build directory resets the flavors, and an explicit `GGPO_BUILD_STATIC=OFF` stays; `sdk-off`, `GGPO_BUILD_SDK=OFF` builds the headless Vector War against an installed SDK; `check-deps`, `ggpo_check` depends on every program a registered test runs (from `--graphviz`, CMake 3.17+). Each failed on the CMake files before 1.1.0's build fixes |
 | `fake_platform_conformance` | [`platform_conformance_test.cpp`](../../tests/platform/conformance/platform_conformance_test.cpp) | The shared adapter conformance contract against the fake adapter |
 | `vectorwar_state_contract` | [`gamestate_contract_test.cpp`](../../tests/vectorwar/gamestate_contract_test.cpp) | Vector War simulation hits the canonical checkpoints over 180 frames |
 | `vectorwar_gameplay_contract` | [`gameplay_determinism_test.cpp`](../../tests/vectorwar/gameplay_determinism_test.cpp) | Vector War starts and initialization are identical on every platform |
@@ -627,7 +638,7 @@ cannot reach the build host's loopback server.
 | Layer | Contract | Source | Runs against |
 | --- | --- | --- | --- |
 | Public ABI | Public sizes, offsets, enum values, callback order, and DLL/shared-object exports | [`public_layout.cpp`](../../tests/baseline/windows/public_layout.cpp), [`exports-x64.txt`](../../tests/baseline/windows/exports-x64.txt), [`linux/exports.txt`](../../tests/baseline/linux/exports.txt) | Compiled header, shared DLL and `libGGPO.so` |
-| Installed consumers | C11 and C++98 programs build and run from installed files for every linkage: default, `GGPO_USE_STATIC=ON`, and `GGPO::shared`; each binary's real runtime dependency is checked | [`tests/consumer`](../../tests/consumer/CMakeLists.txt), [`verify_consumers.py`](../../tests/consumer/verify_consumers.py) | Installed header plus shared and static libraries |
+| Installed consumers | C11 and C++98 programs build and run from installed files for every linkage: default, `GGPO_USE_STATIC=ON`, and `GGPO::shared`; each binary's real runtime dependency is checked. Since 1.1.0 a shared library (`plugin.c`) links GGPO too, which needs a position-independent `libGGPO.a`; the SDK may install into `lib` or `lib64` | [`tests/consumer`](../../tests/consumer/CMakeLists.txt), [`verify_consumers.py`](../../tests/consumer/verify_consumers.py) | Installed header plus shared and static libraries |
 | Wire layout | Packed `UdpMsg` sizes, offsets, and representative packet lengths | [`packet_layout.cpp`](../../tests/baseline/windows/packet_layout.cpp) | Internal protocol structures on Windows, Linux, MinGW, Android and macOS |
 | Portable core | Queue prediction, rollback/replay, time sync, containers, and bit encoding | [`tests/unit`](../../tests/unit/input_queue_test.cpp) | Production algorithms with deterministic state |
 | Public API | Session construction, lifecycle, null guards, configuration, and logging | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | Production backends with fake services |

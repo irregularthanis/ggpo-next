@@ -50,6 +50,7 @@ GGPOネットワークライブラリ開発者ガイドは、アプリケーシ�
     - [プラットフォームごとの静的リンクと動的リンク](#static-versus-dynamic-on-each-platform)
   - [CMakeを使わないリンク](#linking-without-cmake)
   - [ビルドオプション](#build-options)
+  - [別のCMakeプロジェクトにGGPOを追加する](#add-ggpo-to-another-cmake-project)
   - [浮動小数点の決定性](#floating-point-determinism)
   - [配布とライセンス](#deployment-and-license)
   - [単体のVector Warサンプルを実行する](#run-the-standalone-vector-war-sample)
@@ -138,7 +139,7 @@ GGPOは5つのプラットフォームをサポートしています。以下に
 <a id="windows-with-msvc"></a>
 ### Windows（MSVC）
 
-Visual Studioのアプリケーション、およびDLLをリンクするclang-clのアプリケーション向けです。静的ライブラリは`/GL`（リンク時コード生成）でコンパイルされているため、リンクできるのはVisual Studio 2022（ツールセットv143）以降のMSVCリンカーだけです。`lld-link`や古いVisual Studioではリンクできません。
+Visual Studioのアプリケーション、およびDLLをリンクするclang-clのアプリケーション向けです。静的ライブラリはVisual Studio 2022（ツールセットv143）以降のMSVCリンカーでリンクできます。1.1.0以降は`/GL`（リンク時コード生成）なしでコンパイルされるため、リリースをビルドしたツールセットと同じバージョンである必要はなくなりました。
 
 <a id="msvc-release-sdk"></a>
 #### MSVC: リリースSDK
@@ -171,7 +172,7 @@ cmake --build build --config Release --parallel
 cmake --install build --config Release --prefix C:/ggpo-sdk
 ```
 
-32ビットSDKの場合は`-A x64`を`-A Win32`に変更します。インストール先には`GGPO.dll`（とインポートライブラリ`GGPO.lib`）と`libGGPO.lib`の両方が含まれます。Debug SDKには`--config Debug`を使います。片方の形式だけ、またはテストなしでビルドする方法は[ビルドオプション](#build-options)を参照してください。
+32ビットSDKの場合は`-A x64`を`-A Win32`に変更します。インストール先には`GGPO.dll`（とインポートライブラリ`GGPO.lib`）と`libGGPO.lib`の両方が含まれます。Debug SDKには`--config Debug`を使い、専用のプレフィックス（`C:/ggpo-sdk-debug`など）にインストールしてください。DebugとReleaseのファイルは同じ名前なので、同じプレフィックスに両方をインストールすると先にインストールした方が上書きされます。1.1.0以降、Cランタイムは`CMAKE_MSVC_RUNTIME_LIBRARY`に従います。`/MT`の静的ライブラリには`-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`を追加してください（1.0.0のReleaseは常に`/MD`でした）。片方の形式だけ、またはテストなしでビルドする方法は[ビルドオプション](#build-options)を参照してください。
 
 <a id="msvc-dynamic-linking"></a>
 #### MSVC: 動的リンク
@@ -205,7 +206,7 @@ cmake --build build --config Release --parallel
 cl /MD /I C:\ggpo-sdk\include main.cpp /link /LIBPATH:C:\ggpo-sdk\lib libGGPO.lib ws2_32.lib winmm.lib
 ```
 
-リリース版の`libGGPO.lib`は`/MD`のアプリケーション（Release、RelWithDebInfo）にのみリンクできます。Debug（`/MDd`）や`/MT`のビルドでは、MSVCがランタイムライブラリの不一致（`LNK2038`）としてエラーにします。Debugで静的にビルドしたい場合は、Debug構成ではDLLをリンクするか、`--config Debug`で[GGPOをソースからビルド](#msvc-build-from-source)してください。
+リリース版の`libGGPO.lib`は`/MD`のアプリケーション（Release、RelWithDebInfo）にのみリンクできます。Debug（`/MDd`）や`/MT`のビルドでは、MSVCがランタイムライブラリの不一致（`LNK2038`）としてエラーにします。Debugで静的にビルドしたい場合は、Debug構成ではDLLをリンクするか、`--config Debug`で[GGPOをソースからビルド](#msvc-build-from-source)してください。`/MT`の場合は、`-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`でソースからビルドしてください（1.1.0以降）。
 
 <a id="msvc-deploy"></a>
 #### MSVC: 配布
@@ -452,7 +453,7 @@ g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp $HOME/ggpo-1.0.0-linux-x86_
 <a id="linux-deploy"></a>
 #### Linux: 配布
 
-- **動的:** DEBとRPMでのインストールでは追加作業は不要です。それ以外の場合は、`libGGPO.so.1`をアプリケーションと一緒に同梱し、アプリケーションからの相対RPATHを設定します。
+- **動的:** DEBとRPMでのインストールでは追加作業は不要です（1.1.0以降、RPMはFedoraなどのlib64システムが検索する`/usr/lib64`にインストールされます。DEBとtarballは`lib`を使います）。それ以外の場合は、`libGGPO.so.1`をアプリケーションと一緒に同梱し、アプリケーションからの相対RPATHを設定します。
 
   ```cmake
   set_target_properties(application_x PROPERTIES
@@ -492,7 +493,7 @@ ggpo-1.0.0-android/
 
 `TOOLCHAIN.txt`には、アーカイブのビルドに使ったNDK（r27 LTS）が記録されています。NDK r27以降でビルドしてください。
 
-必ずアプリケーションの`ANDROID_ABI`に一致するディレクトリを選んでください。Gradleの`externalNativeBuild`では`-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.0.0-android/${ANDROID_ABI}`を渡すと、各ABIが自分のプレフィックスを見つけます。
+必ずアプリケーションの`ANDROID_ABI`に一致するディレクトリを選んでください。Gradleの`externalNativeBuild`では`-DGGPO_DIR=/path/to/ggpo-1.0.0-android/${ANDROID_ABI}/lib/cmake/GGPO`を渡すと、各ABIが自分のプレフィックスを見つけます。NDKのツールチェーンはパッケージの検索先を付け替えるため、`CMAKE_PREFIX_PATH`だけではSDKが見つかりません。
 
 <a id="android-build-from-source"></a>
 #### Android: ソースからのビルド
@@ -711,7 +712,7 @@ target_link_libraries(application_x PRIVATE GGPO::GGPO)
 - `<sdk>/include`をインクルードパスに追加し、共有ライブラリか静的ライブラリのどちらか一方のファイルをリンクします。両方はリンクしません。
 - Windowsでは、共有ライブラリの場合だけ`GGPO_SHARED_LIB`を定義します。静的ライブラリでは定義しては**いけません**。他のプラットフォームでは無視されます。
 - GNU形式のリンカーでは、ライブラリはソースの**後**に並べます。左から右へ解決されるためです。
-- GGPOはC++です。静的ライブラリをリンクするCアプリケーションは、最終リンクをC++ドライバー（`g++`、`clang++`）で行うか、`-lstdc++`を追加する必要があります。CMakeはこれを自動で行います。
+- GGPOはC++です。静的ライブラリをリンクするCアプリケーションは、最終リンクをC++ドライバー（`g++`、`clang++`）で行うか、`-lstdc++`を追加する必要があります。アプリケーションの`project()`で`CXX`を有効にしていれば（`project(app C CXX)`）、CMakeはこれを自動で行います。`C`だけのプロジェクトではリンクに失敗します。
 
 <a id="build-options"></a>
 ### ビルドオプション
@@ -727,6 +728,23 @@ target_link_libraries(application_x PRIVATE GGPO::GGPO)
 | `-DGGPO_BUILD_VECTORWAR_GUI=OFF` | SDLやWin32のフロントエンドなしで、ポータブルなVector Warのコアとヘッドレスのフィクスチャーだけをビルド |
 | `-DGGPO_RUN_TESTS_ON_BUILD=OFF` | テストはビルドするが、実行は`ctest`で明示的に行う |
 | `-DBUILD_TESTING=OFF` | コンシューマー用またはパッケージ専用のビルド、テストなし |
+| `-DGGPO_BUILD_SDK=OFF` | `CMAKE_PREFIX_PATH`または`GGPO_DIR`で見つかるインストール済みSDKに対してVector Warをビルド（1.1.0以降。以前は構成に失敗していました） |
+| `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` | MSVC: `/MD`ではなく`/MT`でビルド（1.1.0以降） |
+| `-DGGPO_INSTALL_LIBDIR=lib64` | インストール先プレフィックスの下のライブラリディレクトリ（デフォルトは`lib`。RPMは`lib64`を使います） |
+
+1.1.0以降、既存のビルドディレクトリで`BUILD_SHARED_LIBS`を変更する（設定する、切り替える、`-UBUILD_SHARED_LIBS`で削除する）と、両方の形式のオプションがリセットされます。以前は最初の構成の選択が残っていました。ELFとMach-Oのシステムでは共有ライブラリは`ggpo_*`関数だけをエクスポートし、`libGGPO.a`は位置独立コードなので共有ライブラリにもリンクできます。
+
+<a id="add-ggpo-to-another-cmake-project"></a>
+### 別のCMakeプロジェクトにGGPOを追加する
+
+プロジェクトは自分のビルドの一部としてGGPOをソースからビルドできます。
+
+```cmake
+add_subdirectory(third_party/ggpo-next)
+target_link_libraries(application_x PRIVATE GGPO::GGPO)
+```
+
+1.1.0以降、組み込まれたGGPOはライブラリだけをビルドします。親プロジェクトの`CMAKE_BUILD_TYPE`、`CMAKE_CONFIGURATION_TYPES`、インストール先プレフィックス、CTestとCPackの設定は変更せず、テストもVector Warもビルドせず、インストールルールも追加せず、親のビルド中にテストスイートを実行することもありません。必要な場合は`-DGGPO_BUILD_TESTS=ON`（`BUILD_TESTING`と併用）、`-DGGPO_BUILD_VECTORWAR=ON`、`-DGGPO_INSTALL=ON`で有効にしてください。ターゲットは`GGPO::GGPO`（共有ライブラリをビルドした場合は共有、それ以外は静的）、`GGPO::shared`、`GGPO::static`です。オリジナルのGGPOの`GGPO`というターゲット名はありません。片方の形式だけをビルドするには、`add_subdirectory`の前に`BUILD_SHARED_LIBS`を設定してください。
 
 <a id="floating-point-determinism"></a>
 ### 浮動小数点の決定性
@@ -753,7 +771,7 @@ GGPOがピアの同期を保てるのは、すべてのピアのゲームシミ�
 
 | プラットフォーム | アーカイブ | 実行方法 |
 | --- | --- | --- |
-| Windows x64 / x86 | `ggpo-1.0.0-vectorwar-windows-x64.zip`、`ggpo-1.0.0-vectorwar-windows-x86.zip`（Win32/GDI） | `VectorWar.exe`、引数はLinuxと同じ |
+| Windows x64 / x86 | `ggpo-1.0.0-vectorwar-windows-x64.zip`、`ggpo-1.0.0-vectorwar-windows-x86.zip`（Win32/GDI。同じアーキテクチャのMicrosoft Visual C++ 2015–2022再頒布可能パッケージが必要） | `VectorWar.exe`、引数はLinuxと同じ |
 | Linux x86_64、glibc 2.39以降（Ubuntu 24.04以降） | `ggpo-1.0.0-vectorwar-linux-x86_64.tar.gz`（SDL2） | 下記を参照 |
 | Android、全ABI | `ggpo-1.0.0-vectorwar-android.apk`（SDL2。デバッグ署名のデバッグ可能なビルド） | `adb install ggpo-1.0.0-vectorwar-android.apk` |
 | macOS 11以降、Apple SiliconとIntel | `ggpo-1.0.0-vectorwar-macos.dmg`（SDL2） | 下記を参照 |
@@ -837,7 +855,17 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 | Windowsの静的ライブラリには`DllMain`がなくなり、`DllMain`を定義するDLLにもリンクできます。`GGPO.dll`には残っています | 対応は不要です |
 | SyncTestのログを有効にすると、`ggpo_log`の行はそのフレームの`synclogs/`のファイルに書き込まれます | 対応は不要です。[SyncTestの節](#use-the-ggpo-synctest-feature--a-lot)のとおり比較できます |
 | シングル構成のCMakeビルド（Ninja、Makefile）で`CMAKE_BUILD_TYPE`を指定しない場合はReleaseになります。ソースからGGPOをビルドするにはCMake 3.13が必要です（このガイドの`cmake --install`コマンドには3.15が必要です） | 最適化しないビルドには`-DCMAKE_BUILD_TYPE=Debug`を指定してください |
-| Linuxパッケージにはglibc 2.35以降が必要です（1.0.0は2.38が必要でした） | 対応は不要です。対応するシステムが増えました |
+| MSVCのビルドはCランタイムを`CMAKE_MSVC_RUNTIME_LIBRARY`から取り（デフォルトは従来どおり`/MD`）、`/GL`と`/GS-`を使わなくなりました。`libGGPO.lib`はVisual Studio 2022以降のどのツールセットでもリンクでき、スタッククッキーも有効です | `/MD`のアプリケーションでは対応は不要です。`/MT`のアプリケーションは`-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`で[GGPOをソースからビルド](#msvc-build-from-source)できるようになりました |
+| Linux、Android、macOSの共有ライブラリは`ggpo_*`関数だけをエクスポートします。1.0.0は`Log`や`UdpProtocol`のメソッドなど、約290個の内部C++シンボルもエクスポートしていました | 共有ライブラリ経由でGGPOの内部関数を呼んでいなければ対応は不要です。これらはAPIの一部ではありませんでした |
+| `libGGPO.a`は位置独立コードなので、共有ライブラリやプラグインにリンクできます | 対応は不要です |
+| RPMはFedoraなどのlib64システムが見つけられる`/usr/lib64`にインストールされます。1.0.0の`/usr/lib`のコピーは実行時に見つかりませんでした | `LD_LIBRARY_PATH`や`ld.so.conf`による回避策を削除してください |
+| MinGW SDKのアーカイブはMSVCと同じくフラットで、`bin/`、`include/`、`lib/`、`share/`が最上位にあります | 1.0.0のアーカイブ内のフォルダー（`C:/ggpo-sdk-mingw/ggpo-1.0.0-windows-x64-mingw`など）を使っていた場合は、展開先のフォルダーそのものを使ってください |
+| `add_subdirectory`でGGPOを追加したプロジェクトにはライブラリだけが入ります。ビルドタイプ、構成タイプ、インストール先プレフィックス、CTest、CPackは変更されず、GGPOのテスト、Vector War、インストールルールも追加されません（[別のCMakeプロジェクトにGGPOを追加する](#add-ggpo-to-another-cmake-project)を参照） | `GGPO::GGPO`をリンクしてください。これらに依存していた場合は`GGPO_BUILD_TESTS`、`GGPO_BUILD_VECTORWAR`、`GGPO_INSTALL`で有効にしてください |
+| `-DGGPO_BUILD_SDK=OFF`はインストール済みSDKに対してVector Warをビルドします。1.0.0では構成に失敗していました | 任意です |
+| 既存のビルドディレクトリで`BUILD_SHARED_LIBS`を変更すると、形式のオプションがリセットされます | 対応は不要です。1.0.0では最初の構成の形式が残っていました |
+| Linuxパッケージにはビルドしたマシンのアーキテクチャが付きます | x86_64のリリースパッケージでは対応は不要です |
+| インストールされる`share/GGPO/README.md`は、このリリースのGitHub上のファイルにリンクします | 対応は不要です |
+| Linuxパッケージにはglibc 2.35以降が必要です（1.0.0は2.38が必要でした）。DEBは必要なglibcを宣言する（リリースでは`libc6 (>= 2.35)`）ため、aptは読み込めないライブラリをインストールせず、古いシステムを拒否します | 対応は不要です。対応するシステムが増えました |
 | Android SDKはNDK r27 LTSでビルドされ、`TOOLCHAIN.txt`に記録されます | NDK r27以降でビルドしてください |
 
 <a id="upgrading-from-030"></a>

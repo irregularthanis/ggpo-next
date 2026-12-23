@@ -100,21 +100,41 @@ uses `target_link_options`). The install commands in the
 CMake 3.15. Only `Debug` and `Release` configurations exist;
 a single-config generator (Ninja, Makefiles) without `CMAKE_BUILD_TYPE`
 builds `Release` since 1.1.0 (1.0.0 left the type empty, unoptimized).
+Since 1.1.0 the build configures without deprecation warnings on CMake 4 (the
+tests find Python with `FindPython3`), and on CMake 3.15 or newer the MSVC
+runtime follows `CMAKE_MSVC_RUNTIME_LIBRARY` (policy `CMP0091`).
 
 Declared in the [root build file](../../CMakeLists.txt), except `GGPO_BUILD_SHARED` and `GGPO_BUILD_STATIC` ([`src/CMakeLists.txt`](../../src/CMakeLists.txt)) and `BUILD_TESTING` (CMake's `CTest` module):
 
 | Option | Default | Effect |
 | --- | ---: | --- |
-| `GGPO_BUILD_SDK` | `ON` | Adds the GGPO library targets |
-| `GGPO_BUILD_VECTORWAR` | `ON` (except MinGW) | Adds the portable Vector War core and headless fixture |
+| `GGPO_BUILD_SDK` | `ON` | Adds the GGPO library targets; `OFF` builds Vector War against an installed SDK (`find_package(GGPO)`, since 1.1.0) |
+| `GGPO_BUILD_VECTORWAR` | `ON` (`OFF` for MinGW and when embedded) | Adds the portable Vector War core and headless fixture |
 | `GGPO_BUILD_VECTORWAR_GUI` | `ON` | Adds the Win32, Linux SDL2, Android SDL2 or macOS SDL2 (`VectorWar.app`) interactive frontend; disable for SDL-free headless builds |
 | `GGPO_VECTORWAR_MATCHMAKING_HOST` | empty | Server prefilled on the Vector War start screen (declared in [`src/apps/vectorwar/CMakeLists.txt`](../../src/apps/vectorwar/CMakeLists.txt)); the APK takes `-PmatchmakingHost=`. Release builds set it to the public DuckDNS server |
 | `GGPO_ANDROID_SDL2_SOURCE_DIR` | empty | SDL2 source tree for the Vector War APK's native build; the Gradle project sets it from `-PsdlDir` or `SDL2_SOURCE_DIR` (see the [Developer Guide](../DeveloperGuide.md#run-the-standalone-vector-war-sample)) |
-| `BUILD_SHARED_LIBS` | unset | Unset builds both libraries; `ON` builds only shared, `OFF` only static |
+| `BUILD_SHARED_LIBS` | unset | Unset builds both libraries; `ON` builds only shared, `OFF` only static. Since 1.1.0 a change in an existing build directory resets the two options below |
 | `GGPO_BUILD_SHARED` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_shared` (`GGPO.dll` + `GGPO.lib`, `libGGPO.so`) |
 | `GGPO_BUILD_STATIC` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_static` (`libGGPO.lib`, `libGGPO.a`) |
 | `BUILD_TESTING` | `ON` | Registers the tests and builds their programs; `OFF` produces only the SDK (and Vector War) |
-| `GGPO_RUN_TESTS_ON_BUILD` | `ON` (`OFF` when cross-compiling, e.g. Android) | Runs the platform's self-contained CTests in the default build |
+| `GGPO_BUILD_TESTS` | `ON` (`OFF` when embedded) | GGPO's own tests, when `BUILD_TESTING` is on (since 1.1.0) |
+| `GGPO_RUN_TESTS_ON_BUILD` | `ON` (`OFF` when cross-compiling, e.g. Android, or embedded) | Runs the platform's self-contained CTests in the default build |
+| `GGPO_INSTALL` | `ON` (`OFF` when embedded) | Generates the install rules (since 1.1.0) |
+| `GGPO_INSTALL_LIBDIR` | `lib` | Library and CMake package directory under the install prefix; the RPM is packed with `lib64` (since 1.1.0) |
+| `CMAKE_MSVC_RUNTIME_LIBRARY` | CMake's default (`/MD`, `/MDd` in Debug) | MSVC C runtime; `MultiThreaded` builds `/MT` (since 1.1.0; 1.0.0 forced `/MD` in Release) |
+
+"Embedded" means added with `add_subdirectory` by another project. Since
+1.1.0 GGPO then builds the library alone and leaves the parent's build type,
+configuration types, install prefix, CTest and CPack settings alone; the
+[Developer Guide](../DeveloperGuide.md#add-ggpo-to-another-cmake-project)
+describes it.
+
+The libraries are built with hidden symbol visibility and position-independent
+code since 1.1.0: the ELF and Mach-O shared libraries export only the
+`ggpo_*` functions marked `GGPO_API`, as the Windows DLL does, and `libGGPO.a`
+links into shared libraries. MSVC builds no longer use `/GL` (whose objects
+tie a static library to the exact toolset) or `/GS-` (which turns off stack
+cookies).
 
 On Windows, configure with the Visual Studio 2022 generator as in the
 [Developer Guide](../DeveloperGuide.md#msvc-build-from-source).
@@ -184,8 +204,12 @@ The SDK install rules in [`src/CMakeLists.txt`](../../src/CMakeLists.txt) place:
 ├── lib/libGGPO.so                # Android shared library (plain name, no version)
 ├── lib/libGGPO.1.dylib           # macOS shared library (with libGGPO.dylib link)
 ├── lib/cmake/GGPO/               # CMake package and target exports
-└── share/GGPO/                   # license and README
+└── share/GGPO/                   # license and README (links to the release on GitHub)
 ```
+
+The RPM puts `lib/` at `/usr/lib64` (`GGPO_INSTALL_LIBDIR=lib64`, since
+1.1.0), the directory lib64 systems' loaders search; the DEB and the tarball
+keep `lib/`.
 
 Windows names depend on the toolchain (`MSVC` vs `MINGW`), never on `WIN32`
 alone. A MinGW `libGGPO.dll` is linked with `-static`, embedding libgcc,
@@ -217,12 +241,19 @@ Pushing a final tag such as `v1.1.0`, or a prerelease tag such as
 `v1.1.0-rc.1`, runs the
 [`Package release SDK`](../../.github/workflows/release-packages.yml) workflow.
 The tag must match the version declared by the root [`project()`](../../CMakeLists.txt).
+No prerelease tag has been used. The Windows, MinGW, Android and macOS
+archives take the tag's name, while the Linux packages are named and
+versioned from `project()`, so on a prerelease tag they would carry the final
+version (decision D11 in the
+[audit trio](../planning/2026-12-22-audit_pass_2/TECH_PLAN.md#decisions)).
 
 The workflow builds Windows x64 and x86 SDKs for MSVC and MinGW-w64, one Linux
 x86-64 SDK, and one Android SDK for API 21 and newer containing arm64-v8a,
 armeabi-v7a, and x86_64.
 Each ABI prefix contains both shared and static libraries. MinGW
-zips end in `-mingw.zip` and carry `share/GGPO/TOOLCHAIN.txt`; validation
+zips end in `-mingw.zip` and carry `share/GGPO/TOOLCHAIN.txt`; since 1.1.0
+they are flat like the MSVC zips (1.0.0 wrapped them in a folder named after
+the archive); validation
 rejects `.lib` files in MinGW zips and `.a` files in MSVC zips. The Android
 SDK is built with a pinned NDK, r27 LTS (`27.3.13750724`), with 16 KB page
 alignment; `TOOLCHAIN.txt` at the archive root records it, and validation

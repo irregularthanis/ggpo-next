@@ -17,6 +17,20 @@ else()
 endif()
 option(GGPO_BUILD_SHARED "Build the shared GGPO library (.dll/.so/.dylib)" ${GGPO_BUILD_SHARED_DEFAULT})
 option(GGPO_BUILD_STATIC "Build the static GGPO library (libGGPO.lib/libGGPO.a)" ${GGPO_BUILD_STATIC_DEFAULT})
+# Since 1.1.0 a changed BUILD_SHARED_LIBS (set, flipped or removed) resets
+# both options in an existing build directory; before, the first configure's
+# flavors stayed cached.  An explicit GGPO_BUILD_* in the same configure wins.
+if(DEFINED BUILD_SHARED_LIBS)
+	set(GGPO_BUILD_SHARED_LIBS_SEEN "${BUILD_SHARED_LIBS}")
+else()
+	set(GGPO_BUILD_SHARED_LIBS_SEEN "<unset>")
+endif()
+if(DEFINED GGPO_LAST_BUILD_SHARED_LIBS AND
+   NOT GGPO_LAST_BUILD_SHARED_LIBS STREQUAL GGPO_BUILD_SHARED_LIBS_SEEN)
+	set(GGPO_BUILD_SHARED ${GGPO_BUILD_SHARED_DEFAULT} CACHE BOOL "Build the shared GGPO library (.dll/.so/.dylib)" FORCE)
+	set(GGPO_BUILD_STATIC ${GGPO_BUILD_STATIC_DEFAULT} CACHE BOOL "Build the static GGPO library (libGGPO.lib/libGGPO.a)" FORCE)
+endif()
+set(GGPO_LAST_BUILD_SHARED_LIBS "${GGPO_BUILD_SHARED_LIBS_SEEN}" CACHE INTERNAL "BUILD_SHARED_LIBS at the last configure")
 if(NOT GGPO_BUILD_SHARED AND NOT GGPO_BUILD_STATIC)
 	message(FATAL_ERROR "Enable GGPO_BUILD_SHARED, GGPO_BUILD_STATIC, or both")
 endif()
@@ -49,6 +63,14 @@ function(ggpo_add_library target type export_name)
 	)
 	ggpo_configure_platform(${target})
 	set_target_properties(${target} PROPERTIES EXPORT_NAME ${export_name})
+	# Since 1.1.0 position-independent, so libGGPO.a links into a shared
+	# library too, and on ELF and Mach-O only the ggpo_* API is exported
+	# (GGPO_API), as from the Windows DLL.
+	set_target_properties(${target} PROPERTIES
+		POSITION_INDEPENDENT_CODE ON
+		C_VISIBILITY_PRESET hidden
+		CXX_VISIBILITY_PRESET hidden
+		VISIBILITY_INLINES_HIDDEN ON)
 	# Android packages libraries by plain name (libGGPO.so); versioned files
 	# and symlinks cannot be loaded from an APK.
 	if(NOT ANDROID)
@@ -92,10 +114,11 @@ else()
 endif()
 set(GGPO_LIBRARY_TARGETS ${GGPO_LIBRARY_TARGETS} PARENT_SCOPE)
 
-# Install
+# Install (an embedding project opts in with GGPO_INSTALL).
+if(GGPO_INSTALL)
 install(
 	DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include
-	DESTINATION ./
+	DESTINATION .
 	FILES_MATCHING
 	PATTERN "*.h"
 	PATTERN "*.hpp"
@@ -107,29 +130,29 @@ if(GGPO_BUILD_SHARED)
 		TARGETS GGPO_shared
 		EXPORT GGPOSharedTargets
 		RUNTIME DESTINATION bin
-		LIBRARY DESTINATION lib
-		ARCHIVE DESTINATION lib
+		LIBRARY DESTINATION ${GGPO_INSTALL_LIBDIR}
+		ARCHIVE DESTINATION ${GGPO_INSTALL_LIBDIR}
 		INCLUDES DESTINATION include
 	)
 	install(
 		EXPORT GGPOSharedTargets
 		FILE GGPOSharedTargets.cmake
 		NAMESPACE GGPO::
-		DESTINATION lib/cmake/GGPO
+		DESTINATION ${GGPO_INSTALL_LIBDIR}/cmake/GGPO
 	)
 endif()
 if(GGPO_BUILD_STATIC)
 	install(
 		TARGETS GGPO_static
 		EXPORT GGPOStaticTargets
-		ARCHIVE DESTINATION lib
+		ARCHIVE DESTINATION ${GGPO_INSTALL_LIBDIR}
 		INCLUDES DESTINATION include
 	)
 	install(
 		EXPORT GGPOStaticTargets
 		FILE GGPOStaticTargets.cmake
 		NAMESPACE GGPO::
-		DESTINATION lib/cmake/GGPO
+		DESTINATION ${GGPO_INSTALL_LIBDIR}/cmake/GGPO
 	)
 endif()
 
@@ -149,7 +172,7 @@ include(CMakePackageConfigHelpers)
 configure_package_config_file(
 	${CMAKE_CURRENT_SOURCE_DIR}/cmake/GGPOConfig.cmake.in
 	${CMAKE_CURRENT_BINARY_DIR}/GGPOConfig.cmake
-	INSTALL_DESTINATION lib/cmake/GGPO
+	INSTALL_DESTINATION ${GGPO_INSTALL_LIBDIR}/cmake/GGPO
 )
 write_basic_package_version_file(
 	${CMAKE_CURRENT_BINARY_DIR}/GGPOConfigVersion.cmake
@@ -160,14 +183,14 @@ install(
 	FILES
 		${CMAKE_CURRENT_BINARY_DIR}/GGPOConfig.cmake
 		${CMAKE_CURRENT_BINARY_DIR}/GGPOConfigVersion.cmake
-	DESTINATION lib/cmake/GGPO
+	DESTINATION ${GGPO_INSTALL_LIBDIR}/cmake/GGPO
 )
 
 if(MSVC)
 	if(GGPO_BUILD_SHARED)
 		install(
 			FILES $<TARGET_PDB_FILE:GGPO_shared>
-			DESTINATION lib
+			DESTINATION ${GGPO_INSTALL_LIBDIR}
 			OPTIONAL
 		)
 	endif()
@@ -176,8 +199,9 @@ if(MSVC)
 		# written next to libGGPO.lib by COMPILE_PDB_OUTPUT_DIRECTORY above.
 		install(
 			FILES "${GGPO_LIBRARY_OUTPUT_DIR}/$<CONFIG>/libGGPO.pdb"
-			DESTINATION lib
+			DESTINATION ${GGPO_INSTALL_LIBDIR}
 			OPTIONAL
 		)
 	endif()
+endif()
 endif()

@@ -63,6 +63,22 @@ jobs:
             --out build/linux-${{ matrix.compiler }} \
             "${package_args[@]}"
 
+      # Since 1.1.0 the RPM installs into /usr/lib64, the only library
+      # directory the x86_64 loader searches on Fedora and other lib64
+      # systems; 1.0.0's /usr/lib was not found there.
+      - name: Install the RPM on Fedora
+        if: matrix.compiler == 'gcc'
+        run: |
+          set -euo pipefail
+          rpm=$(ls build/linux-gcc/packages/ggpo-*-linux-x86_64.rpm)
+          docker run --rm -v "$PWD:/w:ro" -w /w fedora:42 bash -euc "
+            dnf install -y -q --nogpgcheck ./$rpm
+            # ldconfig indexes only the loader's trusted directories.
+            ldconfig
+            ldconfig -p | grep GGPO || true
+            ldconfig -p | grep -q 'libGGPO.so.1 .*=> /usr/lib64/libGGPO.so.1' || {
+              echo 'libGGPO.so.1 is not on the Fedora loader path' >&2; exit 1; }"
+
       - name: Upload Linux evidence
         if: always()
         uses: actions/upload-artifact@v4

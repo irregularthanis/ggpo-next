@@ -35,8 +35,15 @@ def run(command, **kwargs):
     return subprocess.run([str(part) for part in command], check=True, **kwargs)
 
 
+# The SDK's library directory: lib, or lib64 in the RPM (since 1.1.0).
+def library_dir(prefix):
+    if (prefix / "lib64/cmake/GGPO").is_dir():
+        return prefix / "lib64"
+    return prefix / "lib"
+
+
 def installed_flavors(prefix):
-    config = prefix / "lib/cmake/GGPO"
+    config = library_dir(prefix) / "cmake/GGPO"
     flavors = []
     if (config / "GGPOSharedTargets.cmake").is_file():
         flavors.append("shared")
@@ -80,7 +87,7 @@ def run_program(program, prefix, expect):
     launcher = environment.get("GGPO_TEST_LAUNCHER")
     if launcher:
         if expect == "shared":
-            environment["GGPO_LAUNCHER_LIB_DIRS"] = str(prefix / "lib")
+            environment["GGPO_LAUNCHER_LIB_DIRS"] = str(library_dir(prefix))
         else:
             environment.pop("GGPO_LAUNCHER_LIB_DIRS", None)
         run([sys.executable, launcher, program], env=environment)
@@ -100,7 +107,7 @@ def run_program(program, prefix, expect):
     elif MACOS:
         environment.pop("DYLD_LIBRARY_PATH", None)
     elif expect == "shared":
-        environment["LD_LIBRARY_PATH"] = str(prefix / "lib")
+        environment["LD_LIBRARY_PATH"] = str(library_dir(prefix))
     else:
         environment.pop("LD_LIBRARY_PATH", None)
     run([program], env=environment)
@@ -141,7 +148,7 @@ def main():
                      f"-DCMAKE_PREFIX_PATH={prefix.as_posix()}",
                      # Cross toolchains (Android NDK) re-root package searches;
                      # an explicit GGPO_DIR works for every toolchain.
-                     f"-DGGPO_DIR={(prefix / 'lib/cmake/GGPO').as_posix()}",
+                     f"-DGGPO_DIR={(library_dir(prefix) / 'cmake/GGPO').as_posix()}",
                      f"-DGGPO_CONSUMER_LINKAGE={linkage}",
                      f"-DGGPO_EXPECT_LINKAGE={expect}",
                      f"-DCMAKE_BUILD_TYPE={args.config}"]

@@ -226,7 +226,9 @@ jobs:
             "ggpo-${version}-windows-${{ matrix.platform }}.zip SDK instead." \
             "Install each SDK in its own folder; never merge them." \
             > "$stage/share/GGPO/TOOLCHAIN.txt"
-          (cd build/stage && zip -qr "../$name.zip" "$name")
+          # Since 1.1.0 flat, like the MSVC archives: bin/, include/, lib/
+          # and share/ at the top (1.0.0 wrapped them in a $name folder).
+          (cd "$stage" && zip -qr "../../$name.zip" .)
           echo "SDK_NAME=$name" >> "$GITHUB_ENV"
 
       - name: Validate the extracted release archive
@@ -234,7 +236,10 @@ jobs:
           set -euo pipefail
           extract="$PWD/build/extracted"
           mkdir -p "$extract" && unzip -q "build/$SDK_NAME.zip" -d "$extract"
-          prefix="$extract/$SDK_NAME"
+          prefix="$extract"
+          if [ -d "$extract/$SDK_NAME" ]; then
+            echo "MinGW SDK archive must be flat, not wrapped in $SDK_NAME/" >&2; exit 1
+          fi
           for file in bin/libGGPO.dll lib/libGGPO.dll.a lib/libGGPO.a share/GGPO/TOOLCHAIN.txt; do
             test -f "$prefix/$file" || { echo "SDK archive is missing $file" >&2; exit 1; }
           done

@@ -18,7 +18,8 @@ extern "C" {
 #endif
 
 // On windows, export at build time and import at runtime.
-// ELF systems don't need an explicit export/import.
+// Elsewhere the library is built with hidden visibility since 1.1.0, so
+// GGPO_API marks the functions it exports.
 #ifdef _WIN32
 #  if defined(GGPO_SHARED_LIB)
 #  ifdef GGPO_SDK_EXPORT
@@ -29,6 +30,8 @@ extern "C" {
 #  else
 #     define GGPO_API
 #  endif
+#elif defined(__GNUC__) || defined(__clang__)
+#  define GGPO_API __attribute__((visibility("default")))
 #else
 #  define GGPO_API
 #endif
