@@ -14,7 +14,7 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND NOT DEFINED CMAKE_OSX_DEPLOYMENT
 endif()
 
 # TODO: SDK Versioning.
-project(GGPO VERSION 1.0.0)
+project(GGPO VERSION 1.1.0)
 
 # Since 1.1.0, a project that adds GGPO with add_subdirectory gets the library
 # alone: GGPO leaves its build types, install prefix, CTest and CPack settings

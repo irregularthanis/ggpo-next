@@ -4,6 +4,7 @@
 
 - [State model](#state-model)
 - [Input lifecycle](#input-lifecycle)
+  - [Frame delay](#frame-delay)
 - [Prediction](#prediction)
 - [Saved-state ring](#saved-state-ring)
 - [Rollback mechanics](#rollback-mechanics)
@@ -48,6 +49,21 @@ flowchart LR
 `GameInput` stores a frame number, byte count, and fixed-size input bytes in
 [`game_input.h`](../../src/lib/ggpo/game_input.h). One `InputQueue` is created per
 player by [`Sync::CreateQueues`](../../src/lib/ggpo/sync.cpp).
+
+### Frame delay
+
+A local player's queue stores input `frame_delay` frames later than the frame
+it was submitted for ([`InputQueue::AdvanceQueueHead`](../../src/lib/ggpo/input_queue.cpp)).
+When the delay changes mid-session, the next input fills or skips the gap:
+
+| Change | What the queue does | What the peers get |
+| --- | --- | --- |
+| Raised by `n` | Repeats the last stored input for the `n` frames in between, then stores the new one | The `n` padding frames, then the new input, in frame order (since 1.1.0; 1.0.0 sent only the new input, so a peer could stop in an assertion or desynchronize) |
+| Lowered | Drops submitted input until its delayed frame passes the last stored one | Nothing for the dropped frames; each frame is still sent once |
+
+A delay applies only to players added as local, and is at most the session's
+maximum ([`ggpo_set_max_frame_delay`](API.md#ggpo_set_max_frame_delay), at
+most `GGPO_MAX_FRAME_DELAY`, 60 frames).
 
 ## Prediction
 

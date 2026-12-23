@@ -128,11 +128,11 @@ GGPOは5つのプラットフォームをサポートしています。以下に
 
 | プラットフォーム | リリースのダウンロード |
 | --- | --- |
-| [Windows（MSVC）](#windows-with-msvc)（Visual Studio 2022以降。clang-clはDLLで利用） | `ggpo-1.0.0-windows-x64.zip`、`ggpo-1.0.0-windows-x86.zip` |
-| [Windows（MinGW-w64）](#windows-with-mingw-w64)（MSYS2、クロスコンパイラー） | `ggpo-1.0.0-windows-x64-mingw.zip`、`ggpo-1.0.0-windows-x86-mingw.zip` |
-| [Linux](#linux)（x86_64、GCCまたはClang） | `ggpo-1.0.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
-| [Android](#android)（arm64-v8a、armeabi-v7a、x86_64、API 21以上） | `ggpo-1.0.0-android.tar.gz` |
-| [macOS](#macos)（arm64 + x86_64のユニバーサル、macOS 11以降） | `ggpo-1.0.0-macos-universal.tar.gz` |
+| [Windows（MSVC）](#windows-with-msvc)（Visual Studio 2022以降。clang-clはDLLで利用） | `ggpo-1.1.0-windows-x64.zip`、`ggpo-1.1.0-windows-x86.zip` |
+| [Windows（MinGW-w64）](#windows-with-mingw-w64)（MSYS2、クロスコンパイラー） | `ggpo-1.1.0-windows-x64-mingw.zip`、`ggpo-1.1.0-windows-x86-mingw.zip` |
+| [Linux](#linux)（x86_64、GCCまたはClang） | `ggpo-1.1.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
+| [Android](#android)（arm64-v8a、armeabi-v7a、x86_64、API 21以上） | `ggpo-1.1.0-android.tar.gz` |
+| [macOS](#macos)（arm64 + x86_64のユニバーサル、macOS 11以降） | `ggpo-1.1.0-macos-universal.tar.gz` |
 
 ダウンロードは[GGPO Next Releases](https://github.com/irregularthanis/ggpo-next/releases)にあります。Windowsは64ビット（`x64`/x86-64）と32ビット（`x86`/Win32）の両方をサポートし、MSVC用とMinGW-w64用のSDKが別々にあります。
 
@@ -144,7 +144,7 @@ Visual Studioのアプリケーション、およびDLLをリンクするclang-c
 <a id="msvc-release-sdk"></a>
 #### MSVC: リリースSDK
 
-`ggpo-1.0.0-windows-x64.zip`（64ビット）または`ggpo-1.0.0-windows-x86.zip`（32ビット）をダウンロードし、`Get-FileHash -Algorithm SHA256`で`SHA256SUMS`と照合してから、`C:/ggpo-sdk`のような専用のフォルダーに展開します。
+`ggpo-1.1.0-windows-x64.zip`（64ビット）または`ggpo-1.1.0-windows-x86.zip`（32ビット）をダウンロードし、`Get-FileHash -Algorithm SHA256`で`SHA256SUMS`と照合してから、`C:/ggpo-sdk`のような専用のフォルダーに展開します。
 
 ```text
 C:/ggpo-sdk/
@@ -222,7 +222,7 @@ GCCベースのMinGW-w64アプリケーション向けです。MSYS2のシェル
 <a id="mingw-release-sdk"></a>
 #### MinGW: リリースSDK
 
-`ggpo-1.0.0-windows-x64-mingw.zip`（64ビット）または`ggpo-1.0.0-windows-x86-mingw.zip`（32ビット）をダウンロードし、`C:/ggpo-sdk-mingw`（MSYS2では`/c/ggpo-sdk-mingw`）のような専用のフォルダーに展開します。`bin/libGGPO.dll`、インポートライブラリ`lib/libGGPO.dll.a`、静的ライブラリ`lib/libGGPO.a`、そしてビルドに使ったツールチェーンを記した`share/GGPO/TOOLCHAIN.txt`が含まれます。MSVC SDKとは決して混在させないでください。MinGWのリンカーは`.lib`の名前も検索し、MinGWプロジェクトでMSVC SDKを指定すると`find_package(GGPO)`がエラーにします。
+`ggpo-1.1.0-windows-x64-mingw.zip`（64ビット）または`ggpo-1.1.0-windows-x86-mingw.zip`（32ビット）をダウンロードし、`C:/ggpo-sdk-mingw`（MSYS2では`/c/ggpo-sdk-mingw`）のような専用のフォルダーに展開します。`bin/libGGPO.dll`、インポートライブラリ`lib/libGGPO.dll.a`、静的ライブラリ`lib/libGGPO.a`、そしてビルドに使ったツールチェーンを記した`share/GGPO/TOOLCHAIN.txt`が含まれます。MSVC SDKとは決して混在させないでください。MinGWのリンカーは`.lib`の名前も検索し、MinGWプロジェクトでMSVC SDKを指定すると`find_package(GGPO)`がエラーにします。
 
 どちらのSDKもMSVCRTのCランタイムを使います。x64はMSYS2の`MINGW64`、x86は`MINGW32`でビルドされており、FBNeoなど既存のMinGWプロジェクトと一致します。お使いのツールチェーンで利用できるかどうかは次のとおりです。
 
@@ -355,9 +355,9 @@ GCCまたはClangでビルドするx86_64アプリケーション向けです。
 
 ```bash
 # Debian or Ubuntu
-sudo apt install ./ggpo-1.0.0-linux-x86_64.deb
+sudo apt install ./ggpo-1.1.0-linux-x86_64.deb
 # Fedora or another RPM-family system
-sudo dnf install ./ggpo-1.0.0-linux-x86_64.rpm
+sudo dnf install ./ggpo-1.1.0-linux-x86_64.rpm
 ```
 
 パッケージ名は`ggpo-sdk`で、`/usr`以下にインストールされます。公開ヘッダーは`/usr/include`、`libGGPO.so*`、`libGGPO.a`、CMakeのメタデータは`/usr/lib`（RPMでは`/usr/lib64`）、ライセンスとreadmeは`/usr/share/GGPO`に置かれます。通常の`find_package(GGPO CONFIG REQUIRED)`で、追加のプレフィックスなしに見つかります。0.3.0からアップグレードすると、インストール済みの`ggpo-sdk-shared`または`ggpo-sdk-static`が置き換えられます。
@@ -369,15 +369,15 @@ sudo dnf install ./ggpo-1.0.0-linux-x86_64.rpm
 
 ```bash
 sha256sum --check SHA256SUMS --ignore-missing
-tar -xzf ggpo-1.0.0-linux-x86_64.tar.gz
+tar -xzf ggpo-1.1.0-linux-x86_64.tar.gz
 ```
 
 ```text
-ggpo-1.0.0-linux-x86_64/
+ggpo-1.1.0-linux-x86_64/
 ├── include/ggponet.h
 ├── lib/libGGPO.so -> libGGPO.so.1
-├── lib/libGGPO.so.1 -> libGGPO.so.1.0.0
-├── lib/libGGPO.so.1.0.0
+├── lib/libGGPO.so.1 -> libGGPO.so.1.1.0
+├── lib/libGGPO.so.1.1.0
 ├── lib/libGGPO.a
 ├── lib/cmake/GGPO/
 └── share/GGPO/
@@ -427,12 +427,12 @@ python3 scripts/linux/build_in_container.py \
 
 ```bash
 # CMake
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-linux-x86_64
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-linux-x86_64
 cmake --build build --parallel
 
 # Without CMake
-g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp \
-  -L$HOME/ggpo-1.0.0-linux-x86_64/lib -lGGPO -Wl,-rpath,'$ORIGIN'
+g++ -I$HOME/ggpo-1.1.0-linux-x86_64/include main.cpp \
+  -L$HOME/ggpo-1.1.0-linux-x86_64/lib -lGGPO -Wl,-rpath,'$ORIGIN'
 ```
 
 <a id="linux-static-linking"></a>
@@ -442,12 +442,12 @@ g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp \
 
 ```bash
 # CMake
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-linux-x86_64 \
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-linux-x86_64 \
   -DGGPO_USE_STATIC=ON
 cmake --build build --parallel
 
 # Without CMake
-g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp $HOME/ggpo-1.0.0-linux-x86_64/lib/libGGPO.a
+g++ -I$HOME/ggpo-1.1.0-linux-x86_64/include main.cpp $HOME/ggpo-1.1.0-linux-x86_64/lib/libGGPO.a
 ```
 
 <a id="linux-deploy"></a>
@@ -460,7 +460,7 @@ g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp $HOME/ggpo-1.0.0-linux-x86_
       INSTALL_RPATH "$ORIGIN/../lib")
   ```
 
-  開発中は`LD_LIBRARY_PATH=$HOME/ggpo-1.0.0-linux-x86_64/lib ./application_x`でも動作します。
+  開発中は`LD_LIBRARY_PATH=$HOME/ggpo-1.1.0-linux-x86_64/lib ./application_x`でも動作します。
 - **静的:** GGPOのファイルは不要です。
 
 <a id="android"></a>
@@ -480,10 +480,10 @@ APIレベルとNDKリビジョンは別の軸です。API 21とは、生成さ�
 <a id="android-release-sdk"></a>
 #### Android: リリースSDK
 
-`ggpo-1.0.0-android.tar.gz`には、ABIごとに完全なCMakeプレフィックスが1つずつ含まれます。
+`ggpo-1.1.0-android.tar.gz`には、ABIごとに完全なCMakeプレフィックスが1つずつ含まれます。
 
 ```text
-ggpo-1.0.0-android/
+ggpo-1.1.0-android/
 ├── LICENSE
 ├── TOOLCHAIN.txt
 ├── arm64-v8a/{include,lib,share}/
@@ -493,7 +493,7 @@ ggpo-1.0.0-android/
 
 `TOOLCHAIN.txt`には、アーカイブのビルドに使ったNDK（r27 LTS）が記録されています。NDK r27以降でビルドしてください。
 
-必ずアプリケーションの`ANDROID_ABI`に一致するディレクトリを選んでください。Gradleの`externalNativeBuild`では`-DGGPO_DIR=/path/to/ggpo-1.0.0-android/${ANDROID_ABI}/lib/cmake/GGPO`を渡すと、各ABIが自分のプレフィックスを見つけます。NDKのツールチェーンはパッケージの検索先を付け替えるため、`CMAKE_PREFIX_PATH`だけではSDKが見つかりません。
+必ずアプリケーションの`ANDROID_ABI`に一致するディレクトリを選んでください。Gradleの`externalNativeBuild`では`-DGGPO_DIR=/path/to/ggpo-1.1.0-android/${ANDROID_ABI}/lib/cmake/GGPO`を渡すと、各ABIが自分のプレフィックスを見つけます。NDKのツールチェーンはパッケージの検索先を付け替えるため、`CMAKE_PREFIX_PATH`だけではSDKが見つかりません。
 
 <a id="android-build-from-source"></a>
 #### Android: ソースからのビルド
@@ -524,11 +524,11 @@ ABIのプレフィックスから`lib/libGGPO.so`をリンクします。
 cmake -S . -B build -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
-  -DGGPO_DIR=$HOME/ggpo-1.0.0-android/arm64-v8a/lib/cmake/GGPO
+  -DGGPO_DIR=$HOME/ggpo-1.1.0-android/arm64-v8a/lib/cmake/GGPO
 
 # Without CMake ($triple = aarch64-linux-android21, etc.; $abi = arm64-v8a, etc.)
-$triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \
-  -L$HOME/ggpo-1.0.0-android/$abi/lib -lGGPO
+$triple-clang++ -I$HOME/ggpo-1.1.0-android/$abi/include main.cpp \
+  -L$HOME/ggpo-1.1.0-android/$abi/lib -lGGPO
 ```
 
 <a id="android-static-linking"></a>
@@ -541,8 +541,8 @@ ABIのプレフィックスから`lib/libGGPO.a`をリンクします。
   -DGGPO_USE_STATIC=ON
 
 # Without CMake
-$triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \
-  $HOME/ggpo-1.0.0-android/$abi/lib/libGGPO.a
+$triple-clang++ -I$HOME/ggpo-1.1.0-android/$abi/include main.cpp \
+  $HOME/ggpo-1.1.0-android/$abi/lib/libGGPO.a
 ```
 
 <a id="android-deploy"></a>
@@ -567,18 +567,18 @@ SDKは署名されていません。ライブラリには公証は不要です�
 <a id="macos-release-sdk"></a>
 #### macOS: リリースSDK
 
-`ggpo-1.0.0-macos-universal.tar.gz`は1つのCMakeプレフィックスです。
+`ggpo-1.1.0-macos-universal.tar.gz`は1つのCMakeプレフィックスです。
 
 ```text
-ggpo-1.0.0-macos-universal/
+ggpo-1.1.0-macos-universal/
 ├── include/ggponet.h
-├── lib/libGGPO.a, libGGPO.1.0.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
+├── lib/libGGPO.a, libGGPO.1.1.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
 ├── lib/cmake/GGPO/
 ├── share/GGPO/  (LICENSE, README.md)
 └── LICENSE
 ```
 
-アプリケーションの構成時に`-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.0.0-macos-universal`を渡します。アーカイブのライブラリはユニバーサルなので、アプリケーションはどちらのアーキテクチャ向けにも、両方向けにもビルドできます。
+アプリケーションの構成時に`-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.1.0-macos-universal`を渡します。アーカイブのライブラリはユニバーサルなので、アプリケーションはどちらのアーキテクチャ向けにも、両方向けにもビルドできます。
 
 <a id="macos-build-from-source"></a>
 #### macOS: ソースからのビルド
@@ -604,7 +604,7 @@ cmake --install build/macos
 # CMake
 cmake -S . -B build -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-macos-universal
+  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-macos-universal
 
 # Without CMake
 clang++ -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
@@ -771,10 +771,10 @@ GGPOがピアの同期を保てるのは、すべてのピアのゲームシミ�
 
 | プラットフォーム | アーカイブ | 実行方法 |
 | --- | --- | --- |
-| Windows x64 / x86 | `ggpo-1.0.0-vectorwar-windows-x64.zip`、`ggpo-1.0.0-vectorwar-windows-x86.zip`（Win32/GDI。同じアーキテクチャのMicrosoft Visual C++ 2015–2022再頒布可能パッケージが必要） | `VectorWar.exe`、引数はLinuxと同じ |
-| Linux x86_64、glibc 2.39以降（Ubuntu 24.04以降） | `ggpo-1.0.0-vectorwar-linux-x86_64.tar.gz`（SDL2） | 下記を参照 |
-| Android、全ABI | `ggpo-1.0.0-vectorwar-android.apk`（SDL2。デバッグ署名のデバッグ可能なビルド） | `adb install ggpo-1.0.0-vectorwar-android.apk` |
-| macOS 11以降、Apple SiliconとIntel | `ggpo-1.0.0-vectorwar-macos.dmg`（SDL2） | 下記を参照 |
+| Windows x64 / x86 | `ggpo-1.1.0-vectorwar-windows-x64.zip`、`ggpo-1.1.0-vectorwar-windows-x86.zip`（Win32/GDI。同じアーキテクチャのMicrosoft Visual C++ 2015–2022再頒布可能パッケージが必要） | `VectorWar.exe`、引数はLinuxと同じ |
+| Linux x86_64、glibc 2.39以降（Ubuntu 24.04以降） | `ggpo-1.1.0-vectorwar-linux-x86_64.tar.gz`（SDL2） | 下記を参照 |
+| Android、全ABI | `ggpo-1.1.0-vectorwar-android.apk`（SDL2。デバッグ署名のデバッグ可能なビルド） | `adb install ggpo-1.1.0-vectorwar-android.apk` |
+| macOS 11以降、Apple SiliconとIntel | `ggpo-1.1.0-vectorwar-macos.dmg`（SDL2） | 下記を参照 |
 
 LinuxのサンプルはUbuntu 24.04でビルドされるため、SDK（glibc 2.35）とは異なり、Ubuntu 22.04、Debian 12、Linux Mint 21では動作しません。
 
@@ -859,7 +859,7 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 | Linux、Android、macOSの共有ライブラリは`ggpo_*`関数だけをエクスポートします。1.0.0は`Log`や`UdpProtocol`のメソッドなど、約290個の内部C++シンボルもエクスポートしていました | 共有ライブラリ経由でGGPOの内部関数を呼んでいなければ対応は不要です。これらはAPIの一部ではありませんでした |
 | `libGGPO.a`は位置独立コードなので、共有ライブラリやプラグインにリンクできます | 対応は不要です |
 | RPMはFedoraなどのlib64システムが見つけられる`/usr/lib64`にインストールされます。1.0.0の`/usr/lib`のコピーは実行時に見つかりませんでした | `LD_LIBRARY_PATH`や`ld.so.conf`による回避策を削除してください |
-| MinGW SDKのアーカイブはMSVCと同じくフラットで、`bin/`、`include/`、`lib/`、`share/`が最上位にあります | 1.0.0のアーカイブ内のフォルダー（`C:/ggpo-sdk-mingw/ggpo-1.0.0-windows-x64-mingw`など）を使っていた場合は、展開先のフォルダーそのものを使ってください |
+| MinGW SDKのアーカイブはMSVCと同じくフラットで、`bin/`、`include/`、`lib/`、`share/`が最上位にあります | 1.0.0のアーカイブ内のフォルダー（`C:/ggpo-sdk-mingw/ggpo-1.1.0-windows-x64-mingw`など）を使っていた場合は、展開先のフォルダーそのものを使ってください |
 | `add_subdirectory`でGGPOを追加したプロジェクトにはライブラリだけが入ります。ビルドタイプ、構成タイプ、インストール先プレフィックス、CTest、CPackは変更されず、GGPOのテスト、Vector War、インストールルールも追加されません（[別のCMakeプロジェクトにGGPOを追加する](#add-ggpo-to-another-cmake-project)を参照） | `GGPO::GGPO`をリンクしてください。これらに依存していた場合は`GGPO_BUILD_TESTS`、`GGPO_BUILD_VECTORWAR`、`GGPO_INSTALL`で有効にしてください |
 | `-DGGPO_BUILD_SDK=OFF`はインストール済みSDKに対してVector Warをビルドします。1.0.0では構成に失敗していました | 任意です |
 | 既存のビルドディレクトリで`BUILD_SHARED_LIBS`を変更すると、形式のオプションがリセットされます | 対応は不要です。1.0.0では最初の構成の形式が残っていました |

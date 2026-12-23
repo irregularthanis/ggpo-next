@@ -131,12 +131,15 @@ modal dialog there.
 
 ### M6: Release 1.1.0 (depends: M1–M5 and #43)
 
-- [ ] M6-T01: Exports baselines and ABI checks list the additions; version
-  `1.1.0` in `project()`, and the hard-coded `1.0.0` file names in both
-  Developer Guides (downloads, `libGGPO.so.1.0.0`, `libGGPO.1.0.0.dylib`,
-  the APK) follow it.
-- [ ] M6-T02: Docs: `API.md`, `Networking.md` (type 8),
-  `Synchronization.md` (delay changes), `Testing.md`.
+- [x] M6-T01: Exports baselines and ABI checks list the additions (the
+  manifests already held the 23 `ggpo_*` functions; the Linux baseline
+  README said 16); version
+  `1.1.0` in `project()`, and the 37 hard-coded `1.0.0` file names in each
+  Developer Guide (downloads, `libGGPO.so.1.0.0`, `libGGPO.1.0.0.dylib`,
+  the APK) follow it; `test_release_version.py` ties both to `project()`.
+- [x] M6-T02: Docs: `API.md`, `Networking.md` (type 8) and `Testing.md`
+  were already current; `Synchronization.md` gains "Frame delay" (padding
+  when raised, dropped input when lowered).
 - [ ] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
   assertion exit status 1, POSIX `stderr` line under a handler,
   `ggpo.debugger.wait`; #43: a player disconnected before any input no
@@ -175,6 +178,7 @@ modal dialog there.
 
 | Task | Commit / artifact | Command / method | Environment / input | Result |
 | --- | --- | --- | --- | --- |
+| M6-T01–T03 | `release/1.1.0` | `test_release_version` against `master`'s docs, then this branch; `python3 -m unittest discover -s .github/ci/tests`; `ctest -j12` in a Debug build at 1.1.0; `cmake --install`, then `audit_linux_sdk.py` | Linux, GCC 16 | On `master` 3 of 4 cases fail (no release section, no tag links, the README's 16); all pass after. 76 of 76 tests pass. Installed: `libGGPO.so.1.1.0`, soname `libGGPO.so.1`, 23 `ggpo_*` exports, CMake package version 1.1.0 |
 | U-T04 | `docs/upstream-parity-notice` | Three read-only reviews (user docs, architecture docs, testing and CI docs) against `src/`, the workflows and `tests/CMakeLists.txt`; every finding checked against the code before editing; anchors rendered through the GitHub markdown API | — | 41 findings: 38 fixed here; the version bump moved to M6-T01; the Japanese guide's translation note left where it is; `ggpo_client_chat` is code only. Code and workflow follow-ups for separate pull requests: stale comments in `ggponet.h` (`quark.log`, frame delay), the undeclared `ggpo_client_chat` export, the Android sanitizer job not halting on UBSan findings, unlabelled `cross_host_*` tests, and the stale `container_image` input text in `deploy-matchmaking.yml`; all five fixed in [#72](https://github.com/irregularthanis/ggpo-next/pull/72) ([trio](../2026-12-22-pre_1_1_0_cleanup/PROGRESS.md)). 0 broken links or anchors in the 16 files checked |
 | U-T03 | `fix/test-udpmsg-buffers` | `goodbye_contract`, `app_message_contract` under ASan + UBSan, `UBSAN_OPTIONS=halt_on_error=1`; the full suite under the same options | Linux, Clang 23 and GCC 16 | On `master` both fail with "insufficient space for an object of type 'UdpMsg'" under Clang (GCC does not flag it), as in [run 50829052155](https://github.com/irregularthanis/ggpo-next/actions/runs/50829052155); with the fix both pass under both compilers, and the full suite passes under Clang, 55 of 55 |
 | Discovery | Frame Perfect `454a593`; ggpo-next `e5a8b79`, `v1.0.0` | Frame Perfect's ROM-free suite and its `LOCAL-PATCHES.md`, read against ggpo-next sources | Linux | Patches 1, 2, 6 (send), 8 and packet validation already in ggpo-next; 3, 4, 5, 7 and 9 missing; the disconnect-before-input crash is #43 |
