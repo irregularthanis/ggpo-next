@@ -271,7 +271,9 @@ jobs:
     uses: ./.github/workflows/public-multiplatform-game.yml
     with:
       mode: required
-      server: ${{ format('{0}.duckdns.org:7100', vars.DUCKDNS_SUBDOMAIN) }}
+      # Terraform's server_address output (name:port), so a non-default
+      # server_port is played too; until 1.1.0 the port was fixed at 7100.
+      server: ${{ needs.apply.outputs.server_address }}
     secrets: inherit
 
   final-report:

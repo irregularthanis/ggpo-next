@@ -42,4 +42,5 @@ the plan kept the placeholder, so a plan no longer previews the merge.
 - How a new image reaches the server (still a pin bump, see the
   [Terraform README](../../../infra/terraform/README.md#updating-the-server-image)).
 - The destroy path, whose placeholder is only there because the variable is
-  required.
+  required. (Since the pin, `container_image` has a default, so the
+  placeholder was not needed; the audit pass 2 removed it, M4.)

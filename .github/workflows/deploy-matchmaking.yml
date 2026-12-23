@@ -20,6 +20,10 @@ on:
         type: string
         required: false
         default: ""
+    outputs:
+      server_address:
+        description: "name:port of the applied server (Terraform's server_address), empty unless apply"
+        value: ${{ jobs.terraform.outputs.server_address }}
   workflow_dispatch:
     inputs:
       action:
@@ -53,6 +57,8 @@ jobs:
     runs-on: ubuntu-24.04
     environment: matchmaking
     timeout-minutes: 30
+    outputs:
+      server_address: ${{ steps.wait.outputs.server_address }}
     env:
       TF_VAR_region: ${{ secrets.OCI_REGION }}
       TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
@@ -200,18 +206,20 @@ jobs:
 
       - name: Terraform destroy
         if: inputs.action == 'destroy'
-        env:
-          # Destroy does not need a real image, but the variable is required.
-          TF_VAR_container_image: ghcr.io/${{ github.repository_owner }}/ggpo-matchmaking@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        # container_image defaults to the pinned digest, so destroy needs no
+        # placeholder (until 1.1.0 it passed an all-zero digest).
         run: terraform -chdir="$WORKDIR" destroy -input=false -auto-approve
 
       - name: Wait for DuckDNS and the server
+        id: wait
         if: inputs.action == 'apply'
         run: |
           fqdn=$(terraform -chdir="$WORKDIR" output -raw fqdn)
           ip=$(terraform -chdir="$WORKDIR" output -raw public_ip)
           port=$(terraform -chdir="$WORKDIR" output -raw server_port)
           address=$(terraform -chdir="$WORKDIR" output -raw server_address)
+          relay=$(terraform -chdir="$WORKDIR" output -raw relay_port_range)
+          echo "server_address=$address" >> "$GITHUB_OUTPUT"
           echo "Waiting for $fqdn to resolve to $ip (the VM updates DuckDNS itself)"
           deadline=$((SECONDS + 600))
           until [ "$(dig +short "$fqdn" @1.1.1.1 | tail -n 1)" = "$ip" ]; do
@@ -249,7 +257,7 @@ jobs:
             echo "| --- | --- |"
             echo "| Server address (Vector War Matchmaking field) | \`$address\` |"
             echo "| Public IP | \`$ip\` |"
-            echo "| Relay ports | 7101-7499/udp (default range) |"
+            echo "| Relay ports | $relay/udp |"
             echo ""
             echo "Tear it down with this workflow's **destroy** action when you are done."
           } >> "$GITHUB_STEP_SUMMARY"
