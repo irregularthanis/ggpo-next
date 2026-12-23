@@ -113,7 +113,7 @@ Declared in the [root build file](../../CMakeLists.txt), except `GGPO_BUILD_SHAR
 | `GGPO_BUILD_VECTORWAR_GUI` | `ON` | Adds the Win32, Linux SDL2, Android SDL2 or macOS SDL2 (`VectorWar.app`) interactive frontend; disable for SDL-free headless builds |
 | `GGPO_VECTORWAR_MATCHMAKING_HOST` | empty | Server prefilled on the Vector War start screen (declared in [`src/apps/vectorwar/CMakeLists.txt`](../../src/apps/vectorwar/CMakeLists.txt)); the APK takes `-PmatchmakingHost=`. Release builds set it to the public DuckDNS server |
 | `GGPO_ANDROID_SDL2_SOURCE_DIR` | empty | SDL2 source tree for the Vector War APK's native build; the Gradle project sets it from `-PsdlDir` or `SDL2_SOURCE_DIR` (see the [Developer Guide](../DeveloperGuide.md#run-the-standalone-vector-war-sample)) |
-| `BUILD_SHARED_LIBS` | unset | Unset builds both libraries; `ON` builds only shared, `OFF` only static. Since 1.1.0 a change in an existing build directory resets the two options below |
+| `BUILD_SHARED_LIBS` | unset | Unset builds both libraries; `ON` builds only shared, `OFF` only static. Since 1.1.0 a change in an existing build directory resets the two options below, even if one is passed in the same configure |
 | `GGPO_BUILD_SHARED` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_shared` (`GGPO.dll` + `GGPO.lib`, `libGGPO.so`) |
 | `GGPO_BUILD_STATIC` | both / from `BUILD_SHARED_LIBS` | Builds `GGPO_static` (`libGGPO.lib`, `libGGPO.a`) |
 | `BUILD_TESTING` | `ON` | Registers the tests and builds their programs; `OFF` produces only the SDK (and Vector War) |

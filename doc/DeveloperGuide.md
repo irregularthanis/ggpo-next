@@ -839,7 +839,9 @@ These apply to every source build, whatever the platform:
 
 Since 1.1.0, changing `BUILD_SHARED_LIBS` in an existing build directory
 (setting, flipping or removing it with `-UBUILD_SHARED_LIBS`) resets both
-flavor options; before, the first configure's choice stayed. On ELF and
+flavor options, even one passed in the same configure; set `GGPO_BUILD_SHARED`
+or `GGPO_BUILD_STATIC` in a later configure to change it. Before, the first
+configure's choice stayed. On ELF and
 Mach-O systems the shared library exports only the `ggpo_*` functions, and
 `libGGPO.a` is position-independent, so it also links into a shared library.
 

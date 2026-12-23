@@ -346,6 +346,7 @@ jobs:
     # a library needs no notarization; the consuming app signs it.
     name: macOS universal SDK
     runs-on: macos-15
+    timeout-minutes: 60
     env:
       XCODE_VERSION: "16.4"
       MACOS_DEPLOYMENT_TARGET: "11.0"
@@ -399,6 +400,7 @@ jobs:
     # first launch needs right-click > Open.
     name: macOS Vector War
     runs-on: macos-15
+    timeout-minutes: 60
     env:
       XCODE_VERSION: "16.4"
       MACOS_DEPLOYMENT_TARGET: "11.0"

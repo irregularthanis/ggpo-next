@@ -43,7 +43,9 @@ from rendezvous import GitHubTransport, _ServerError  # noqa: E402
 from validate_manifest import MACOS_SCENARIOS  # noqa: E402
 
 NOT_ACQUIRED = "was not acquired by Runner"
-CANCELLED_BY = re.compile(r"The run was cancell?ed by @([A-Za-z0-9-]+)")
+# The whole annotation, as GitHub writes it (fullmatch since audit pass 4:
+# a step could print the phrase inside a message of its own).
+CANCELLED_BY = re.compile(r"The run was cancell?ed by @([A-Za-z0-9-]+)\.?")
 E2E_MACOS_JOB = re.compile(r"^macos / (?P<fixture>[\w-]+) / (?P<scenario>[\w-]+) / role \d$")
 
 
@@ -97,7 +99,7 @@ def cancelled_by_owner(jobs, owner):
     """True when GitHub marks a job of the run as cancelled by the owner."""
     for job in jobs:
         for message in job.get("annotations", ()):
-            match = CANCELLED_BY.search(message)
+            match = CANCELLED_BY.fullmatch(message.strip())
             if match and match.group(1).lower() == owner.lower():
                 return True
     return False

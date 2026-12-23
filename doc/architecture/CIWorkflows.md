@@ -33,7 +33,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
   - [macOS network diagnostics](#macos-network-diagnostics)
 - [Policy workflows](#policy-workflows)
   - [Classify changes](#classify-changes)
-  - [Fork owner approval policy](#fork-owner-approval-policy)
+  - [Owner approval](#owner-approval)
   - [Repository rules](#repository-rules)
 - [Stacked pull requests](#stacked-pull-requests)
 - [Master runs after a tested merge](#master-runs-after-a-tested-merge)
@@ -59,7 +59,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 | [Extended sanitizer qualification](#extended-sanitizer-qualification) | [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml) | Mondays 06:17 UTC, manual | — |
 | [macOS network diagnostics](#macos-network-diagnostics) | [`macos-network-diagnostics.yml`](../../.github/workflows/macos-network-diagnostics.yml) | Manual only | — |
 | [Classify changes](#classify-changes) | [`classify-changes.yml`](../../.github/workflows/classify-changes.yml) | Called by the others only | — |
-| [Fork owner approval policy](#fork-owner-approval-policy) | [`owner-approval.yml`](../../.github/workflows/owner-approval.yml) | PR events, PR reviews | `Fork owner approval` |
+| [Owner approval](#owner-approval) | A repository ruleset, no workflow | Every PR to `master` | An approving review (the owner bypasses it) |
 | [Repository rules](#repository-rules) | [`repository-rules.yml`](../../.github/workflows/repository-rules.yml) | PR, push to `master`, manual | — (`Repository rules` reports, not required) |
 
 ## What starts what
@@ -81,7 +81,6 @@ flowchart LR
         E2E["Native<br/>cross-platform<br/>E2E"]
         NAT["NAT<br/>traversal"]
     end
-    Owner["Fork owner<br/>approval policy"]
     Rules["Repository<br/>rules"]
     Infra["Infrastructure"]
     Deploy["Deploy<br/>matchmaking<br/>server"]
@@ -91,7 +90,6 @@ flowchart LR
 
     PR --> Gate
     Push --> Gate
-    PR --> Owner
     PR --> Rules
     Push --> Rules
     PR -->|"server, infra or<br/>workflow paths"| Infra
@@ -190,8 +188,10 @@ flowchart LR
     Ruleset --> Mac["Complete macOS<br/>compatibility"]
     Ruleset --> E["Complete native<br/>E2E matrix"]
     Ruleset --> N["Complete NAT<br/>traversal checks"]
-    Ruleset --> O["Fork owner<br/>approval"]
 ```
+
+A second ruleset, [Owner approval](#owner-approval), requires an approving
+review; only the owner can bypass it, and the checks above have no bypass.
 
 See also [CI gating and labels](Testing.md#ci-gating-and-labels).
 
@@ -572,16 +572,23 @@ another one, always for manual runs, and for pushes to
 ran the caller in full on the same tree. See [Change routing](#change-routing) and
 [Master runs after a tested merge](#master-runs-after-a-tested-merge).
 
-### Fork owner approval policy
+### Owner approval
 
-Reports the required `Fork owner approval` check on every PR: pull requests by
-the fork owner pass at once; any other author's PR needs the owner's active
-approving review. It re-runs on review submission and dismissal. Since 1.1.0
-only the owner's latest approval, change request or dismissed review counts
-([`owner_approval.py`](../../.github/ci/owner_approval.py)): before, an
-approval followed by "changes requested" still passed. An approval stays valid
-after later pushes. The script runs from the base commit, so a pull request
-cannot change the rule that judges it.
+Since the fourth audit pass this is a repository ruleset, not a workflow. The
+`Owner approval` ruleset on `master` requires one approving review from an
+account with write access, which is only the owner, and a push dismisses it,
+so an outside pull request needs a fresh approval after every push. The owner
+(the admin role) may bypass this ruleset when merging a pull request, which
+is how their own pull requests merge: GitHub offers "bypass rules" at the
+merge button. The checks ruleset ([Required checks](#required-checks)) has no
+bypass, so its checks still apply to every pull request.
+
+Before, a workflow (`owner-approval.yml`) reported a required `Fork owner
+approval` check. A pull request runs its own copy of a `pull_request` or
+`pull_request_review` workflow, so it could change that check or add a job of
+the same name that passed; `pull_request_target` would not stop the second.
+The docs also said an approval survived later pushes, while the ruleset
+already dismissed it.
 
 ### Repository rules
 
@@ -616,7 +623,7 @@ only to a pull request that is next to merge:
 | Based on `master` | Full |
 | Based on a branch already merged into `master`, or deleted (the one below has just merged and GitHub has not retargeted it yet) | Full |
 | Labelled `ci-full` (read live, so add the label and press **Re-run**) | Full |
-| Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules), [Fork owner approval](#fork-owner-approval-policy) |
+| Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules) |
 | The check cannot be made (API error) | Full |
 
 ```mermaid

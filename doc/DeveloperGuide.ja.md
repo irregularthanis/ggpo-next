@@ -732,7 +732,7 @@ target_link_libraries(application_x PRIVATE GGPO::GGPO)
 | `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` | MSVC: `/MD`ではなく`/MT`でビルド（1.1.0以降） |
 | `-DGGPO_INSTALL_LIBDIR=lib64` | インストール先プレフィックスの下のライブラリディレクトリ（デフォルトは`lib`。RPMは`lib64`を使います） |
 
-1.1.0以降、既存のビルドディレクトリで`BUILD_SHARED_LIBS`を変更する（設定する、切り替える、`-UBUILD_SHARED_LIBS`で削除する）と、両方の形式のオプションがリセットされます。以前は最初の構成の選択が残っていました。ELFとMach-Oのシステムでは共有ライブラリは`ggpo_*`関数だけをエクスポートし、`libGGPO.a`は位置独立コードなので共有ライブラリにもリンクできます。
+1.1.0以降、既存のビルドディレクトリで`BUILD_SHARED_LIBS`を変更する（設定する、切り替える、`-UBUILD_SHARED_LIBS`で削除する）と、両方の形式のオプションがリセットされます。同じ構成で指定した形式のオプションもリセットされるため、`GGPO_BUILD_SHARED`や`GGPO_BUILD_STATIC`は次の構成で設定してください。以前は最初の構成の選択が残っていました。ELFとMach-Oのシステムでは共有ライブラリは`ggpo_*`関数だけをエクスポートし、`libGGPO.a`は位置独立コードなので共有ライブラリにもリンクできます。
 
 <a id="add-ggpo-to-another-cmake-project"></a>
 ### 別のCMakeプロジェクトにGGPOを追加する
