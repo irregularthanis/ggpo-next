@@ -639,9 +639,21 @@ flowchart TD
 ```
 
 A skipped pull request's aggregate checks pass and the `changes / classify`
-step summary says why. The [Native cross-platform E2E](#native-cross-platform-e2e)
-matrix already starts only for pull requests based on `master`, so a label
-does not add it to a stacked one. NAT traversal, the E2E matrix and
+step summary says why. Since the fifth audit pass the
+[Native cross-platform E2E](#native-cross-platform-e2e) matrix runs on every
+pull request like the other required checks; before, it started only for pull
+requests based on `master`, so a stacked one never reported its required check.
+
+**After a retarget, close and reopen the pull request** (or push to it).
+Changing the base, by hand (`gh pr edit --base master`) or by GitHub when the
+branch below is deleted, starts no workflow: GitHub sends `edited`, which the
+required workflows don't listen to, because a title or description edit sends
+the same event and would cancel running CI and report skipped, passing
+required checks. The runs a reopen starts see the new base and give full CI;
+[`test_gate_triggers.py`](../../.github/ci/tests/test_gate_triggers.py) keeps
+every required workflow on every pull request and off `edited`.
+
+NAT traversal, the E2E matrix and
 Infrastructure grant `pull-requests: read` for the label lookup. The rule is
 tested in [`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py).
 

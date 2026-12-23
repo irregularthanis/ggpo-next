@@ -3,8 +3,10 @@ name: Native cross-platform E2E
 on:
   push:
     branches: [master]
+  # Every pull request, like the other required checks; a stacked one gets
+  # the cheap checks from the classifier (audit pass 5: before, only pull
+  # requests based on master ran it, so a stacked one never reported).
   pull_request:
-    branches: [master]
   workflow_dispatch:
 
 # A newer push to the same pull request supersedes this run, so cancel it and
