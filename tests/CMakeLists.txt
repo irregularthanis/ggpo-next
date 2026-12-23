@@ -835,6 +835,20 @@ add_test(NAME vectorwar_start_form_contract COMMAND ggpo_vectorwar_start_form_co
 set_tests_properties(vectorwar_start_form_contract PROPERTIES
     LABELS "portable;sample;start-screen")
 
+# The headless ready file: retries, failure streaks and the 2 s budget
+# (audit pass 4).
+add_executable(ggpo_vectorwar_ready_file_contract
+    vectorwar/ready_file_contract_test.cpp
+)
+ggpo_configure_static_test(ggpo_vectorwar_ready_file_contract)
+target_include_directories(ggpo_vectorwar_ready_file_contract PRIVATE
+    ${PROJECT_SOURCE_DIR}/src/apps/vectorwar
+)
+add_test(NAME vectorwar_ready_file_contract COMMAND ggpo_vectorwar_ready_file_contract)
+set_tests_properties(vectorwar_ready_file_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "ready file contract: pass"
+    LABELS "portable;sample")
+
 # Hole punching with relay fallback end to end on loopback: the real server
 # and one path proxy per player with a stand-in for GGPO. Native builds only:
 # a cross-compiled tool cannot reach the host's loopback server.
@@ -1015,6 +1029,7 @@ set(GGPO_PORTABLE_TEST_TARGETS
     ggpo_vectorwar_net_contract
     ggpo_vectorwar_legend_contract
     ggpo_vectorwar_start_form_contract
+    ggpo_vectorwar_ready_file_contract
 	ggpo_vectorwar_state_contract
     ggpo_vectorwar_gameplay_contract
     ggpo_vectorwar_native_host_contract

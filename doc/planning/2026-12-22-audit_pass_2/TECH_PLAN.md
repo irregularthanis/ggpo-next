@@ -315,6 +315,37 @@ Frame Perfect: nothing here changes the library. `embed-mt` covers its FBNeo
 shared library; the port should set `BUILD_SHARED_LIBS` to `OFF` before
 `add_subdirectory`, or link `GGPO::static`, to link GGPO in statically.
 
+### M9: samples and server, fourth audit
+
+Numbered as in the fourth audit's samples and server review (S1–S9), plus
+B10 from the build and CI review.
+
+| Case | Before | After |
+| --- | --- | --- |
+| A rate-limited `JOIN` (S1) | Did not refresh the player, who re-sends once a second while limited, so it could expire while still sending | Counts as seen |
+| A spoofed flood (S2) | Undocumented | Matchmaking says what players see (rate limited, or no answer once 65,536 forged sources fill the table); a return-routability cookie is planned after 1.1.0 (D38) |
+| A `JOIN` while the server is full (S3) | Left an empty group behind for each new lobby code | No group until a member joins |
+| Win32 spectating (S4) | Asked for `NUM_PLAYERS` arguments, so 3 or 4 players could not be spectated | One shared parser: the word and the host |
+| No relay ports free (S5) | "Server full" to every member, which ends matchmaking on 1.1.0 clients | `ERROR_RELAY_BUSY` (4) to the sender only; the group waits and retries; the client keeps waiting and says so on timeout (D37) |
+| A `JOIN` reordered after its `LEAVE` (S6) | Queued the player again | Ignored for 2 s; remembered only for a real withdrawal |
+| The headless ready file (S7) | A failed removal was not retried; a failure streak survived the paths unsettling | `vw_ready_file.h`: both retried, each streak on its own 2 s budget |
+| GUI ports and `spectate` (S8) | Ports above 65535 wrapped; Win32 matched `spectate` case-sensitively | 1 to 65535; any case (`VwParsePort`, `VwIsSpectate`) |
+| Docs and counts (S9) | internet_play lacked `LEAVE` and said "per source"; `WAITING` counted stale members between sweeps | Corrected; `WAITING` counts members seen within 2 s; a new LEAVE-vector check |
+| The public host's port (B10) | Releases pass the host alone, so clients rely on 7100 | `test_matchmaking_port` keeps the client, server and Terraform defaults equal |
+
+```mermaid
+flowchart LR
+    Full["group full"] --> Ports{"relay<br/>ports?"}
+    Ports -- yes --> Match["MATCH to all"]
+    Ports -- "no (now)" --> Busy["RELAY_BUSY to the sender;<br/>group waits, next JOIN retries"]
+    Ports -- "no (before)" --> AllFull["SERVER_FULL to all;<br/>1.1.0 clients stop"]
+```
+
+Frame Perfect: nothing here ships in the library. Its own server and client
+can take the same lessons: "relay busy" apart from "server full", a guard
+against a `JOIN` that overtakes its `LEAVE`, and a limited request still
+counting as alive.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -364,6 +395,7 @@ skipped frames when the delay rises, among others).
 | M4 | `terraform test`: `placement_kept` (a fallback VM keeps its placement and image), `placement_new_vm` and `placement_wrap` (the host runs that place a new VM, moved to files of their own, D25), `rejects_an_inverted_relay_range`, and the DuckDNS script assertions (D24); new `.github/ci/tests/test_matchmaking_deploy.py` runs the update script with a fake `curl` and checks the deploy workflow; each failing on `master` except the inverted range, which is coverage only |
 | M7 | `robustness_contract` sections `goodbye-syncing` and `disconnect-once`; `public_api_contract` section `delay-handle`; embedder contract `max-delay-raise` (app peer build, new `GGPO_SMOKE_MAX_DELAY`); each failing on `master` |
 | M8 | `.github/ci/tests`: `test_macos_timeouts` (new), `test_deb_glibc` (new), `test_only_githubs_whole_message_waives` in `test_runner_availability`; `cmake_shared-libs_contract` (two new checks, coverage of the doc fix) `cmake_embed-mt_contract` (MSVC, coverage) and `cmake_python_contract`; the rule tests and `python` fail on `master` |
+| M9 | Server: `FourthAudit` (5 cases, each failing on `master`) and two changed expectations (D36); client: relay busy in `net_proxy_tool --client-errors` (fails with `master`'s client); `CheckCommandLine` in `vectorwar_start_form_contract` and the new `vectorwar_ready_file_contract` (new helpers; the old parsing and loop are in the diff); `vectorwar_net_contract`'s LEAVE-vector check; `test_matchmaking_port` (coverage) |
 | M5 | Server: `Leaving`, `SharedAddress` and `FloodCost` cases and a `LEAVE` codec case (12 of 13 fail on `master`; the nonce check is coverage); client: `net_proxy_tool --client-errors` against a scripted lobby (5 cases fail on `master`), the clock check (fails only with `GetTickCount`, so on Windows), `TestLeave` in `vectorwar_net_contract`; frontends: `CheckSessionCounts` in `vectorwar_start_form_contract`; headless: ports and the ready file in `vectorwar_headless_negative_contracts` (both fail on `master`) |
 
 ## Decisions
@@ -404,4 +436,7 @@ skipped frames when the delay rises, among others).
 | D33 | Approval is a ruleset: `Owner approval` requires one approving review, dismissed on push, with the owner (admin role) as its only bypass actor; the checks ruleset keeps no bypass (owner) | A check a pull request can run its own copy of cannot gate it; GitHub's own review rule can |
 | D34 | `owner-approval.yml`, `owner_approval.py` and `test_owner_approval.py` are removed; `affected_areas.py` keeps the workflow's entry | The code they tested is gone. Flagged as an exception to "add, never replace"; the entry keeps `test_affected_areas`' assertion |
 | D35 | A changed `BUILD_SHARED_LIBS` keeps overriding a `GGPO_BUILD_*` passed in the same configure; the comment and guides now say so | CMake cannot tell a value passed now from a cached one, so "the explicit one wins" would misfire when the same value is passed again |
+| D36 | Two server test expectations changed: `test_no_relay_ports_…` now expects relay busy to the sender, and `test_leave_after_match_…` expects a `JOIN` with the left nonce to be ignored; each keeps its intent and gains a new check | They asserted the behavior S5 and S6 remove. Flagged as an exception to "add, never replace" |
+| D37 | `ERROR_RELAY_BUSY` (4), additive: older clients ignore an unknown code and keep waiting | The server had no way to say "try again" for a full relay pool without ending matchmaking |
+| D38 | A spoofed flood is documented, not fixed; the return-routability cookie is a protocol change after 1.1.0 (owner) | Forged sources can always empty a bucket; only a cookie stops it |
 | D25 | Three host runs that place a new VM moved, unchanged, to `placement_new_vm.tftest.hcl` and `placement_wrap.tftest.hcl` | With `ignore_changes`, a run after an apply in the same file keeps the earlier placement; Terraform 1.9 has no per-run state key |

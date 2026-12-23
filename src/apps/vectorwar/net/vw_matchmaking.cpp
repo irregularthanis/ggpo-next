@@ -89,8 +89,9 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
    uint32_t last_join = join_start - 1000;
    int last_joined = -1;
    bool answered = false;
-   bool limited = false;            /* the last answer was "rate limited" */
+   bool limited = false;            /* the last answer was "rate limited" or "relay busy" */
    bool ever_limited = false;
+   bool ever_busy = false;
    Message match;
    bool matched = false;
    while (!matched) {
@@ -108,6 +109,7 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
          SendLeave(socket, server, join.nonce);
          SetError(error, error_length, ever_limited
                   ? "timed out waiting for other players (the server was rate limiting)"
+                  : ever_busy ? "timed out waiting for other players (no relay ports were free)"
                   : "timed out waiting for other players");
          return false;
       }
@@ -144,6 +146,7 @@ Matchmake(UdpSocket *socket, const Endpoint &server, const MatchmakingOptions &o
             return false;
          }
          if (reply.code == kErrorRateLimited) limited = ever_limited = true;
+         if (reply.code == kErrorRelayBusy) limited = ever_busy = true;
       }
    }
    result->player = match.player;

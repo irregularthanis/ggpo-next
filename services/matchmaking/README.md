@@ -64,8 +64,13 @@ docker run --rm --network host --read-only ggpo-matchmaking
 - Only addresses that bound with the session token are forwarded, only to
   other members of the same session; per-player forwarding rate cap.
 - Waiting clients leave on `LEAVE`, or expire after 2 s without a `JOIN`
-  (clients re-send every 500 ms), and only clients seen within those 2 s are
-  matched; sessions after 30 s
+  (clients re-send every 500 ms, every second while rate limited; a limited
+  `JOIN` still counts), and only clients seen within those 2 s are matched
+  and counted in `WAITING`. A `JOIN` that arrives after its own `LEAVE` is
+  ignored for 2 s. A group that fills while every relay port is taken keeps
+  waiting: the sender of the last `JOIN` gets "relay busy" and the next
+  `JOIN` tries again (before the fourth audit pass every member got "server
+  full", which ends matchmaking on 1.1.0 clients). Sessions expire after 30 s
   without traffic or 2 hours in total, and their ports return to the pool.
 - No player addresses are logged.
 - `PEERS` is exactly the size of `PEERS_REQUEST`; only members holding a live
