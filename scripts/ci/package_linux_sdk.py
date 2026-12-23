@@ -10,6 +10,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from audit_linux_sdk import max_glibc  # noqa: E402
+
 
 # Run a command visibly and fail on its first nonzero result.
 def run(command, **kwargs):
@@ -27,6 +30,26 @@ def cache_value(cache, name):
     if not match:
         raise RuntimeError(f"{name} is missing from {cache}")
     return match.group(1).strip()
+
+
+# Check the DEB's declared glibc against the library (audit pass 4; before,
+# only its presence was checked). The minimum must cover the newest GLIBC_
+# version the library uses, so apt refuses a system that cannot load it, and
+# stay within the ceiling, so apt accepts every system the release supports.
+def check_libc6(depends, required, ceiling):
+    match = re.search(r"libc6 \(>= (\d+)\.(\d+)\)", depends)
+    if not match:
+        raise RuntimeError(f"deb does not declare its glibc: {depends!r}")
+    declared = (int(match.group(1)), int(match.group(2)))
+    if declared < required:
+        raise RuntimeError(
+            f"deb declares libc6 >= {declared[0]}.{declared[1]}, but the library "
+            f"needs GLIBC_{required[0]}.{required[1]}")
+    if declared > ceiling:
+        raise RuntimeError(
+            f"deb declares libc6 >= {declared[0]}.{declared[1]}, above the "
+            f"supported {ceiling[0]}.{ceiling[1]}")
+    return declared
 
 
 # Extract one package and return the SDK prefix visible to consumers.
@@ -129,10 +152,9 @@ def main():
             depends = subprocess.run(["dpkg-deb", "-f", package, "Depends"],
                                      check=True, text=True,
                                      stdout=subprocess.PIPE).stdout
-            # The declared minimum must cover what the library requires.
-            match = re.search(r"libc6 \(>= (\d+)\.(\d+)\)", depends)
-            if not match:
-                raise RuntimeError(f"deb does not declare its glibc: {depends!r}")
+            library = sorted((args.install.resolve() / "lib").glob("libGGPO.so.*.*.*"))[-1]
+            check_libc6(depends, max_glibc(library),
+                        tuple(map(int, args.max_glibc.split("."))))
         prefix = extract_package(kind, package, checks / kind / "root", base_name)
         verify_prefix(
             kind, prefix, args.source.resolve(), checks,

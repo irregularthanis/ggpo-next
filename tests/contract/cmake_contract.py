@@ -8,6 +8,9 @@ Sections (all by default, or the ones named after --):
   shared-libs  a changed BUILD_SHARED_LIBS resets GGPO_BUILD_SHARED/STATIC in
                an existing build directory.
   sdk-off      GGPO_BUILD_SDK=OFF builds Vector War against an installed SDK.
+  embed-mt     MSVC only (audit pass 4): a parent that sets
+               CMAKE_MSVC_RUNTIME_LIBRARY to the static runtime (/MT), as
+               Frame Perfect's FBNeo build does, embeds static GGPO and links.
   check-deps   ggpo_check depends on every program a registered test runs.
 
 Each section failed on the CMake files before this change: the parent's
@@ -27,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps")
+SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps", "embed-mt")
 failures = []
 
 
@@ -132,6 +135,41 @@ def embed(builder, source, scratch):
     check(True, "the parent links GGPO::GGPO")
 
 
+# A parent on the static MSVC runtime; static GGPO only (BUILD_SHARED_LIBS
+# OFF), so GGPO's objects and the parent's must agree on the runtime or the
+# link fails (LNK2038).
+PARENT_MT = """cmake_minimum_required(VERSION 3.15)
+project(GGPOEmbedderMT C CXX)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory("{source}" ggpo)
+add_executable(embedder main.c)
+target_link_libraries(embedder PRIVATE GGPO::GGPO)
+"""
+
+
+def embed_mt(builder, source, scratch):
+    parent = scratch / "embed-mt-src"
+    build = scratch / "embed-mt-build"
+    shutil.rmtree(parent, ignore_errors=True)
+    shutil.rmtree(build, ignore_errors=True)
+    parent.mkdir(parents=True)
+    (parent / "CMakeLists.txt").write_text(
+        PARENT_MT.format(source=source.as_posix()), encoding="utf-8")
+    (parent / "main.c").write_text(MAIN, encoding="utf-8")
+    builder.configure(parent, build)
+    # Visual Studio projects state the runtime per target and configuration.
+    runtimes = set()
+    for project in (build / "ggpo").rglob("*.vcxproj"):
+        runtimes.update(re.findall(r"<RuntimeLibrary>(\w+)</RuntimeLibrary>",
+                                   project.read_text(encoding="utf-8")))
+    check(not any(r.endswith(("DLL", "DebugDLL")) for r in runtimes),
+          f"embedded GGPO uses the parent's static runtime ({sorted(runtimes)})")
+    builder.build(build, "embedder")
+    check(True, "a /MT parent links static GGPO")
+    shutil.rmtree(build, ignore_errors=True)
+
+
 def shared_libs(builder, source, scratch):
     build = scratch / "shared-libs"
     shutil.rmtree(build, ignore_errors=True)
@@ -152,6 +190,18 @@ def shared_libs(builder, source, scratch):
     values = cache(build)
     check((values["GGPO_BUILD_SHARED"], values["GGPO_BUILD_STATIC"]) == ("ON", "OFF"),
           "an explicit GGPO_BUILD_STATIC=OFF stays")
+    # Audit pass 4: the reset also overrides a flavor passed in the same
+    # configure (the CMake comment said that flavor won); a later configure
+    # changes it.
+    builder.configure(source, build, *base, "-DBUILD_SHARED_LIBS=OFF",
+                      "-DGGPO_BUILD_SHARED=ON")
+    values = cache(build)
+    check((values["GGPO_BUILD_SHARED"], values["GGPO_BUILD_STATIC"]) == ("OFF", "ON"),
+          "a changed BUILD_SHARED_LIBS wins over GGPO_BUILD_SHARED in the same configure")
+    builder.configure(source, build, *base, "-DGGPO_BUILD_SHARED=ON")
+    values = cache(build)
+    check((values["GGPO_BUILD_SHARED"], values["GGPO_BUILD_STATIC"]) == ("ON", "ON"),
+          "GGPO_BUILD_SHARED=ON in a later configure stays")
     shutil.rmtree(build, ignore_errors=True)
 
 
@@ -243,7 +293,7 @@ def main():
         print(f"cmake contract: {name}", flush=True)
         try:
             {"embed": embed, "shared-libs": shared_libs, "sdk-off": sdk_off,
-             "check-deps": check_deps}[name](builder, source, scratch)
+             "check-deps": check_deps, "embed-mt": embed_mt}[name](builder, source, scratch)
         except subprocess.CalledProcessError as error:
             print((error.stdout or "")[-3000:], file=sys.stderr)
             check(False, f"{name}: {' '.join(map(str, error.cmd[:4]))} ... failed")

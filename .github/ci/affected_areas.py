@@ -34,6 +34,8 @@ WORKFLOW_AREAS = {
     "deploy-matchmaking.yml": ("infra",),
     "public-multiplatform-game.yml": ("infra",),
     "sanitizer-qualification.yml": ("linux", "windows", "android"),
+    # Removed in audit pass 4 (approval is a ruleset now); kept so a change
+    # to that path still runs no build.
     "owner-approval.yml": (),
     # Runs itself on every pull request; no build depends on it.
     "repository-rules.yml": (),

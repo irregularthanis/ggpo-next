@@ -19,7 +19,9 @@ option(GGPO_BUILD_SHARED "Build the shared GGPO library (.dll/.so/.dylib)" ${GGP
 option(GGPO_BUILD_STATIC "Build the static GGPO library (libGGPO.lib/libGGPO.a)" ${GGPO_BUILD_STATIC_DEFAULT})
 # Since 1.1.0 a changed BUILD_SHARED_LIBS (set, flipped or removed) resets
 # both options in an existing build directory; before, the first configure's
-# flavors stayed cached.  An explicit GGPO_BUILD_* in the same configure wins.
+# flavors stayed cached.  The reset also overrides a GGPO_BUILD_* passed in
+# that same configure (CMake cannot tell it apart from a cached value); set
+# GGPO_BUILD_* in a later configure to change one flavor.
 if(DEFINED BUILD_SHARED_LIBS)
 	set(GGPO_BUILD_SHARED_LIBS_SEEN "${BUILD_SHARED_LIBS}")
 else()

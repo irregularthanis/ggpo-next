@@ -459,6 +459,23 @@ class CancelledByHand(unittest.TestCase):
         self.assertFalse(r.cancelled_by_owner(other, "irregularthanis"))
         self.assertFalse(r.cancelled_by_owner([job("x", "cancelled")], "irregularthanis"))
 
+    def test_only_githubs_whole_message_waives(self):
+        # Audit pass 4: the pattern was searched anywhere in an annotation, so
+        # a step that printed the phrase inside its own error counted.
+        for message in ("::error::The run was canceled by @irregularthanis.",
+                        "Tests failed. The run was canceled by @irregularthanis.",
+                        "The run was canceled by @irregularthanis. Retrying."):
+            with self.subTest(message=message):
+                jobs = [job("macOS universal build", "cancelled", runner=False,
+                            annotations=[message])]
+                self.assertFalse(r.cancelled_by_owner(jobs, "irregularthanis"))
+        for message in ("The run was canceled by @irregularthanis.",
+                        "The run was cancelled by @irregularthanis"):
+            with self.subTest(message=message):
+                jobs = [job("macOS universal build", "cancelled", runner=False,
+                            annotations=[message])]
+                self.assertTrue(r.cancelled_by_owner(jobs, "irregularthanis"))
+
     def test_e2e_pairs_and_their_partners_are_waived(self):
         ok, excused, genuine, pairs = r.assess([
             job("Build native macOS peer", "success"),

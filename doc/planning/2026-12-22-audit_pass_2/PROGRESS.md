@@ -109,6 +109,15 @@ Status: In review
 - [x] M7-T04: Docs: Networking, API, Testing, the header comment, Developer
   Guide EN/JA.
 - [ ] M7-T05: Pull-request CI green.
+- [x] M8-T01: Owner approval as a ruleset; the workflow, script and tests
+  removed; CI Workflows and Testing rewritten (B2, D33, D34).
+- [ ] M8-T02: The owner's OK, then the rulesets changed: `Owner approval`
+  created, `Fork owner approval` dropped from the required checks.
+- [x] M8-T03: The cancel annotation matched whole; 60-minute limits on the
+  macOS jobs (B3).
+- [x] M8-T04: The flavor reset documented and checked (B4, D35); the DEB's
+  `libc6` compared (B5); `embed-mt` on MSVC (B7); B9 checked, unchanged.
+- [ ] M8-T05: Pull-request CI green.
 
 ## Evidence ledger
 
@@ -142,6 +151,10 @@ Status: In review
 | M7 | Three read-only reviews of `master` at `1b416db` (library; build and CI; samples and server) | Linux | Library: L1–L6, L1–L3 re-checked against the code |
 | M7 | `ctest -j2` in a Debug build (`build/audit`) | Linux (GCC 16) | 71 of 71 pass (70 before, plus `embedder_max-delay-raise`) |
 | M7 | The new sections and contract against `master`'s library (`git checkout` of `src/lib`, tests kept) | Linux | `goodbye-syncing`: no disconnect; `disconnect-once`: a second event; `delay-handle`: the unadded slot's delay accepted and the maximum refused; `max-delay-raise`: the peers finish with different checksums |
+| M8 | `python3 -m unittest discover -s .github/ci/tests` | Linux | Pass (the removed `test_owner_approval` no longer counts) |
+| M8 | The new rule tests against `master`'s workflows and scripts | Linux | `test_macos_timeouts`: 6 jobs without a limit; `test_deb_glibc`: 4 errors (no `check_libc6`); the whole-message test: 3 failures |
+| M8 | `cmake_shared-libs_contract`; `cmake_contract.py -- embed-mt` with GCC (the MSVC run is CI's) | Linux | Both pass; `embed-mt` exercises the section, the runtime check needs Visual Studio projects |
+| M8 | `gh api repos/irregularthanis/ggpo-next/collaborators`, ruleset 26776893 | GitHub | The owner is the only collaborator; the ruleset has no bypass actors |
 | M5 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then with `master`'s `matchmaker.py` | Linux | 70 pass; on `master` 9 fail and 3 error (12 of the 13 new cases) |
 | M5 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` and `.h` | Linux | Passes, clock 1 ms; on `master` all 5 scripted cases fail (server full after 30 s, 500 ms gaps, no `LEAVE`, wrong size accepted, cancel while binding ignored) |
 | M5 | `vectorwar_headless_negative_contracts` with `master`'s `headless_main.cpp` | Linux | Port 70000 is accepted and the run hangs (10 s timeout); the unwritable ready file exits 1 with no output |

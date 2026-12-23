@@ -186,6 +186,7 @@ jobs:
       (github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor == github.repository_owner))
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Build the Release static fixtures (universal, macOS 11)

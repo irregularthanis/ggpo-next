@@ -36,6 +36,7 @@ jobs:
     # exact binaries.
     name: macOS universal build
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -110,6 +111,7 @@ jobs:
     needs: build
     name: macOS tests (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       # The four test runners start together once the build is done (the

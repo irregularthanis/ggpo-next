@@ -566,6 +566,10 @@ if(NOT CMAKE_CROSSCOMPILING)
     if(NOT MINGW)
         list(APPEND GGPO_CMAKE_SECTIONS sdk-off)
     endif()
+    # Audit pass 4: a /MT parent embeds static GGPO (MSVC only).
+    if(MSVC)
+        list(APPEND GGPO_CMAKE_SECTIONS embed-mt)
+    endif()
     foreach(GGPO_CMAKE_SECTION ${GGPO_CMAKE_SECTIONS})
         add_test(NAME cmake_${GGPO_CMAKE_SECTION}_contract
             COMMAND ${PYTHON_EXECUTABLE}
