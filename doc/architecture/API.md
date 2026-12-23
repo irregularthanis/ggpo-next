@@ -760,8 +760,10 @@ and emits `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER`. The event comes once per
 player: since 1.1.0 a later peer report of a lower frame for that player
 re-simulates from there without a second event. Disconnecting the local
 slot causes the P2P backend to disconnect its initialized remote endpoints;
-spectators then get zeros for a remote player's frames between its last input
-and the current frame (since 1.1.0; 1.0.0 sent uninitialized bytes).
+for a remote player's frames between its last input and the current frame,
+spectators then get the input the game ran with: that player's last input, or
+zeros if it sent none (since 1.1.0; 1.0.0 sent uninitialized bytes, and the
+fifth audit pass zeros, so spectators drifted from the host).
 
 **Returns:** P2P returns `GGPO_OK`, `INVALID_PLAYER_HANDLE`, or
 `PLAYER_DISCONNECTED`; spectator returns `UNSUPPORTED`; null returns

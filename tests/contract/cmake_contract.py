@@ -20,6 +20,10 @@ Sections (all by default, or the ones named after --):
                finds embedded GGPO's library there in a Release build, so a
                shared GGPO.dll lands next to the parent's program. GGPO's
                per-configuration output directories replaced the parent's.
+  embed-tests  audit pass 6: a parent that sets no output directories and
+               turns on GGPO's tests gets the shared library and the test
+               programs in one directory, so Windows finds GGPO.dll. Pass 5
+               left each in its own build directory.
 
 Each section failed on the CMake files before this change: the parent's
 state was rewritten and ggpo_check joined its build; the first flavors stayed
@@ -39,7 +43,7 @@ import sys
 from pathlib import Path
 
 SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps", "embed-mt", "python",
-            "embed-output")
+            "embed-output", "embed-tests")
 failures = []
 
 
@@ -213,6 +217,36 @@ def embed_output(builder, source, scratch):
     shutil.rmtree(build, ignore_errors=True)
 
 
+# A parent with no output directories of its own that turns on GGPO's tests;
+# CMake writes where the shared library and a test program go (no build).
+PARENT_TESTS = """cmake_minimum_required(VERSION 3.13)
+project(GGPOEmbedderTests C CXX)
+set(BUILD_SHARED_LIBS ON)
+add_subdirectory("{source}" ggpo)
+file(GENERATE OUTPUT ${{CMAKE_BINARY_DIR}}/dirs-$<CONFIG>.txt
+     CONTENT "$<TARGET_FILE_DIR:GGPO_shared>\\n$<TARGET_FILE_DIR:ggpo_public_api_contract>\\n")
+"""
+
+
+def embed_tests(builder, source, scratch):
+    parent = scratch / "embed-tests-src"
+    build = scratch / "embed-tests-build"
+    shutil.rmtree(parent, ignore_errors=True)
+    shutil.rmtree(build, ignore_errors=True)
+    parent.mkdir(parents=True)
+    (parent / "CMakeLists.txt").write_text(
+        PARENT_TESTS.format(source=source.as_posix()), encoding="utf-8")
+    args = ["-DBUILD_TESTING=ON", "-DGGPO_BUILD_TESTS=ON", "-DGGPO_BUILD_VECTORWAR=OFF",
+            "-DGGPO_RUN_TESTS_ON_BUILD=OFF"]
+    if not builder.multi:
+        args.append("-DCMAKE_BUILD_TYPE=Release")
+    builder.configure(parent, build, *args)
+    dirs = (build / "dirs-Release.txt").read_text(encoding="utf-8").split("\n")
+    check(len(dirs) >= 2 and dirs[0] and dirs[0] == dirs[1],
+          f"embedded GGPO's shared library and tests share a directory ({dirs[:2]})")
+    shutil.rmtree(build, ignore_errors=True)
+
+
 def python(builder, source, scratch):
     build = scratch / "python"
     shutil.rmtree(build, ignore_errors=True)
@@ -354,7 +388,8 @@ def main():
         try:
             {"embed": embed, "shared-libs": shared_libs, "sdk-off": sdk_off,
              "check-deps": check_deps, "embed-mt": embed_mt,
-             "python": python, "embed-output": embed_output}[name](builder, source, scratch)
+             "python": python, "embed-output": embed_output,
+             "embed-tests": embed_tests}[name](builder, source, scratch)
         except subprocess.CalledProcessError as error:
             print((error.stdout or "")[-3000:], file=sys.stderr)
             check(False, f"{name}: {' '.join(map(str, error.cmd[:4]))} ... failed")

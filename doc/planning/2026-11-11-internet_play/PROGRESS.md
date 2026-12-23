@@ -1,6 +1,6 @@
 # PROGRESS — Internet play for Vector War
 
-Status: Merged (#15, 2026-11-12); open: M0-T01, M0-T05, M3-T03, M3-T05, M6-T01, M6-T03, M6-T04, M8-T08
+Status: Merged (#15, 2026-11-12); open: M0-T01, M0-T05, M3-T03, M3-T05, M6-T03, M6-T04, M8-T08
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

@@ -165,6 +165,19 @@ static GGPOSessionCallbacks RunningCallbacks()
    return cb;
 }
 
+// Reads the input a queue would predict for a frame: what the host's game
+// ran with (audit pass 6).
+class TestSync : public Sync {
+public:
+   TestSync(UdpMsg::connect_status *status) : Sync(status) { }
+   char Predicted(int queue, int frame)
+   {
+      GameInput input;
+      _input_queues[queue].GetInput(frame, &input);
+      return (char)input.bits[0];
+   }
+};
+
 // Fills the stack below the caller with a pattern, so a buffer the code
 // under test leaves unset shows that pattern instead of chance zeros.
 static void SmearStack()
@@ -742,19 +755,22 @@ int main(int argc, char **argv)
    // --- Spectator input for frames a peer never sent -------------------------
    // Audit pass 5: when the local player leaves, every peer's last frame
    // becomes the current frame, past the input that peer sent. The frames
-   // in between went to spectators as uninitialized bytes; they are zeros.
+   // in between went to spectators as uninitialized bytes. Audit pass 6:
+   // pass 5 sent zeros, but the host's game ran those frames on its
+   // prediction, the peer's last input; spectators now get that input
+   // (zeros only for a peer that sent nothing), so they stay with the host.
    if (!only || !strcmp(only, "spectator-gap")) {
       UdpMsg::connect_status sync_status[UDP_MSG_MAX_PLAYERS];
       memset(sync_status, 0, sizeof(sync_status));
       for (int i = 0; i < UDP_MSG_MAX_PLAYERS; i++) {
          sync_status[i].last_frame = -1;
       }
-      Sync sync(sync_status);
+      TestSync sync(sync_status);
       Sync::Config config;
       memset(&config, 0, sizeof(config));
       config.callbacks = RunningCallbacks();
       config.num_prediction_frames = 8;
-      config.num_players = 2;
+      config.num_players = 3;
       config.input_size = 1;
       sync.Init(config);
       char pressed = 1;
@@ -766,15 +782,21 @@ int main(int argc, char **argv)
       GameInput first;
       first.init(0, &pressed, 1);
       sync.AddRemoteInput(1, first);
-      // The local player left at frame 3; player 2 sent frame 0 only.
-      sync_status[1].disconnected = 1;
-      sync_status[1].last_frame = 3;
-      char out[2] = { 0x5A, 0x5A };
+      // The local player left at frame 3; player 2 sent frame 0 only and
+      // player 3 sent nothing.
+      for (int i = 1; i <= 2; i++) {
+         sync_status[i].disconnected = 1;
+         sync_status[i].last_frame = 3;
+      }
+      char out[3] = { 0x5A, 0x5A, 0x5A };
       SmearStack();
       int flags = sync.GetConfirmedInputs(out, (int)sizeof(out), 2);
       Check(flags == 0, "frame 2 is not past player 2's last frame");
       Check(out[0] == 1, "player 1's frame 2 input is sent");
-      Check(out[1] == 0, "player 2's missing frame 2 input is sent as zeros");
+      Check(out[1] == 1, "player 2's missing frame 2 input is its last input");
+      Check(out[2] == 0, "player 3, who sent nothing, gets zeros");
+      Check(out[1] == sync.Predicted(1, 2) && out[2] == sync.Predicted(2, 2),
+            "spectators get the input the host's game ran with");
    }
 
    Check(ggpo_test::AssertFailureCount() == 0, "no assertion");

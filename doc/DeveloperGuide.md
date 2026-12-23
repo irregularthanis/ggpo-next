@@ -866,7 +866,10 @@ before `add_subdirectory` to build one flavor. GGPO's output directories are
 the parent's too: with `CMAKE_RUNTIME_OUTPUT_DIRECTORY` and the others set, a
 shared GGPO lands next to the parent's programs (since the fifth audit pass;
 before, GGPO's own Debug and Release directories replaced them, and on Windows
-the program did not find `GGPO.dll`).
+the program did not find `GGPO.dll`). A parent that sets none keeps GGPO's own
+(`bin/<arch>/<Config>` and `lib/<arch>/<Config>` in GGPO's build directory),
+so GGPO's tests and Vector War, when turned on, find a shared `GGPO.dll` next
+to them.
 
 ### Floating-point determinism
 

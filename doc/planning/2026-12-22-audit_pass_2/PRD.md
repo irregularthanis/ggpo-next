@@ -52,6 +52,12 @@ an assertion. Frame Perfect would hit this whenever a player quits mid-match.
 The pass also found that the fourth pass's fix for a goodbye while
 synchronizing never applied to real traffic.
 
+A sixth pass, after #92 merged, ran the same four reviews on `master` at
+`b8e53d7` and found six issues (fourteen in the fifth), all fixed in M11.
+Three came from pass 5's own changes. The most serious: a stacked pull request
+reported all seven required checks green without building or testing, and
+those results still counted after a retarget to `master`.
+
 **Golden rule (owner, 2026-12-22):** every fix must stay compatible with the
 planned Frame Perfect port. Each change records its effect on Frame Perfect,
 checked against Frame Perfect's

@@ -104,9 +104,11 @@ Sync::GetConfirmedInputs(void *values, int size, int frame)
          input.erase();
       } else if (!_input_queues[i].GetConfirmedInput(frame, &input)) {
          // A peer's last frame can pass the input it sent: disconnecting
-         // the local player sets it to the current frame. Since 1.1.0 those
-         // frames are zeros; 1.0.0 copied uninitialized bytes.
-         input.erase();
+         // the local player sets it to the current frame. The game ran
+         // those frames on the queue's prediction, so spectators get that
+         // (since 1.1.0; 1.0.0 copied uninitialized bytes, and audit pass 5
+         // sent zeros, which differ from what the host played).
+         _input_queues[i].GetPredictionBase(frame, &input);
       }
       memcpy(output + (i * _config.input_size), input.bits, _config.input_size);
    }

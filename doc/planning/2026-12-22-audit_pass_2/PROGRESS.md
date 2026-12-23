@@ -142,6 +142,15 @@ Status: In review
   API, Matchmaking, Vector War, CI Workflows, Cross-platform testing,
   Testing, Developer Guide EN/JA.
 - [ ] M10-T06: Pull-request CI green.
+- [x] M11-T01: CI: stacked pull requests fail their required aggregates
+  (C1, D47); `AGENTS.md`'s close and reopen step; the E2E trigger and
+  waiting-run docs (C2, C3).
+- [x] M11-T02: Library: spectators get the input the game ran with (L1, D46).
+- [x] M11-T03: Build: GGPO's output directories when the parent sets none
+  (B1, D48); the internet_play status line (S1).
+- [x] M11-T04: Tests failing on `master` before each fix; docs: CI
+  Workflows, Testing, API, Developer Guide EN/JA.
+- [ ] M11-T05: Pull-request CI green.
 
 ## Evidence ledger
 
@@ -191,6 +200,9 @@ Status: In review
 | M10 | `ggpo_vectorwar_path_proxy_contract` with `master`'s `vw_path_proxy.cpp` | Linux | 0 bytes reach GGPO on `master`; passes after |
 | M10 | `ctest -j2` in a Debug build (`build/audit`); `python3 -m unittest discover -s tests` in `services/matchmaking` | Linux (GCC 16) | 75 of 75 pass (73 at `c479ee9`, plus `cmake_embed-output_contract` and `vectorwar_path_proxy_contract`); 75 server tests pass. Win32 is built only by CI |
 | M10 | #92's Windows x64 Debug job ([158854797074](https://github.com/irregularthanis/ggpo-next/actions/runs/51410962584/job/158854797074)); `robustness_test.cpp` built with `-fstack-reuse=none` and run under `ulimit -s 1024` | GitHub, Linux | `robustness_contract` SegFault in 0.01 s: two more 600 KB backends in `main` overflowed MSVC Debug's 1 MB stack. Reproduced on Linux (exit 139; `master`'s test passes); the new sections' backends moved to the heap, then passes, also with ASan and UBSan |
+| M11 | Four read-only reviews of `master` at `b8e53d7` | Linux | 6 findings, each re-checked: C1 against #90's checks (all seven green on a stacked head); L1 with a scratch harness (frames 2–6: host p2=1, spectator p2=0); B1 by reading the code (Windows only), shown on Linux by `embed-tests` |
+| M11 | `test_gate_triggers` with `master`'s workflows; `cmake_contract.py -- embed-tests`, `embed-output`, `embed`; `spectator-gap` with `master`'s library | Linux | 2 failures; `embed-tests` fails (library in `ggpo/src`, tests in `ggpo/tests`); `spectator-gap` fails 2 checks. All pass after |
+| M11 | `ctest -j12` in a Debug build (`build/audit`); `python3 -m unittest discover -s .github/ci/tests`; the harness again; `robustness_test.cpp` with `-fstack-reuse=none` under `ulimit -s 1024` | Linux (GCC 16) | 76 of 76 (75 before, plus `cmake_embed-tests_contract`); 180 rule tests; spectator matches host on every frame; passes in 1 MB |
 | M5 | `python3 -m unittest discover -s tests` in `services/matchmaking`, then with `master`'s `matchmaker.py` | Linux | 70 pass; on `master` 9 fail and 3 error (12 of the 13 new cases) |
 | M5 | `ggpo_vectorwar_net_proxy_tool --client-errors`, then with `master`'s `vw_matchmaking.cpp` and `.h` | Linux | Passes, clock 1 ms; on `master` all 5 scripted cases fail (server full after 30 s, 500 ms gaps, no `LEAVE`, wrong size accepted, cancel while binding ignored) |
 | M5 | `vectorwar_headless_negative_contracts` with `master`'s `headless_main.cpp` | Linux | Port 70000 is accepted and the run hangs (10 s timeout); the unwritable ready file exits 1 with no output |
