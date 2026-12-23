@@ -556,7 +556,12 @@ if(NOT CMAKE_CROSSCOMPILING)
     else()
         set(GGPO_CONTRACT_PLATFORM -)
     endif()
-    foreach(GGPO_CMAKE_SECTION embed shared-libs sdk-off check-deps)
+    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps)
+    # Vector War, which sdk-off configures, doesn't build with MinGW.
+    if(NOT MINGW)
+        list(APPEND GGPO_CMAKE_SECTIONS sdk-off)
+    endif()
+    foreach(GGPO_CMAKE_SECTION ${GGPO_CMAKE_SECTIONS})
         add_test(NAME cmake_${GGPO_CMAKE_SECTION}_contract
             COMMAND ${PYTHON_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/contract/cmake_contract.py

@@ -13,6 +13,7 @@ RUN apt-get update \
         ca-certificates \
         cmake \
         cpio \
+        file \
         git \
         libsdl2-dev \
         ninja-build \

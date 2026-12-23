@@ -201,7 +201,9 @@ def check_deps(builder, source, scratch):
     depended = {labels[target] for source_node, target in
                 re.findall(r'"(node\d+)" -> "(node\d+)"', dot)
                 if source_node == check_node and target in labels}
-    show = subprocess.run(["ctest", "--test-dir", str(build),
+    # Multi-config generators list test commands only for a named
+    # configuration.
+    show = subprocess.run(["ctest", "--test-dir", str(build), "-C", "Release",
                            "--show-only=json-v1"], check=True, text=True,
                           stdout=subprocess.PIPE).stdout
     programs = set()
@@ -212,6 +214,8 @@ def check_deps(builder, source, scratch):
                 name = name[:-4]
             if name in labels.values():
                 programs.add(name)
+    if not programs:
+        print("no test program found in ctest --show-only", file=sys.stderr)
     missing = sorted(programs - depended)
     for name in missing:
         print(f"ggpo_check does not depend on {name}", file=sys.stderr)
