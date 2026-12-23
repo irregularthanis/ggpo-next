@@ -673,29 +673,31 @@ int main(int argc, char **argv)
    // the peer's last frame (5) and failed an assertion in InputQueue.
    if (!only || !strcmp(only, "disconnect-rollback")) {
       GGPOSessionCallbacks cb = RunningCallbacks();
-      RunningBackend backend(&cb, 7016);
-      g_running = &backend;
+      // On the heap: a backend is about 600 KB, and MSVC Debug gives each
+      // block's locals in main their own stack space (1 MB by default).
+      RunningBackend *backend = new RunningBackend(&cb, 7016);
+      g_running = backend;
       g_running_state = 0;
       GGPOPlayerHandle local, remote;
-      StartRunning(backend, &local, &remote);
+      StartRunning(*backend, &local, &remote);
       char zero = 0;
       for (int f = 0; f < 7; f++) {
-         Check(backend.AddLocalInput(local, &zero, 1) == GGPO_OK, "local input is added");
-         backend.Step();
+         Check(backend->AddLocalInput(local, &zero, 1) == GGPO_OK, "local input is added");
+         backend->Step();
       }
       // Frames 0 and 1 match the prediction (0); frames 2 to 5 press.
       for (int f = 0; f <= 5; f++) {
          UdpProtocol::Event e(UdpProtocol::Event::Input);
          char value = f >= 2 ? 1 : 0;
          e.u.input.input.init(f, &value, 1);
-         backend.Deliver(e);
+         backend->Deliver(e);
       }
       int before = ggpo_test::AssertFailureCount();
       UdpProtocol::Event goodbye(UdpProtocol::Event::Disconnected);
-      backend.Deliver(goodbye);
+      backend->Deliver(goodbye);
       Check(ggpo_test::AssertFailureCount() == before,
             "the disconnect re-simulates without an assertion");
-      Check(backend.Frame() == 7, "the session is back at its frame after the rollback");
+      Check(backend->Frame() == 7, "the session is back at its frame after the rollback");
 
       // The same frames replayed from scratch give the state the rollback
       // must reach: the peer pressed in frames 2 to 5 and is gone at 6.
@@ -706,6 +708,7 @@ int main(int argc, char **argv)
       }
       Check(g_running_state == expected, "the rollback replays the peer's real inputs");
       g_running = 0;
+      delete backend;
    }
 
    // --- Local input for a remote player's handle -----------------------------
@@ -714,23 +717,26 @@ int main(int argc, char **argv)
    // for the frame arrived.
    if (!only || !strcmp(only, "local-input-handle")) {
       GGPOSessionCallbacks cb = RunningCallbacks();
-      RunningBackend backend(&cb, 7017);
-      g_running = &backend;
+      // On the heap: a backend is about 600 KB, and MSVC Debug gives each
+      // block's locals in main their own stack space (1 MB by default).
+      RunningBackend *backend = new RunningBackend(&cb, 7017);
+      g_running = backend;
       g_running_state = 0;
       GGPOPlayerHandle local, remote;
-      StartRunning(backend, &local, &remote);
+      StartRunning(*backend, &local, &remote);
       char zero = 0;
-      Check(backend.AddLocalInput(remote, &zero, 1) == GGPO_ERRORCODE_INVALID_PLAYER_HANDLE,
+      Check(backend->AddLocalInput(remote, &zero, 1) == GGPO_ERRORCODE_INVALID_PLAYER_HANDLE,
             "local input for the remote player's handle is refused");
-      Check(backend.AddLocalInput(local, &zero, 1) == GGPO_OK, "local input still works");
-      backend.Step();
+      Check(backend->AddLocalInput(local, &zero, 1) == GGPO_OK, "local input still works");
+      backend->Step();
       int before = ggpo_test::AssertFailureCount();
       UdpProtocol::Event e(UdpProtocol::Event::Input);
       e.u.input.input.init(0, &zero, 1);
-      backend.Deliver(e);
+      backend->Deliver(e);
       Check(ggpo_test::AssertFailureCount() == before,
             "the peer's own input for that frame is taken without an assertion");
       g_running = 0;
+      delete backend;
    }
 
    // --- Spectator input for frames a peer never sent -------------------------
