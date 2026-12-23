@@ -50,8 +50,19 @@ class Rules(unittest.TestCase):
         self.check("src/apps/vectorwar/vw_legend.cpp", CORE)
 
     def test_server_and_infrastructure(self):
-        self.check("services/matchmaking/matchmaking/relay.py", ("infra", "nat", "linux"))
+        # Was ("infra", "nat", "linux") until 1.1.0; see the test below.
+        self.check("services/matchmaking/matchmaking/relay.py",
+                   a.PLATFORMS + ("nat", "infra"))
         self.check("infra/terraform/modules/host/main.tf", ("infra",))
+
+    def test_server_changes_run_every_platform_that_starts_it(self):
+        # matchmaking_server_contract, vectorwar_matchmaking_server_start and
+        # vectorwar_net_contract run on Windows, MinGW and macOS too, and the
+        # macOS lane runs vectorwar_matchmaking_loopback.
+        for path in ("services/matchmaking/matchmaking/__main__.py",
+                     "services/matchmaking/protocol_vectors.json"):
+            with self.subTest(path=path):
+                self.assertTrue({"linux", "windows", "mingw", "macos"} <= a.areas_for(path))
 
     def test_tests(self):
         self.check("tests/android/run_on_device.py", ("android",))

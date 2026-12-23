@@ -18,6 +18,24 @@
 // One instance represents one player in the loopback test.  The Python
 // orchestrator launches two instances with opposite local/remote ports, then
 // compares their result files after real Winsock synchronization and rollback.
+
+// The platform this binary was compiled for, written as "build_platform" so
+// the E2E harness can tell a wrong binary on a role (result_schema.py). The
+// same list is in src/apps/vectorwar/headless_main.cpp.
+#if defined(__ANDROID__)
+#  define GGPO_BUILD_PLATFORM "android"
+#elif defined(__APPLE__)
+#  define GGPO_BUILD_PLATFORM "macos"
+#elif defined(__MINGW32__)
+#  define GGPO_BUILD_PLATFORM "mingw"
+#elif defined(_WIN32)
+#  define GGPO_BUILD_PLATFORM "windows"
+#elif defined(__linux__)
+#  define GGPO_BUILD_PLATFORM "linux"
+#else
+#  define GGPO_BUILD_PLATFORM "unknown"
+#endif
+
 static int
 InputForPlayer(int player, int frame)
 {
@@ -308,7 +326,8 @@ WriteResult(const char *path, int player, bool session_closed)
               "\"native_checksum\":%u,\"saves\":%d,\"loads\":%d,"
               "\"replay_frames\":%d,\"running_events\":%d,"
               "\"unexpected_disconnects\":%d,"
-              "\"session_closed\":%s,\"exit_code\":0}\n",
+              "\"session_closed\":%s,\"exit_code\":0,"
+              "\"build_platform\":\"" GGPO_BUILD_PLATFORM "\"}\n",
               scenario, run_id, session_id, player, platform,
               g_smoke_state.frame,
               SmokeCanonicalChecksum(&g_smoke_state),

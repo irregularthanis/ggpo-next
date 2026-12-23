@@ -538,19 +538,24 @@ jobs:
       deployments: write
       checks: read
     steps:
+      # Checkout and cleanup come first and run on a cancelled run too, so a
+      # superseded run's role jobs cannot leave "in progress" deployments
+      # behind. Until 1.1.0 the checkout was skipped on cancellation, and the
+      # cleanup then had no script to run.
+      - uses: actions/checkout@v4
+        if: always()
+      - name: Remove this run's rendezvous deployments
+        if: always()
+        # Leftover records are clutter, not a result: never fail the gate.
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tests/e2e/rendezvous_cleanup.py
       - name: Require a successful change classifier
         # A failed classifier must not look like a documentation-only change.
         env:
           CHANGES: ${{ needs.changes.result }}
         run: test "$CHANGES" = success
-      - uses: actions/checkout@v4
-      - name: Remove this run's rendezvous deployments
-        # Also runs when the workflow is cancelled, so a superseded run's
-        # role jobs cannot leave "in progress" deployments behind.
-        if: always()
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tests/e2e/rendezvous_cleanup.py
       - uses: actions/download-artifact@v4
         if: needs.changes.outputs.code == 'true'
         with:
@@ -567,10 +572,13 @@ jobs:
           EXECUTE: ${{ needs.execute.result }}
           EXECUTE_MACOS: ${{ needs.execute-macos.result }}
           GITHUB_TOKEN: ${{ github.token }}
-          # true only if the run was cancelled (status functions such as
-          # cancelled() are allowed only in `if:`). While false, a macOS job
-          # GitHub cancelled without a runner counts as missing even
-          # without its "not acquired" annotation.
+          # Always "false" when this step runs: it has no always(), so GitHub
+          # skips it on a cancelled run and the job reports cancelled instead
+          # (status functions such as cancelled() are allowed only in `if:`).
+          # So a macOS job GitHub cancelled without a runner counts as
+          # missing even without its "not acquired" annotation. Kept so the
+          # script's strict default applies if the step ever runs on a
+          # cancelled run.
           RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$BUILD_LINUX" = success

@@ -159,7 +159,9 @@ def main(argv=None):
     parser.add_argument("--pairs-out", help="write excused E2E pairs, one fixture:scenario per line")
     args = parser.parse_args(argv)
     # "false" only when the workflow passes job.status == 'cancelled' and the run was not
-    # cancelled; anything else keeps the strict rule.
+    # cancelled; anything else keeps the strict rule. Both workflows read it in a
+    # step without always(), which GitHub skips on a cancelled run, so there it
+    # is always "false".
     run_cancelled = os.environ.get("RUN_CANCELLED", "true").strip().lower() != "false"
 
     transport = GitHubTransport(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"],

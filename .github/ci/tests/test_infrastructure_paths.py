@@ -28,6 +28,15 @@ class InfrastructurePushPaths(unittest.TestCase):
         missing = [p for p in GAME_BUILD_INPUTS if p not in paths]
         self.assertEqual(missing, [], "infrastructure.yml push paths miss: " + ", ".join(missing))
 
+    def test_push_filter_covers_the_game_harness(self):
+        # The public game discovers its peers and cleans up through these;
+        # until 1.1.0 the filter named only public_multiplatform_game.py.
+        paths = push_paths(WORKFLOW.read_text(encoding="utf-8"))
+        for harness in ("tests/e2e/public_multiplatform_game.py", "tests/e2e/rendezvous.py",
+                        "tests/e2e/rendezvous_cleanup.py", "tests/android/run_on_device.py"):
+            with self.subTest(path=harness):
+                self.assertIn(harness, paths)
+
     def test_push_paths_reads_only_the_push_block(self):
         text = ('on:\n  push:\n    paths:\n      - "a/**"\n'
                 '  pull_request:\n    paths:\n      - "b/**"\n')

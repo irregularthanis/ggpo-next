@@ -37,6 +37,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
     parser.add_argument("--frames", type=int, default=180)
+    # Seconds for both peers to reach the barrier; CTest passes the
+    # platform's peer timeout (longer on Android). Fixed at 45 until 1.1.0.
+    parser.add_argument("--timeout", type=int, default=45)
     args = parser.parse_args()
     port1, port2 = reserve_port(), reserve_port()
     while port2 == port1:
@@ -65,7 +68,7 @@ def main():
                 "log": f"player{player}.log",
             })
         try:
-            deadline = time.monotonic() + 45
+            deadline = time.monotonic() + args.timeout
             while time.monotonic() < deadline:
                 statuses = [peer.status({}) for peer in peers]
                 if all(
@@ -89,6 +92,7 @@ def main():
                 results[0], results[1], args.frames,
                 scenario="linux-linux", run_id="local-1",
                 session_id="schema2-loopback", platforms=("linux", "linux"),
+                check_build=False,
             )
             print(json.dumps(report, indent=2, sort_keys=True))
         finally:

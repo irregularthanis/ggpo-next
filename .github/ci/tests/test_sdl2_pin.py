@@ -22,6 +22,23 @@ class Sdl2Pin(unittest.TestCase):
         self.assertNotRegex(release, r"SDL2-[0-9.]+\.tar\.gz \\\s*\n\s*\| tar",
                             "an SDL2 download is piped to tar without a checksum")
 
+    def test_every_workflow_checks_every_sdl2_download(self):
+        # Until 1.1.0 only release-packages.yml was scanned, and the Android
+        # workflow piped both of its downloads straight into tar.
+        script = SCRIPT.read_text(encoding="utf-8")
+        sha = re.search(r"^sha256=([0-9a-f]{64})$", script, re.M).group(1)
+        for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            text = workflow.read_text(encoding="utf-8")
+            downloads = len(re.findall(r"releases/download/release-[0-9.]+/SDL2-", text))
+            if not downloads:
+                continue
+            with self.subTest(workflow=workflow.name):
+                self.assertNotRegex(text, r"SDL2-[0-9.]+\.tar\.gz \\\s*\n\s*\| tar",
+                                    "an SDL2 download is piped to tar without a checksum")
+                checks = len(re.findall(re.escape(sha) + r"\s+\$archive\" \| sha256sum -c -",
+                                        text))
+                self.assertEqual(checks, downloads, "each SDL2 download checks the pinned sha256")
+
 
 if __name__ == "__main__":
     unittest.main()

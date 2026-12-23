@@ -136,7 +136,8 @@ jobs:
           sysctl -n machdep.cpu.brand_string
 
       - name: Run every test
-        # Network tests bind ephemeral ports, so they run side by side.
+        # Network tests bind ephemeral ports or ports derived from their
+        # process id (the spectator smoke cases), so they run side by side.
         run: ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 300 --parallel 3
 
       - name: Upload test evidence
@@ -173,10 +174,13 @@ jobs:
           BUILD: ${{ needs.build.result }}
           TEST: ${{ needs.test.result }}
           GITHUB_TOKEN: ${{ github.token }}
-          # true only if the run was cancelled (status functions such as
-          # cancelled() are allowed only in `if:`). While false, a macOS job
-          # GitHub cancelled without a runner counts as missing even
-          # without its "not acquired" annotation.
+          # Always "false" when this step runs: it has no always(), so GitHub
+          # skips it on a cancelled run and the job reports cancelled instead
+          # (status functions such as cancelled() are allowed only in `if:`).
+          # So a macOS job GitHub cancelled without a runner counts as
+          # missing even without its "not acquired" annotation. Kept so the
+          # script's strict default applies if the step ever runs on a
+          # cancelled run.
           RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$CHANGES" = success

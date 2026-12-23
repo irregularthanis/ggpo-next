@@ -22,6 +22,28 @@ def required_environment():
         raise SystemExit(f"missing environment: {', '.join(missing)}")
 
 
+# The agent waits up to COLLECT_WAIT for player 1 to exit before answering
+# collect, so the control socket must wait longer than that. Until 1.1.0 both
+# were 20 s, and a slow exit surfaced as a socket timeout.
+COLLECT_WAIT = 20
+CONTROL_TIMEOUT = COLLECT_WAIT + 15
+
+
+def release_failed_remote(remote, prepared):
+    """Stop role 1 after a failed session. A role 1 that never prepared still
+    gets shutdown; until 1.1.0 a failed prepare left it serving until its own
+    timeout."""
+    requests = ([("cancel", None)] if prepared else []) + [("shutdown", {"passed": False})]
+    for operation, arguments in requests:
+        try:
+            if arguments is None:
+                remote.request(operation)
+            else:
+                remote.request(operation, arguments)
+        except (OSError, RuntimeError, ValueError):
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", type=Path, required=True)
@@ -67,7 +89,7 @@ def main():
     shutdown_sent = False
     try:
         with ControlClient(endpoint["address"], endpoint["control_port"], key,
-                           args.session_id) as remote:
+                           args.session_id, timeout=CONTROL_TIMEOUT) as remote:
             try:
                 remote.request("prepare", {
                     "executable": args.player1_executable,
@@ -113,8 +135,8 @@ def main():
                 # side cannot keep correcting state after the other exits.
                 local.finalize({})
                 remote.request("finalize")
-                player1 = remote.request("collect", {"timeout": 20})
-                local.process.wait(timeout=20)
+                player1 = remote.request("collect", {"timeout": COLLECT_WAIT})
+                local.process.wait(timeout=COLLECT_WAIT)
                 player2 = local.collect({})
                 report = validate_pair(
                     player1, player2, args.frames, scenario=args.scenario,
@@ -129,12 +151,8 @@ def main():
                 shutdown_sent = True
                 print(json.dumps(report, indent=2, sort_keys=True))
             finally:
-                if remote_prepared and not shutdown_sent:
-                    try:
-                        remote.request("cancel")
-                        remote.request("shutdown", {"passed": False})
-                    except (OSError, RuntimeError):
-                        pass
+                if not shutdown_sent:
+                    release_failed_remote(remote, remote_prepared)
     finally:
         local.cancel({})
 

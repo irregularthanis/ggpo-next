@@ -85,8 +85,14 @@ def _require_schema2(result, label):
 
 
 def validate_pair(peer_a, peer_b, frames, scenario=None, run_id=None,
-                  session_id=None, platforms=None, fixture="smoke"):
-    """Validate identity, lifecycle, platform roles, and deterministic state."""
+                  session_id=None, platforms=None, fixture="smoke",
+                  check_build=True):
+    """Validate identity, lifecycle, platform roles, and deterministic state.
+
+    ``platform`` is the role the harness assigned; ``build_platform``, written
+    by peers since 1.1.0, is the platform the binary was compiled for. With
+    check_build they must match, so a wrong binary on a role fails. The local
+    loopback, which names both roles "linux" on every host, passes False."""
     peers = [peer_a, peer_b]
     if all("schema" not in peer for peer in peers):
         if [peer.get("player") for peer in peers] != [1, 2]:
@@ -112,6 +118,12 @@ def validate_pair(peer_a, peer_b, frames, scenario=None, run_id=None,
             raise ValueError(f"{field} mismatch: {values}")
     if platforms is not None and [peer["platform"] for peer in peers] != list(platforms):
         raise ValueError(f"platform-role mismatch: {peers}")
+    if check_build:
+        for index, peer in enumerate(peers, start=1):
+            built = peer.get("build_platform")
+            if built is not None and built != peer["platform"]:
+                raise ValueError(f"peer {index}: a {built} binary ran as "
+                                 f"{peer['platform']}")
     if any(peer["frames"] != frames for peer in peers):
         raise ValueError(f"incomplete frames: {peers}")
 

@@ -50,8 +50,21 @@ Status: In review
 - [x] M2-T05: Docs: Developer Guide EN/JA (MSVC runtime, Debug prefixes,
   Android `GGPO_DIR`, C-only consumers, embedding, upgrade rows), Build,
   Testing, CI workflows.
-- [ ] M2-T06: Pull-request CI green.
-- [ ] M3: CI and the E2E harness (C1–C3, C5–C7).
+- [x] M2-T06: Pull-request CI green: #84, 92 checks pass; the two macOS
+  builds waited 15 min for a runner and failed (none acquired).
+- [x] M3-T01: Rendezvous cleanup never fails and runs on cancellation (C1,
+  C2); server routing and the Infrastructure filter (C3).
+- [x] M3-T02: Harness timing: control timeout, release after a failed
+  `prepare`, the public game's shared wait, the Android schema 2 timeouts,
+  role 1's message (C5, D19).
+- [x] M3-T03: `RUN_CANCELLED` comments, owner approval, `build_platform`
+  (C6, D18); public game environments (C7).
+- [x] M3-T04: Android SDL2 checksum, the `readelf` check, one suite run on
+  Linux, spectator ports, the renamed test, AGENTS.md (D20).
+- [x] M3-T05: Tests failing on `master` before each fix; docs (CI workflows,
+  Testing, cross-platform testing, AGENTS.md).
+- [ ] M3-T06: Non-owner pull requests and the E2E gate (open question).
+- [ ] M3-T07: Pull-request CI green.
 - [ ] M4: Terraform placement (D1–D3).
 - [ ] M5: Vector War and the matchmaking client (E1–E2).
 - [x] M6-T01: Connect status merge (F1); first frame, input size and
@@ -86,3 +99,7 @@ Status: In review
 | M6 | `ctest -j2` in a Debug build with the fixes | Linux (GCC 16) | 66 of 66 pass |
 | M6 | Each new section against `master`'s library (`git stash` of `src/lib`, keeping `main.cpp`, `backend.h` and `udp_proto.h` so the tests build) | Linux | `robustness_contract`: `status`, `first-frame`, `size`, `syncing` fail their checks, `flood` and `sender` exit 1 on an assertion; the edited `input` checks fail. `public_api_contract`: `frame-delay` fails its checks, `spectators` exits 1 on an assertion, `synctest-null` crashes (SIGSEGV) |
 | M6 | Whole suite with `-fsanitize=address,undefined` | Linux (GCC 16) | 58 of 58 pass; no sanitizer report |
+| M2 | `gh pr checks 84`; the failed jobs | GitHub | 92 pass; the two macOS builds waited 15 min with no runner |
+| M3 | `python3 -m unittest discover -s .github/ci/tests`; the `tests/e2e` modules as CTest runs them | Linux | 158 rule tests pass; `test_orchestration`, `test_result_schema`, `test_rendezvous_cleanup` and `test_public_multiplatform_game` pass |
+| M3 | The same tests against `master`'s scripts and workflows (`git stash` of each fix) | Linux | Each new case fails: routing (3), push filter (2), cleanup (4 errors) and its steps (5), pair release (5), shared wait (1), schema 2 timeouts (1), `build_platform` (2), SDL2 (1), `readelf` and the Linux double run (3) |
+| M3 | `ctest -j2` in a Debug build; two `close` and one `silent` spectator run at once | Linux (GCC 16) | 70 of 70 pass; the three runs took separate ports and passed |

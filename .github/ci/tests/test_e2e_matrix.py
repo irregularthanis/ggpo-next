@@ -53,7 +53,7 @@ class E2EMatrix(unittest.TestCase):
         pair = re.search(r"--rendezvous-timeout (\d+)", section)
         return timeout * 60, int(host.group(1)), int(pair.group(1))
 
-    def test_both_matrices_wait_twenty_minutes_within_the_job_timeout(self):
+    def test_main_matrix_waits_twenty_minutes_within_the_job_timeout(self):
         # A congested queue starts a pair's roles minutes apart, so the main
         # matrix waits 20 minutes for the partner, on both sides (role 1's
         # host agent and role 2's rendezvous), and the job timeout leaves at

@@ -94,7 +94,9 @@ Every change has tests that prove it:
 - New paths must be covered by the CI area rules in
   [`affected_areas.py`](.github/ci/affected_areas.py), so the right workflows
   run. Checks that need no build go in [`.github/ci/tests`](.github/ci/tests),
-  which the `Repository rules` workflow runs on every pull request.
+  which the `Repository rules` workflow runs on every pull request. It is not
+  a required check, so don't merge while it is red: every later code pull
+  request would fail `ci_area_rules_contract`, which runs the same tests.
 - Documentation-only changes need no test beyond what can be checked
   mechanically (links, anchors, the trio structure).
 

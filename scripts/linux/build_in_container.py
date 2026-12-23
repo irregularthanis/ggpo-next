@@ -94,7 +94,9 @@ def main():
         f"-DCMAKE_BUILD_TYPE=Release {linkage_flag}"
         f"{sanitizer_flags}"
         "-DGGPO_BUILD_SDK=ON -DGGPO_BUILD_VECTORWAR=OFF "
-        "-DGGPO_RUN_TESTS_ON_BUILD=ON -DBUILD_TESTING=ON "
+        # The explicit ctest below runs the suite once; with tests-on-build
+        # ON it ran twice until 1.1.0 (as on Windows, which turns it off).
+        "-DGGPO_RUN_TESTS_ON_BUILD=OFF -DBUILD_TESTING=ON "
         "-DCMAKE_INSTALL_PREFIX=/out/install",
         f"cmake --build /out/build --parallel {args.jobs}",
         "ctest --test-dir /out/build --output-on-failure",

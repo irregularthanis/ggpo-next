@@ -12,6 +12,15 @@ from peer_agent import ControlHandler, PeerSupervisor
 from rendezvous import DeploymentRendezvous, GitHubTransport
 
 
+def timeout_message(seconds, supervisor):
+    """Why role 1 stopped at its deadline: role 2 never connected, or the
+    paired session was still running."""
+    if supervisor.command is None:
+        return f"paired role did not connect within {seconds} seconds"
+    return (f"paired session did not finish within {seconds} seconds of role 1 "
+            "publishing its agent (the wait for role 2 and the match share it)")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", type=Path, required=True)
@@ -59,9 +68,9 @@ def main():
         timer.start()
         server.serve_forever()
         if timed_out.is_set():
-            raise TimeoutError(
-                f"paired role did not connect within {args.timeout} seconds"
-            )
+            # One timer covers the wait for role 2 and the match (D4), so say
+            # both; until 1.1.0 a match cut off late read "did not connect".
+            raise TimeoutError(timeout_message(args.timeout, server.supervisor))
         if not server.supervisor.session_passed:
             # Fail with the session so "re-run failed jobs" restarts both roles.
             raise SystemExit("the paired session did not pass; see role 2 for the cause")

@@ -141,6 +141,44 @@ internal (never public) exports; the `ggpo_*` exports are unchanged, as the
 export baselines show. The installed tree moves only in the RPM (`lib64`) and
 the MinGW zip (one folder level less).
 
+### M3: CI and the E2E harness
+
+C1–C7 are the second audit's CI findings (C4 stays as is, D4); the rest are
+the third audit's CI items. Its sanitizer, `ggpo_check`, embedding and
+unknown-section findings were fixed in M6 and M2.
+
+| Case | Before | Since 1.1.0 |
+| --- | --- | --- |
+| A failed listing in the rendezvous cleanup (C1) | Raised, and failed the required E2E check | Reported; the step has `continue-on-error` |
+| Cleanup on a cancelled run (C2) | Checkout skipped, so the cleanup had no script | Checkout and cleanup run first, with `always()` |
+| Matchmaking server changes (C3) | Ran Linux, NAT and Infrastructure only | Every platform lane too; `rendezvous.py` and the cleanup are in the Infrastructure push filter |
+| Collect over the control channel (C5) | Socket timeout equal to the agent's 20 s wait | Socket waits 35 s |
+| A failed `prepare` (C5) | Role 1 served until its own deadline | Role 2 sends `shutdown` whenever it connected |
+| Public game rendezvous (C5) | 600 s per platform, in turn: up to 40 min in a 25-minute job | One 600 s wait for all |
+| Android schema 2 loopback (C5) | Fixed 45 s barrier, 90 s limit | The platform's peer timeouts (120 s and 180 s on Android) |
+| Role 1's deadline message | "did not connect" also when the match ran out | Names which one; one timer kept (D4, D19) |
+| `RUN_CANCELLED` (C6) | Comments said it could be `true` | Documented as always `false` where read, with a guard test |
+| Owner approval (C6) | Any approval the owner ever gave | The owner's latest deciding review, run from the base commit (D18) |
+| Wrong binary on an E2E role (C6) | `platform` only echoed the harness | Peers write `build_platform`; the validator compares it |
+| Public game environments (C7) | Named after the run's lobby: four new ones per run | `ggpo-e2e-public-game-<platform>` |
+| Android SDL2 downloads | Piped into `tar` unchecked; the pin test read one workflow | Checked against the pinned sha256; the test reads every workflow |
+| The public game's Android library check | `… && exit 1 \|\| true` hid a `readelf` failure | `readelf` runs on its own |
+| Linux lanes | Ran the suite twice (tests on build, then `ctest`) | Once |
+| Spectator smoke ports | Fixed; with `SO_REUSEADDR` two runs shared them | Derived from the process id |
+| Small fixes | `test_both_matrices_…` checked one matrix; `Repository rules` not required (D20) | Renamed; AGENTS.md says not to merge while it is red |
+
+```mermaid
+flowchart LR
+    Cancel(["run cancelled<br/>or finished"]) --> Checkout["checkout<br/>(always)"]
+    Checkout --> Clean["rendezvous cleanup<br/>(always, never fails)"]
+    Clean --> Classifier{"classifier<br/>succeeded?"}
+    Classifier -- yes --> Manifest["manifest and<br/>macOS excuses"]
+    Classifier -- no --> Fail["gate fails"]
+```
+
+Frame Perfect: nothing here ships in the library. The harness changes match
+the shape of Frame Perfect's own E2E harness, which can take the same fixes.
+
 ## Frame Perfect compatibility
 
 Frame Perfect calls GGPO from
@@ -180,7 +218,7 @@ skipped frames when the delay rises, among others).
 | M2 | `cmake_<section>_contract` (`embed`, `shared-libs`, `sdk-off`, `check-deps`); a shared-library consumer (`plugin.c`); the Linux audit's export and architecture checks; the DEB's `libc6` check; a Fedora RPM install; a `/MT` consumer on MSVC; each failing on `master` |
 | M6 | New `robustness_contract` sections (`status`, `first-frame`, `size`, `syncing`, `flood`, `sender`) and `public_api_contract` sections (`frame-delay`, `spectators`, `synctest-null`), each failing on `master` |
 | M2 | Packaging and build-order checks |
-| M3 | New cases in `.github/ci/tests` and `tests/e2e` |
+| M3 | New `.github/ci/tests` files (`test_rendezvous_cleanup_steps`, `test_owner_approval`, `test_peer_timeouts`, `test_run_cancelled_flag`, `test_ci_checks_fail`) and cases in `test_affected_areas`, `test_infrastructure_paths`, `test_sdl2_pin`; new `tests/e2e` cases for the cleanup, the pair release, the shared public-game wait and its environments, and `build_platform`; each failing on `master` |
 | M4 | `terraform test` cases for the lifecycle rule |
 | M5 | Vector War contract cases |
 
@@ -205,3 +243,7 @@ skipped frames when the delay rises, among others).
 | D15 | The RPM is packed from a second install with `lib64`; DEB, tarball and source installs keep `lib` (owner) | Fedora-correct without changing anyone else's layout |
 | D16 | Drop `/GL` and `/GS-`; document separate Debug and Release prefixes, no `d` postfix (owner) | A static library for any VS 2022+ toolset, stack cookies on, no renamed files |
 | D17 | Hidden visibility on ELF and Mach-O (owner) | Only the API is exported, as on Windows; a game's `Log()` no longer clashes |
+| D18 | Owner approval counts the owner's latest deciding review; pushes keep it (owner) | "Active" approval, without a re-approval for every push |
+| D19 | Role 1 keeps one timer for the wait and the match; only its message changes (owner) | D4 stands |
+| D20 | `Repository rules` stays optional (owner) | AGENTS.md says not to merge while it is red |
+| D21 | The changed expectation in `test_server_and_infrastructure` (matchmaking server areas) | It asserted the routing this fix changes; a new test covers each platform. Flagged as an exception to "add, never replace" |

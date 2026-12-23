@@ -13,6 +13,23 @@
 #include <mmsystem.h>
 #endif
 
+// The platform this binary was compiled for, written as "build_platform" so
+// the E2E harness can tell a wrong binary on a role (result_schema.py). The
+// same list is in tests/smoke/peer_smoke.cpp.
+#if defined(__ANDROID__)
+#  define GGPO_BUILD_PLATFORM "android"
+#elif defined(__APPLE__)
+#  define GGPO_BUILD_PLATFORM "macos"
+#elif defined(__MINGW32__)
+#  define GGPO_BUILD_PLATFORM "mingw"
+#elif defined(_WIN32)
+#  define GGPO_BUILD_PLATFORM "windows"
+#elif defined(__linux__)
+#  define GGPO_BUILD_PLATFORM "linux"
+#else
+#  define GGPO_BUILD_PLATFORM "unknown"
+#endif
+
 static bool
 SafeIdentity(const char *value)
 {
@@ -86,7 +103,8 @@ WriteResult(const char *path, int player, int frame, unsigned int checksum,
               "\"frames\":%d,\"canonical_checksum\":%u,\"native_checksum\":%u,"
               "\"saves\":%d,\"loads\":%d,\"replay_frames\":%d,"
               "\"running_events\":%d,\"unexpected_disconnects\":%d,"
-              "\"session_closed\":%s,\"exit_code\":0}\n",
+              "\"session_closed\":%s,\"exit_code\":0,"
+              "\"build_platform\":\"" GGPO_BUILD_PLATFORM "\"}\n",
               scenario, run_id, session_id, player, platform, frame, checksum,
               checksum, saves, loads, replay_frames, running_events,
               unexpected_disconnects, session_closed ? "true" : "false");

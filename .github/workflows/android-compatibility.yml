@@ -212,9 +212,15 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Fetch SDL2 sources for the GUI host contract
+        # Same release and checksum as scripts/macos/build_sdl2.sh (unchecked
+        # until 1.1.0).
         run: |
-          curl -sSL https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz \
-            | tar -xz -C "$RUNNER_TEMP"
+          set -euo pipefail
+          archive="$RUNNER_TEMP/SDL2-2.30.9.tar.gz"
+          curl -sSfL -o "$archive" \
+            https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz
+          echo "24b574f71c87a763f50704bbb630cbe38298d544a1f890f099a4696b1d6beba4  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
       - name: Cross-compile both libraries and the tests (x86_64)
         run: |
           cmake -S . -B build/emu -G Ninja \
@@ -265,9 +271,15 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - name: Fetch SDL2 sources
+        # Same release and checksum as scripts/macos/build_sdl2.sh (unchecked
+        # until 1.1.0).
         run: |
-          curl -sSL https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz \
-            | tar -xz -C "$RUNNER_TEMP"
+          set -euo pipefail
+          archive="$RUNNER_TEMP/SDL2-2.30.9.tar.gz"
+          curl -sSfL -o "$archive" \
+            https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz
+          echo "24b574f71c87a763f50704bbb630cbe38298d544a1f890f099a4696b1d6beba4  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
           echo "SDL2_SOURCE_DIR=$RUNNER_TEMP/SDL2-2.30.9" >> "$GITHUB_ENV"
       - name: Launcher arguments match the desktop start screens
         run: |
