@@ -704,15 +704,24 @@ run's jobs and pass only if every unsuccessful macOS job is one of:
 | Every macOS pair of the native E2E matrix | The macOS build was never acquired. GitHub then does not expand the pair matrix and reports one skipped job named `macos / ${{ matrix.fixture }} / ...`, so the script takes the pairs from the manifest's list (`MACOS_SCENARIOS` in [`validate_manifest.py`](../../tests/e2e/validate_manifest.py)) instead of from job names (run 50865024688) |
 
 Everything else still fails: a macOS job that got a runner and then failed
-or was cancelled, a run someone cancelled, and a runner shortage on any other
-platform. The aggregate jobs pass `RUN_CANCELLED: ${{ job.status == 'cancelled' }}`
+or was cancelled (unless the run was cancelled by hand, below), and a runner
+shortage on any other platform. The aggregate jobs pass `RUN_CANCELLED: ${{ job.status == 'cancelled' }}`
 (status functions such as `cancelled()` are allowed only in `if:`): a
 person cancels the whole run, so a job GitHub cancelled without a runner and
 without the annotation counts as missing only while that is `false` (run
-50642617324 had two such macOS roles). The steps that read it have no
-`always()`, so GitHub skips them on a cancelled run and the aggregate reports
-cancelled; whenever they run, the flag is `false`
-([`test_run_cancelled_flag.py`](../../.github/ci/tests/test_run_cancelled_flag.py)). A run that passes
+50642617324 had two such macOS roles).
+
+Since 1.1.0 cancelling the run by hand is the owner's waiver for macOS. Both
+aggregates run their checks on a cancelled run too, and a step that runs only
+then (`if: cancelled()`) sets `MACOS_CANCEL_WAIVER=true`. Every cancelled
+macOS job is then excused, whether it was queued or running, along with the
+partners and skipped jobs that follow from it. Every other job must still have
+passed. GitHub can only cancel a whole run, so cancel the native E2E run only
+once its non-macOS pairs have finished; a pair still running when you cancel
+fails the gate. The run shows the "macOS not qualified" warning
+([`test_run_cancelled_flag.py`](../../.github/ci/tests/test_run_cancelled_flag.py),
+`CancelledByHand` in
+[`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)). A run that passes
 this way shows a "macOS not qualified" warning, and the E2E manifest lists the
 pairs that did not run under `excused_no_macos_runner`.
 

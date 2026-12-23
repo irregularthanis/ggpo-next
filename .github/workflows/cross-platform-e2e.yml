@@ -553,16 +553,24 @@ jobs:
         run: python3 tests/e2e/rendezvous_cleanup.py
       - name: Require a successful change classifier
         # A failed classifier must not look like a documentation-only change.
+        if: always()
         env:
           CHANGES: ${{ needs.changes.result }}
         run: test "$CHANGES" = success
+      # Cancelling the run by hand (the owner, tired of waiting for macOS
+      # runners) waives its cancelled macOS jobs; every other job must still
+      # have passed. cancelled() is true only on a cancelled run.
+      - name: Note a run cancelled by hand
+        if: cancelled()
+        run: echo "MACOS_CANCEL_WAIVER=true" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
-        if: needs.changes.outputs.code == 'true'
+        if: always() && needs.changes.outputs.code == 'true'
         with:
           pattern: e2e-*-role2
           path: evidence
       - name: Reject failed jobs or incomplete scenarios
-        if: needs.changes.outputs.code == 'true'
+        # Also on a cancelled run, so a cancellation by hand can be waived.
+        if: always() && needs.changes.outputs.code == 'true'
         env:
           BUILD_LINUX: ${{ needs.build-linux.result }}
           BUILD_WINDOWS: ${{ needs.build-windows.result }}
@@ -572,13 +580,11 @@ jobs:
           EXECUTE: ${{ needs.execute.result }}
           EXECUTE_MACOS: ${{ needs.execute-macos.result }}
           GITHUB_TOKEN: ${{ github.token }}
-          # Always "false" when this step runs: it has no always(), so GitHub
-          # skips it on a cancelled run and the job reports cancelled instead
-          # (status functions such as cancelled() are allowed only in `if:`).
-          # So a macOS job GitHub cancelled without a runner counts as
-          # missing even without its "not acquired" annotation. Kept so the
-          # script's strict default applies if the step ever runs on a
-          # cancelled run.
+          # "false" unless the run was cancelled (status functions such as
+          # cancelled() are allowed only in `if:`); while false, a macOS job
+          # GitHub cancelled without a runner counts as missing even without
+          # its "not acquired" annotation. A run cancelled by hand is decided
+          # by MACOS_CANCEL_WAIVER from the step above instead.
           RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$BUILD_LINUX" = success

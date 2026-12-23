@@ -157,7 +157,7 @@ unknown-section findings were fixed in M6 and M2.
 | Public game rendezvous (C5) | 600 s per platform, in turn: up to 40 min in a 25-minute job | One 600 s wait for all |
 | Android schema 2 loopback (C5) | Fixed 45 s barrier, 90 s limit | The platform's peer timeouts (120 s and 180 s on Android) |
 | Role 1's deadline message | "did not connect" also when the match ran out | Names which one; one timer kept (D4, D19) |
-| `RUN_CANCELLED` (C6) | Comments said it could be `true` | Documented as always `false` where read, with a guard test |
+| `RUN_CANCELLED` (C6) | Read in steps that never ran on a cancelled run, so it was always `false`, and a cancel failed the gate | The aggregates run on a cancelled run; cancelling by hand waives cancelled macOS jobs (D23) |
 | Owner approval (C6) | Any approval the owner ever gave | The owner's latest deciding review, run from the base commit (D18) |
 | Wrong binary on an E2E role (C6) | `platform` only echoed the harness | Peers write `build_platform`; the validator compares it |
 | Public game environments (C7) | Named after the run's lobby: four new ones per run | `ggpo-e2e-public-game-<platform>` |
@@ -248,3 +248,4 @@ skipped frames when the delay rises, among others).
 | D20 | `Repository rules` stays optional (owner) | AGENTS.md says not to merge while it is red |
 | D21 | The changed expectation in `test_server_and_infrastructure` (matchmaking server areas) | It asserted the routing this fix changes; a new test covers each platform. Flagged as an exception to "add, never replace" |
 | D22 | The native E2E gate stays skipped on pull requests the owner did not start; documented in Testing (owner) | Only the owner can start the secret-using jobs today; running them for approved fork pull requests (`workflow_run`, posting the gate to the head commit) is deferred |
+| D23 | Cancelling a run by hand waives its cancelled macOS jobs; every other job must still pass (owner) | Stops waiting on macOS runners without a re-run; GitHub cancels whole runs only, so an E2E cancel must wait for the other pairs |

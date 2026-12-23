@@ -392,5 +392,85 @@ class RunCancelledFromTheWorkflow(unittest.TestCase):
                               (root / name).read_text(encoding="utf-8"))
 
 
+class CancelledByHand(unittest.TestCase):
+    """Since 1.1.0 a run the owner cancels by hand (MACOS_CANCEL_WAIVER=true,
+    from the aggregate's `if: cancelled()` step) excuses its cancelled macOS
+    jobs, with or without a runner. Everything else still has to pass."""
+
+    def test_macos_jobs_cancelled_mid_run_are_waived(self):
+        ok, excused, genuine, _ = r.assess([
+            job("macOS universal build", "success"),
+            job("macOS tests (macos-15)", "cancelled"),           # had a runner
+            job("macOS tests (macos-26)", "cancelled", runner=False),  # still queued
+        ], "macos", waive_cancelled=True)
+        self.assertTrue(ok, genuine)
+        self.assertEqual(excused, ["macOS tests (macos-15)", "macOS tests (macos-26)"])
+
+    def test_without_the_waiver_the_same_jobs_fail(self):
+        ok, _, genuine, _ = r.assess([
+            job("macOS tests (macos-15)", "cancelled"),
+        ], "macos")
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["macOS tests (macos-15): cancelled"])
+
+    def test_a_macos_job_that_failed_before_the_cancel_still_fails(self):
+        ok, _, genuine, _ = r.assess([
+            job("macOS tests (macos-15)", "failure"),
+            job("macOS tests (macos-26)", "cancelled"),
+        ], "macos", waive_cancelled=True)
+        self.assertFalse(ok)
+        self.assertEqual(genuine, ["macOS tests (macos-15): failure"])
+
+    def test_a_cancelled_non_macos_job_is_not_waived(self):
+        ok, _, genuine, _ = r.assess([
+            job("changes / classify", "cancelled", label="ubuntu-24.04"),
+        ], "macos", waive_cancelled=True)
+        self.assertFalse(ok)
+
+    def test_e2e_pairs_and_their_partners_are_waived(self):
+        ok, excused, genuine, pairs = r.assess([
+            job("Build native macOS peer", "success"),
+            job("macos / smoke / linux-macos / role 1", "cancelled", label="ubuntu-24.04"),
+            job("macos / smoke / linux-macos / role 2", "cancelled", runner=False),
+            job("macos / smoke / macos-macos / role 1", "cancelled"),
+            job("macos / smoke / macos-macos / role 2", "cancelled"),
+            job("macos / smoke / macos-linux / role 1", "success"),
+            job("macos / smoke / macos-linux / role 2", "success", label="ubuntu-24.04"),
+        ], "e2e", waive_cancelled=True)
+        self.assertTrue(ok, genuine)
+        self.assertEqual(pairs, [("smoke", "linux-macos"), ("smoke", "macos-macos")])
+        self.assertEqual(len(excused), 4)
+
+    def test_a_cancelled_macos_build_waives_every_pair(self):
+        ok, _, genuine, pairs = r.assess([
+            job("Build native macOS peer", "cancelled"),
+            job("macos / ${{ matrix.fixture }} / ${{ matrix.scenario }} / role ${{ matrix.role }}",
+                "skipped", label="ubuntu-24.04", runner=False),
+        ], "e2e", waive_cancelled=True)
+        self.assertTrue(ok, genuine)
+        self.assertEqual(set(pairs), r.E2E_MACOS_PAIRS)
+
+    def run_main(self, waiver):
+        env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_TOKEN": "x", "GITHUB_RUN_ID": "1",
+               "RUN_CANCELLED": "true"}
+        if waiver is not None:
+            env["MACOS_CANCEL_WAIVER"] = waiver
+        jobs = [job("macOS tests (macos-15)", "cancelled")]
+        out = io.StringIO()
+        with mock.patch.dict("os.environ", env, clear=True), \
+                mock.patch.object(r, "fetch_jobs", return_value=jobs), \
+                mock.patch("sys.stdout", out):
+            return r.main(["--scope", "macos"]), out.getvalue()
+
+    def test_main_reads_the_waiver(self):
+        code, output = self.run_main("true")
+        self.assertEqual(code, 0)
+        self.assertIn("excused (cancelled by hand): macOS tests (macos-15)", output)
+        self.assertIn("cancelled by hand", output.split("macOS not qualified", 1)[1])
+        for value in ("false", "", None):
+            with self.subTest(value=value):
+                self.assertEqual(self.run_main(value)[0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

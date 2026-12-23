@@ -162,25 +162,32 @@ jobs:
       checks: read
     steps:
       - uses: actions/checkout@v4
+        if: always()
         with:
           # runner_availability.py uses the E2E transport (tests/e2e/rendezvous.py).
           sparse-checkout: |
             .github/ci
             tests/e2e
+      # Cancelling the run by hand (the owner, tired of waiting for macOS
+      # runners) waives its cancelled macOS jobs; every other job must still
+      # have passed. cancelled() is true only on a cancelled run.
+      - name: Note a run cancelled by hand
+        if: cancelled()
+        run: echo "MACOS_CANCEL_WAIVER=true" >> "$GITHUB_ENV"
       - name: Require the build and every test runner
+        # Also on a cancelled run, so a cancellation by hand can be waived.
+        if: always()
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
           BUILD: ${{ needs.build.result }}
           TEST: ${{ needs.test.result }}
           GITHUB_TOKEN: ${{ github.token }}
-          # Always "false" when this step runs: it has no always(), so GitHub
-          # skips it on a cancelled run and the job reports cancelled instead
-          # (status functions such as cancelled() are allowed only in `if:`).
-          # So a macOS job GitHub cancelled without a runner counts as
-          # missing even without its "not acquired" annotation. Kept so the
-          # script's strict default applies if the step ever runs on a
-          # cancelled run.
+          # "false" unless the run was cancelled (status functions such as
+          # cancelled() are allowed only in `if:`); while false, a macOS job
+          # GitHub cancelled without a runner counts as missing even without
+          # its "not acquired" annotation. A run cancelled by hand is decided
+          # by MACOS_CANCEL_WAIVER from the step above instead.
           RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$CHANGES" = success

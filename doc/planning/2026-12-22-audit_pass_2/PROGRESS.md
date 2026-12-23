@@ -57,8 +57,8 @@ Status: In review
 - [x] M3-T02: Harness timing: control timeout, release after a failed
   `prepare`, the public game's shared wait, the Android schema 2 timeouts,
   role 1's message (C5, D19).
-- [x] M3-T03: `RUN_CANCELLED` comments, owner approval, `build_platform`
-  (C6, D18); public game environments (C7).
+- [x] M3-T03: A run cancelled by hand waives its macOS jobs (C6, D23); owner
+  approval, `build_platform` (C6, D18); public game environments (C7).
 - [x] M3-T04: Android SDL2 checksum, the `readelf` check, one suite run on
   Linux, spectator ports, the renamed test, AGENTS.md (D20).
 - [x] M3-T05: Tests failing on `master` before each fix; docs (CI workflows,
@@ -103,4 +103,5 @@ Status: In review
 | M2 | `gh pr checks 84`; the failed jobs | GitHub | 92 pass; the two macOS builds waited 15 min with no runner |
 | M3 | `python3 -m unittest discover -s .github/ci/tests`; the `tests/e2e` modules as CTest runs them | Linux | 158 rule tests pass; `test_orchestration`, `test_result_schema`, `test_rendezvous_cleanup` and `test_public_multiplatform_game` pass |
 | M3 | The same tests against `master`'s scripts and workflows (`git stash` of each fix) | Linux | Each new case fails: routing (3), push filter (2), cleanup (4 errors) and its steps (5), pair release (5), shared wait (1), schema 2 timeouts (1), `build_platform` (2), SDL2 (1), `readelf` and the Linux double run (3) |
+| M3 | `CancelledByHand` and `test_run_cancelled_flag` against the old script and workflows | Linux | 6 errors and 1 failure in `CancelledByHand`, 2 failures in `test_run_cancelled_flag`; 164 rule tests pass after |
 | M3 | `ctest -j2` in a Debug build; two `close` and one `silent` spectator run at once | Linux (GCC 16) | 70 of 70 pass; the three runs took separate ports and passed |
