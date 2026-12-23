@@ -805,7 +805,9 @@ can converge.
 [`headless_negative.py`](../../tests/vectorwar/headless_negative.py) proves the
 runner rejects controlled startup failure, timeout, divergent state, missing
 rollback evidence, and dirty shutdown; refuses ports above 65535; and fails a
-run whose ready file cannot be written with "cannot write the ready file". Rendering and interactive input remain
+run whose ready file cannot be written with "cannot write the ready file"
+(not on the Android emulator, whose launcher maps every `*_FILE` path to a
+writable file on the device). Rendering and interactive input remain
 separate frontend contracts.
 
 ### Shared deterministic state

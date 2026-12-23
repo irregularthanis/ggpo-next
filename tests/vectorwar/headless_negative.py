@@ -2,7 +2,9 @@
 """Prove the Vector War application runner rejects controlled failures."""
 
 import argparse
+import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -26,8 +28,11 @@ def expect_rejected_arguments(executable):
     """Ports above 65535 are refused (before 1.1.0 they wrapped around)."""
     with tempfile.TemporaryDirectory(prefix="vw-negative-") as directory:
         result = str(Path(directory) / "result.json")
+        # Through the same launcher as the pairs (Android: adb on the device).
+        launcher = os.environ.get("GGPO_TEST_LAUNCHER")
+        prefix = [sys.executable, launcher] if launcher else []
         for args in (["1", "70000", "7001", "10", result], ["1", "7000", "70001", "10", result]):
-            run = subprocess.run([str(executable), *args], stdout=subprocess.PIPE,
+            run = subprocess.run([*prefix, str(executable), *args], stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True, timeout=10)
             if run.returncode != 2 or "invalid Vector War headless arguments" not in run.stdout:
                 raise RuntimeError(f"{args} was not rejected: {run.returncode} {run.stdout!r}")
@@ -36,6 +41,11 @@ def expect_rejected_arguments(executable):
 
 def expect_ready_write_reported(executable):
     """A ready file that cannot be written fails the run with a message."""
+    if os.environ.get("GGPO_TEST_LAUNCHER"):
+        # The launcher maps every *_FILE path to a writable file on the
+        # device, so an unwritable path cannot be expressed there.
+        print("vectorwar-negative: ready file: skipped under GGPO_TEST_LAUNCHER")
+        return
     with tempfile.TemporaryDirectory(prefix="vw-negative-") as directory:
         env = {"GGPO_SMOKE_READY_FILE": str(Path(directory) / "missing" / "ready.json"),
                "GGPO_SMOKE_FINALIZE_FILE": str(Path(directory) / "finalize")}
