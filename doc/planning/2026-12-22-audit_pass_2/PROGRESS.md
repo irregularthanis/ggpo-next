@@ -63,7 +63,8 @@ Status: In review
   Linux, spectator ports, the renamed test, AGENTS.md (D20).
 - [x] M3-T05: Tests failing on `master` before each fix; docs (CI workflows,
   Testing, cross-platform testing, AGENTS.md).
-- [ ] M3-T06: Non-owner pull requests and the E2E gate (open question).
+- [x] M3-T06: Non-owner pull requests and the E2E gate: documented as
+  skipped; running it for approved fork pull requests is deferred (D22).
 - [ ] M3-T07: Pull-request CI green.
 - [ ] M4: Terraform placement (D1–D3).
 - [ ] M5: Vector War and the matchmaking client (E1–E2).

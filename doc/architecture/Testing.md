@@ -1164,7 +1164,13 @@ reports its expanded name, so the requirement would wait forever. Each aggregate
 passes without running its expensive lanes for a documentation-only change; for
 a code change, any missing, skipped, or failed lane, or a failed change
 classifier, makes it fail, except macOS jobs GitHub gave no runner (see
-[Missing macOS runners](CIWorkflows.md#missing-macos-runners)).
+[Missing macOS runners](CIWorkflows.md#missing-macos-runners)). One exception
+is not a lane: on a pull request whose run the repository owner did not
+start (any fork pull request, for one), every native E2E job is skipped,
+`Complete native E2E matrix` included, because the pairs need repository
+secrets; GitHub counts that skipped check as passing. Such a pull request
+still needs the owner's approval (`Fork owner approval`), and the `master`
+run after the merge runs the full matrix.
 
 With `BUILD_TESTING=ON` and the default `GGPO_RUN_TESTS_ON_BUILD=ON`, the
 `ggpo_check` target runs these tests as part of the normal build. Packaging or

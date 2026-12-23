@@ -247,3 +247,4 @@ skipped frames when the delay rises, among others).
 | D19 | Role 1 keeps one timer for the wait and the match; only its message changes (owner) | D4 stands |
 | D20 | `Repository rules` stays optional (owner) | AGENTS.md says not to merge while it is red |
 | D21 | The changed expectation in `test_server_and_infrastructure` (matchmaking server areas) | It asserted the routing this fix changes; a new test covers each platform. Flagged as an exception to "add, never replace" |
+| D22 | The native E2E gate stays skipped on pull requests the owner did not start; documented in Testing (owner) | Only the owner can start the secret-using jobs today; running them for approved fork pull requests (`workflow_run`, posting the gate to the head commit) is deferred |
