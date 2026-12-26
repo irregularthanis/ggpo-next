@@ -354,6 +354,10 @@ ggpo_add_embedder_contract(max-delay-raise ${GGPO_APP_PEER_TARGET} pass)
 # fixture's handler skips the Windows dialog, so it runs everywhere.
 ggpo_add_embedder_contract(synctest-mismatch
     ${GGPO_SYNCTEST_MISMATCH_TARGET} pass)
+# Fixed in 1.1.1: log_game_state is called on a mismatch with the logs off;
+# only GGPO's own per-frame files are opt-in.
+ggpo_add_embedder_contract(synctest-log-callback
+    ${GGPO_SYNCTEST_MISMATCH_TARGET} pass)
 # W6: application messages between real peers (added with M4).
 ggpo_add_embedder_contract(app-messages ${GGPO_APP_PEER_TARGET} pass)
 # Fixed by #43 (doc/planning/2026-11-26-no_input_disconnect): a peer that

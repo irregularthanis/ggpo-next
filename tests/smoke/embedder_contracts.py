@@ -29,6 +29,10 @@ both modes, so a broken harness is never mistaken for the known bug.
 - synctest-mismatch (M0-T03, fixed by M2): a forced checksum mismatch is
   reported and the session runs on (D2); no synclogs/ files by default (D3).
   master: reported and runs on, but two files per frame in synclogs/.
+- synctest-log-callback (1.1.1): with the logs off, each mismatched frame
+  still reaches the game's log_game_state, original then replay, and
+  SyncTest writes no file of its own.
+  1.1.0: log_game_state is never called unless the logs are switched on.
 """
 
 import argparse
@@ -253,12 +257,43 @@ def synctest_mismatch(executable, timeout_seconds):
     return ("pass" if files == 0 else "master-failure"), detail
 
 
+def synctest_log_callback(executable, timeout_seconds):
+    command = [str(executable)]
+    launcher = os.environ.get("GGPO_TEST_LAUNCHER")
+    if launcher:
+        command = [sys.executable, launcher] + command
+    with tempfile.TemporaryDirectory(prefix="ggpo-synctest-log-callback-") as cwd:
+        try:
+            process = subprocess.run(command, cwd=cwd, capture_output=True,
+                                     text=True, timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            return "unexpected", "timed out"
+    output = process.stdout + process.stderr
+    EVIDENCE.append(f"--- synctest log callback, exit {process.returncode} ---\n{output}")
+    calls = re.search(r"synctest-log-state: calls=(\d+) first=(\S+) second=(\S+)", output)
+    result = re.search(r"synctest-result: mismatches=(\d+)", output)
+    files = re.search(r"synctest-mismatch: frames=\d+ synclog_files=(\d+)", output)
+    if process.returncode != 0 or not (calls and result and files):
+        return "unexpected", f"exit {process.returncode}: {output[-400:]}"
+    count, first, second = int(calls.group(1)), calls.group(2), calls.group(3)
+    if int(files.group(1)) != 0:
+        return "unexpected", f"{files.group(1)} synclog files with the logs off"
+    if count == 0:
+        return "master-failure", "log_game_state never called with the logs off"
+    if count != 2 * int(result.group(1)):
+        return "unexpected", f"{count} calls for {result.group(1)} mismatched frames"
+    if not (first.endswith("-original.log") and second.endswith("-replay.log")):
+        return "unexpected", f"wrong order or names: {first}, {second}"
+    return "pass", f"{count} log_game_state calls, original then replay, no files"
+
+
 CONTRACTS = {
     "delay-increase": delay_increase,
     "max-delay-raise": max_delay_raise,
     "close-notice": close_notice,
     "no-input-disconnect": no_input_disconnect,
     "synctest-mismatch": synctest_mismatch,
+    "synctest-log-callback": synctest_log_callback,
     "app-messages": app_messages,
 }
 

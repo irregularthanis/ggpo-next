@@ -23,6 +23,23 @@ static const int kMismatchFrame = 30;
 static GGPOSessionCallbacks g_base_callbacks;
 static int g_mismatch_reports = 0;
 
+// The game's log_game_state calls: how many, and the first two names. A game
+// diffs the two states itself (Frame Perfect does), so the calls must come
+// with or without GGPO's own per-frame files (1.1.1).
+static int g_log_state_calls = 0;
+static char g_log_state_names[2][128];
+
+static bool GGPO_CALL
+CountLogState(char *filename, unsigned char *buffer, int len)
+{
+   if (g_log_state_calls < 2) {
+      snprintf(g_log_state_names[g_log_state_calls],
+               sizeof(g_log_state_names[0]), "%s", filename ? filename : "");
+   }
+   g_log_state_calls++;
+   return g_base_callbacks.log_game_state(filename, buffer, len);
+}
+
 static int GGPO_CALL
 CountMismatch(const GGPODiagnostic *diagnostic, void *)
 {
@@ -108,6 +125,7 @@ main(void)
    g_base_callbacks = SmokeCallbacks();
    callbacks = g_base_callbacks;
    callbacks.save_game_state = MismatchSaveState;
+   callbacks.log_game_state = CountLogState;
    if (!CheckResult(ggpo_start_synctest(&g_smoke_session, &callbacks,
                                         game_name, 2, (int)sizeof(int), 1),
                     "ggpo_start_synctest")) {
@@ -171,6 +189,10 @@ main(void)
       return 1;
    }
    g_smoke_session = NULL;
+   printf("synctest-log-state: calls=%d first=%s second=%s\n",
+          g_log_state_calls,
+          g_log_state_calls > 0 ? g_log_state_names[0] : "-",
+          g_log_state_calls > 1 ? g_log_state_names[1] : "-");
    printf("synctest-mismatch: frames=%d synclog_files=%d\n",
           g_smoke_state.frame, CountSyncLogFiles());
    return 0;

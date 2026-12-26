@@ -145,7 +145,7 @@ Every callback slot must be populated before creating a session.
 | `begin_game` | Backend construction | Deprecated; return success |
 | `save_game_state` | GGPO creates a rollback checkpoint | Allocate and return the complete deterministic state, length, and optional checksum |
 | `load_game_state` | GGPO restores a checkpoint | Replace current deterministic state from the supplied bytes |
-| `log_game_state` | SyncTest writes mismatch evidence, only after [`ggpo_set_synctest_logging`](#ggpo_set_synctest_logging) (since 1.1.0) | Produce a human-readable representation of a saved state |
+| `log_game_state` | SyncTest passes the original and the replayed state of each mismatched frame, with or without [`ggpo_set_synctest_logging`](#ggpo_set_synctest_logging) (since 1.1.1; 1.1.0 called it only with the logs on) | Produce a human-readable representation of a saved state |
 | `free_buffer` | A checkpoint slot is reused or destroyed | Release exactly the allocation returned by `save_game_state`; tolerate a null pointer because current teardown visits every slot |
 | `advance_frame` | Rollback replay requires one frame | Obtain synchronized inputs, advance exactly one simulation frame, and notify GGPO |
 | `on_event` | Session or peer state changes | Update host state without mutating GGPO internals |
@@ -218,6 +218,14 @@ Write a human-readable description of the supplied checkpoint for SyncTest
 mismatch diagnosis. `filename` names the requested output. The buffer is
 borrowed and may describe either the original or replayed state. Logging must
 not mutate simulation state. Return `true` on successful diagnostic output.
+
+SyncTest calls it twice for each checksum mismatch, the original state then
+the replayed one, whether or not
+[`ggpo_set_synctest_logging`](#ggpo_set_synctest_logging) is on (since 1.1.1;
+1.1.0 called it only with the logs on). `filename` is under `synclogs/`,
+which GGPO creates only when its own logs are on, so a game that writes the
+file creates the directory itself; a game may also keep the buffers in memory
+and diff them.
 
 ### `free_buffer`
 
@@ -487,7 +495,8 @@ suppresses it), counted by [`ggpo_get_synctest_result`](#ggpo_get_synctest_resul
 and the session continues. Per-frame log files under `synclogs/` are off by
 default since 1.1.0; [`ggpo_set_synctest_logging`](#ggpo_set_synctest_logging)
 turns them on. In 1.0.0, as in the original GGPO, every SyncTest session wrote
-two files per frame.
+two files per frame. The game's [`log_game_state`](#log_game_state) is called
+on each mismatch either way (since 1.1.1).
 
 Source: [`ggpo_start_synctest()`](../../src/lib/ggpo/main.cpp#L74-L90) and
 [`SyncTestBackend::IncrementFrame()`](../../src/lib/ggpo/backends/synctest.cpp#L125-L188).
@@ -921,7 +930,9 @@ GGPOErrorCode ggpo_set_synctest_logging(GGPOSession *session, int enabled);
 ```
 
 Turns the per-frame SyncTest logs under `synclogs/` in the working directory
-on (non-zero) or off. Off by default.
+on (non-zero) or off. Off by default. It does not change the
+[`log_game_state`](#log_game_state) calls on a mismatch, which come either way
+(since 1.1.1).
 
 **Returns:** `GGPO_OK` for a SyncTest session; `UNSUPPORTED` for P2P and
 spectator sessions; `INVALID_SESSION` for null.
