@@ -1,6 +1,6 @@
 # PROGRESS — Embedder support
 
-Status: M0–M5 merged (#44–#51), M6-T01 and M6-T02 in #96; open: M6-T03, M6-T04, M6-T05 (the 1.1.0 release); M6-T06 in review
+Status: M0–M5 merged (#44–#51), M6-T01 and M6-T02 in #96, M6-T06 in #97, U-T05 in #98; open: M6-T03 (tag `v1.1.0`), M6-T04 (Frame Perfect), M6-T05 (macOS)
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -147,12 +147,22 @@ modal dialog there.
   "What changes in 1.1.0" section that links the Developer Guide's
   "Upgrading from 1.0.0" table; the next release replaces that section (D8).
 - [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
-- [ ] M6-T05: macOS CI is excused for now (D9): no macOS runner has
-  started since [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)
-  (#89 stacked on #88, 2026-12-23 05:59 UTC), where arm64 tests passed and
-  Intel failed on the Python path. #89's fix for it and #90–#94 have not run
-  on macOS. Since D10 the release publishes without the macOS packages
-  when they cannot run.
+- [ ] M6-T05: macOS CI is excused for now (D9). After
+  [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)
+  (#89 stacked on #88, 2026-12-23 05:59 UTC; arm64 tests passed, Intel
+  failed on the Python path #89 fixes) no macOS runner started until
+  [run 51887047738](https://github.com/irregularthanis/ggpo-next/actions/runs/51887047738)
+  (#97 on `master`, 2026-12-26): both Intel test jobs passed the 68 library
+  and runtime tests and failed the 8 build contracts on the arm64 machine's
+  CMake path, fixed in #98 (U-T05). #98 has not run on macOS yet: on its
+  merge
+  ([run 51901130524](https://github.com/irregularthanis/ggpo-next/actions/runs/51901130524))
+  the arm64 universal build got no runner, and GitHub's notice on the job
+  reads "Due to capacity constraints, jobs targeting macOS arm64 runners may
+  experience longer queue times". The arm64 test jobs of run 51887047738
+  got no runner either. Since D10 the release publishes without the macOS
+  packages when they cannot run; this task closes when a `master` run passes
+  on all four macOS runners.
 - [x] M6-T06: A tag publishes the other platforms when the macOS package
   jobs get no runner or the owner cancels them (D10): `--scope release` in
   `runner_availability.py`, the publish job's gate, and a release-text line
