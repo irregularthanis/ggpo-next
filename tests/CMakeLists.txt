@@ -11,6 +11,22 @@ if(NOT PYTHON_EXECUTABLE)
     set(PYTHON_EXECUTABLE ${Python3_EXECUTABLE})
 endif()
 
+# The CMake and compilers the build contracts below drive. They default to
+# this build's own; the macOS workflow passes the bare names cmake, cc and c++
+# (STRING, so they stay names) because its Intel test runners keep Homebrew and
+# Xcode elsewhere than the arm64 build machine: until #98 every contract there
+# failed on /opt/homebrew/bin/cmake (run 51887047738), as Python did before
+# audit pass 4.
+if(NOT GGPO_TEST_CMAKE)
+    set(GGPO_TEST_CMAKE ${CMAKE_COMMAND})
+endif()
+if(NOT GGPO_TEST_C_COMPILER)
+    set(GGPO_TEST_C_COMPILER ${CMAKE_C_COMPILER})
+endif()
+if(NOT GGPO_TEST_CXX_COMPILER)
+    set(GGPO_TEST_CXX_COMPILER ${CMAKE_CXX_COMPILER})
+endif()
+
 # Validate the platform-neutral result schema and its independent state oracle.
 add_test(NAME cross_host_result_contract
     COMMAND ${PYTHON_EXECUTABLE}
@@ -548,7 +564,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME default_build_type_contract
         COMMAND ${PYTHON_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/contract/default_build_type.py
-                ${CMAKE_COMMAND} ${CMAKE_GENERATOR} ${PROJECT_SOURCE_DIR}
+                ${GGPO_TEST_CMAKE} ${CMAKE_GENERATOR} ${PROJECT_SOURCE_DIR}
                 ${CMAKE_CURRENT_BINARY_DIR}
     )
     set_tests_properties(default_build_type_contract PROPERTIES
@@ -566,7 +582,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     else()
         set(GGPO_CONTRACT_PLATFORM -)
     endif()
-    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python embed-output embed-tests)
+    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python embed-output embed-tests test-tools)
     # Vector War, which sdk-off configures, doesn't build with MinGW.
     if(NOT MINGW)
         list(APPEND GGPO_CMAKE_SECTIONS sdk-off)
@@ -579,10 +595,10 @@ if(NOT CMAKE_CROSSCOMPILING)
         add_test(NAME cmake_${GGPO_CMAKE_SECTION}_contract
             COMMAND ${PYTHON_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/contract/cmake_contract.py
-                    ${CMAKE_COMMAND} ${CMAKE_GENERATOR} ${GGPO_CONTRACT_PLATFORM}
+                    ${GGPO_TEST_CMAKE} ${CMAKE_GENERATOR} ${GGPO_CONTRACT_PLATFORM}
                     ${PROJECT_SOURCE_DIR}
                     ${CMAKE_CURRENT_BINARY_DIR}/cmake-${GGPO_CMAKE_SECTION}
-                    ${CMAKE_C_COMPILER} ${CMAKE_CXX_COMPILER}
+                    ${GGPO_TEST_C_COMPILER} ${GGPO_TEST_CXX_COMPILER}
                     -- ${GGPO_CMAKE_SECTION}
         )
         set_tests_properties(cmake_${GGPO_CMAKE_SECTION}_contract PROPERTIES

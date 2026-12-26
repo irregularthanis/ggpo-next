@@ -160,6 +160,12 @@ modal dialog there.
 
 ### Upkeep
 
+- [x] U-T05 (2026-12-26): the first macOS runners since 2026-12-23 ran
+  `master`'s tests (run 51887047738). Both Intel runners failed all 8 build
+  contracts on `/opt/homebrew/bin/cmake`, the arm64 build machine's CMake baked
+  into CTest's files; the other 68 tests passed. The contracts now take
+  `GGPO_TEST_CMAKE` and the compilers from the cache, and the macOS workflow
+  passes `cmake`, `cc` and `c++` (#98, contract section `test-tools`).
 - [x] U-T03 (2026-12-21): `goodbye_contract` and `app_message_contract`
   read sent packets into `char` arrays smaller than `UdpMsg` (256 and 1024
   bytes against 4128) and called members through them; the weekly Linux
@@ -190,6 +196,7 @@ modal dialog there.
 
 | Task | Commit / artifact | Command / method | Environment / input | Result |
 | --- | --- | --- | --- | --- |
+| U-T05 | `fix/macos-intel-test-tools` | Run 51887047738, both Intel test jobs' logs; `cmake_contract.py -- test-tools` against `master`'s `tests/CMakeLists.txt`, then this branch; `test_macos_test_tools`; `ctest -j12` | GitHub (macos-15-intel, macos-26-intel); Linux, GCC 16 | On GitHub 68 of 76 pass, the 8 build contracts fail with `FileNotFoundError: '/opt/homebrew/bin/cmake'`. Locally the section fails on `master` (every contract runs `/usr/bin/cmake`, `/usr/bin/cc`) and the rule test fails 7 checks; both pass after; 77 of 77 tests pass |
 | M6-T06 | `ci/release-excuse-macos` | `ReleasePackages` (`test_runner_availability`) and `PublishWithoutMacOS` (`test_release_packaging`) against `master`'s script and workflow, then this branch; the notes and checksum steps run under bash with no, one and both macOS files; `python3 -m unittest discover -s .github/ci/tests` | Linux | On `master` the owner-cancel case fails (the other release cases already pass through the generic rule) and all 6 workflow cases fail or error; all pass after. The notes name both, one or no missing packages; `SHA256SUMS` lists only the files present |
 | M6-T01–T03 | `release/1.1.0` | `test_release_version` against `master`'s docs, then this branch; `python3 -m unittest discover -s .github/ci/tests`; `ctest -j12` in a Debug build at 1.1.0; `cmake --install`, then `audit_linux_sdk.py` | Linux, GCC 16 | On `master` 3 of 4 cases fail (no release section, no tag links, the README's 16); all pass after. 76 of 76 tests pass. Installed: `libGGPO.so.1.1.0`, soname `libGGPO.so.1`, 23 `ggpo_*` exports, CMake package version 1.1.0 |
 | U-T04 | `docs/upstream-parity-notice` | Three read-only reviews (user docs, architecture docs, testing and CI docs) against `src/`, the workflows and `tests/CMakeLists.txt`; every finding checked against the code before editing; anchors rendered through the GitHub markdown API | — | 41 findings: 38 fixed here; the version bump moved to M6-T01; the Japanese guide's translation note left where it is; `ggpo_client_chat` is code only. Code and workflow follow-ups for separate pull requests: stale comments in `ggponet.h` (`quark.log`, frame delay), the undeclared `ggpo_client_chat` export, the Android sanitizer job not halting on UBSan findings, unlabelled `cross_host_*` tests, and the stale `container_image` input text in `deploy-matchmaking.yml`; all five fixed in [#72](https://github.com/irregularthanis/ggpo-next/pull/72) ([trio](../2026-12-22-pre_1_1_0_cleanup/PROGRESS.md)). 0 broken links or anchors in the 16 files checked |

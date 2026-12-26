@@ -44,7 +44,7 @@ import sys
 from pathlib import Path
 
 SECTIONS = ("embed", "shared-libs", "sdk-off", "check-deps", "embed-mt", "python",
-            "embed-output", "embed-tests")
+            "embed-output", "embed-tests", "test-tools")
 failures = []
 
 
@@ -276,6 +276,34 @@ def python(builder, source, scratch):
     shutil.rmtree(build, ignore_errors=True)
 
 
+def test_tools(builder, source, scratch):
+    """The CMake and compilers passed in reach the build contracts (#98).
+
+    The macOS workflow builds on arm64 and tests on Intel runners too; with
+    the build machine's /opt/homebrew/bin/cmake baked into CTest's files every
+    contract there failed (run 51887047738)."""
+    build = scratch / "test-tools"
+    shutil.rmtree(build, ignore_errors=True)
+    builder.configure(source, build, "-DBUILD_TESTING=ON", "-DGGPO_BUILD_VECTORWAR=OFF",
+                      "-DGGPO_RUN_TESTS_ON_BUILD=OFF", "-DGGPO_TEST_CMAKE:STRING=cmake",
+                      "-DGGPO_TEST_C_COMPILER:STRING=cc", "-DGGPO_TEST_CXX_COMPILER:STRING=c++")
+    listed = (build / "tests" / "CTestTestfile.cmake").read_text(encoding="utf-8")
+    tests = {}
+    for match in re.finditer(r'^\s*add_test\((?:\[=\[([^]]*)\]=\]|(\S+)) ((?:"[^"]*" ?)+)\)',
+                             listed, re.M):
+        tests[match.group(1) or match.group(2)] = re.findall(r'"([^"]*)"', match.group(3))
+    contracts = {name: args for name, args in tests.items()
+                 if name == "default_build_type_contract"
+                 or re.fullmatch(r"cmake_[\w-]+_contract", name)}
+    check(contracts, "the CTest file lists the build contracts")
+    for name, args in sorted(contracts.items()):
+        check(len(args) > 2 and args[2] == "cmake", f"{name} runs the CMake passed in ({args[2:3]})")
+        if name != "default_build_type_contract":
+            check(args[-4:-2] == ["cc", "c++"],
+                  f"{name} builds with the compilers passed in ({args[-4:-2]})")
+    shutil.rmtree(build, ignore_errors=True)
+
+
 def shared_libs(builder, source, scratch):
     build = scratch / "shared-libs"
     shutil.rmtree(build, ignore_errors=True)
@@ -401,7 +429,7 @@ def main():
             {"embed": embed, "shared-libs": shared_libs, "sdk-off": sdk_off,
              "check-deps": check_deps, "embed-mt": embed_mt,
              "python": python, "embed-output": embed_output,
-             "embed-tests": embed_tests}[name](builder, source, scratch)
+             "embed-tests": embed_tests, "test-tools": test_tools}[name](builder, source, scratch)
         except subprocess.CalledProcessError as error:
             print((error.stdout or "")[-3000:], file=sys.stderr)
             check(False, f"{name}: {' '.join(map(str, error.cmd[:4]))} ... failed")

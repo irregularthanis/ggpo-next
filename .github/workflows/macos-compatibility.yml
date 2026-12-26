@@ -65,7 +65,9 @@ jobs:
       - name: Configure
         # A STRING (not FILEPATH) Python stays the bare name python3, found on
         # PATH at build and test time, so the tree runs unchanged on runners
-        # whose Python lives elsewhere.
+        # whose Python lives elsewhere. The CMake and compilers the build
+        # contracts drive stay bare names for the same reason: the Intel test
+        # runners have no /opt/homebrew/bin/cmake (run 51887047738).
         run: |
           cmake -S . -B "$BUILD_DIR" \
             -DCMAKE_BUILD_TYPE=Release \
@@ -74,7 +76,10 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$PWD/$BUILD_DIR/install" \
             -DCMAKE_PREFIX_PATH="$PWD/build/sdl2" \
             -DGGPO_RUN_TESTS_ON_BUILD=OFF \
-            -DPYTHON_EXECUTABLE:STRING=python3
+            -DPYTHON_EXECUTABLE:STRING=python3 \
+            -DGGPO_TEST_CMAKE:STRING=cmake \
+            -DGGPO_TEST_C_COMPILER:STRING=cc \
+            -DGGPO_TEST_CXX_COMPILER:STRING=c++
 
       - name: Build and install
         run: |
