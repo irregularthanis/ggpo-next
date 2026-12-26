@@ -1,6 +1,6 @@
 # PROGRESS — Embedder support
 
-Status: M0–M5 merged (#44–#51), M6-T01 and M6-T02 in #96, M6-T06 in #97, U-T05 in #98; open: M6-T03 (tag `v1.1.0`), M6-T04 (Frame Perfect), M6-T05 (macOS)
+Status: M0–M5 merged (#44–#51), M6-T01 and M6-T02 in #96, M6-T06 in #97, U-T05 in #98; `v1.1.0` published on 2026-12-26 (M6-T03); open: M6-T04 (Frame Perfect's plan, in review), M6-T05 (macOS)
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
@@ -140,13 +140,23 @@ modal dialog there.
 - [x] M6-T02: Docs: `API.md`, `Networking.md` (type 8) and `Testing.md`
   were already current; `Synchronization.md` gains "Frame delay" (padding
   when raised, dropped input when lowered).
-- [ ] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
+- [x] M6-T03: Release notes (D1, D3 and D4 behavior changes called out:
   assertion exit status 1, POSIX `stderr` line under a handler,
   `ggpo.debugger.wait`; #43: a player disconnected before any input no
   longer stops the others); tag and packages. The notes open with a short
   "What changes in 1.1.0" section that links the Developer Guide's
   "Upgrading from 1.0.0" table; the next release replaces that section (D8).
-- [ ] M6-T04: Frame Perfect informed; its migration plan takes `v1.1.0`.
+  Published on 2026-12-26: the owner tagged `v1.1.0` on `f298c22` and
+  created the release by hand, with the notes and a grouped list of the
+  pull requests. The release run found the release and uploaded the
+  packages, as for 1.0.0, so neither GitHub's generated list nor the
+  "Not in this release" line of D10 is on the page. The macOS SDK and
+  Vector War for macOS were not built (no runner; cancelled).
+- [ ] M6-T04: Frame Perfect's migration plan takes `v1.1.0`; no notice to
+  Frame Perfect beyond that (owner, 2026-12-26). In review:
+  [Frame-Perfect-BR#8](https://github.com/Frame-Perfect-BR/frame-perfect-rollback-netcode/pull/8)
+  pins the tag, the commit and the source archive's SHA-256, marks its M1
+  done, and records the chat on application messages as an open decision.
 - [ ] M6-T05: macOS CI is excused for now (D9). After
   [run 51261350254](https://github.com/irregularthanis/ggpo-next/actions/runs/51261350254)
   (#89 stacked on #88, 2026-12-23 05:59 UTC; arm64 tests passed, Intel
@@ -206,6 +216,7 @@ modal dialog there.
 
 | Task | Commit / artifact | Command / method | Environment / input | Result |
 | --- | --- | --- | --- | --- |
+| M6-T03 | `v1.1.0` (`f298c22`), [release run 51927644119](https://github.com/irregularthanis/ggpo-next/actions/runs/51927644119) | `gh release download v1.1.0`, then `sha256sum -c SHA256SUMS`; `tar -tzf` of the Linux SDK; the two upgrade links at the tag | GitHub | 12 packages and `SHA256SUMS`, every checksum matches; `libGGPO.so.1.1.0` in the Linux SDK; both upgrade links resolve (200); the macOS jobs cancelled with no runner, as D10 allows |
 | U-T05 | `fix/macos-intel-test-tools` | Run 51887047738, both Intel test jobs' logs; `cmake_contract.py -- test-tools` against `master`'s `tests/CMakeLists.txt`, then this branch; `test_macos_test_tools`; `ctest -j12` | GitHub (macos-15-intel, macos-26-intel); Linux, GCC 16 | On GitHub 68 of 76 pass, the 8 build contracts fail with `FileNotFoundError: '/opt/homebrew/bin/cmake'`. Locally the section fails on `master` (every contract runs `/usr/bin/cmake`, `/usr/bin/cc`) and the rule test fails 7 checks; both pass after; 77 of 77 tests pass |
 | M6-T06 | `ci/release-excuse-macos` | `ReleasePackages` (`test_runner_availability`) and `PublishWithoutMacOS` (`test_release_packaging`) against `master`'s script and workflow, then this branch; the notes and checksum steps run under bash with no, one and both macOS files; `python3 -m unittest discover -s .github/ci/tests` | Linux | On `master` the owner-cancel case fails (the other release cases already pass through the generic rule) and all 6 workflow cases fail or error; all pass after. The notes name both, one or no missing packages; `SHA256SUMS` lists only the files present |
 | M6-T01–T03 | `release/1.1.0` | `test_release_version` against `master`'s docs, then this branch; `python3 -m unittest discover -s .github/ci/tests`; `ctest -j12` in a Debug build at 1.1.0; `cmake --install`, then `audit_linux_sdk.py` | Linux, GCC 16 | On `master` 3 of 4 cases fail (no release section, no tag links, the README's 16); all pass after. 76 of 76 tests pass. Installed: `libGGPO.so.1.1.0`, soname `libGGPO.so.1`, 23 `ggpo_*` exports, CMake package version 1.1.0 |
