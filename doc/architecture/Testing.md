@@ -573,6 +573,7 @@ libraries, which is the default.
 | `<platform>_embedder_synctest-mismatch` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
 | `<platform>_embedder_app-messages` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two peers exchange application messages: each arrives from the right player with the right content, the checksum equals a run without messages, and nothing gets through when one side leaves them off |
 | `<platform>_embedder_no-input-disconnect` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | A peer leaves after the handshake, before its first input (timeout, goodbye, `ggpo_disconnect_player`); the other reports one disconnect, plays on alone and matches a reference with that player disconnected from frame 0 (#43) |
+| `<platform>_embedder_synctest-log-callback` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | Since 1.1.1: with the logs off, each mismatched frame still reaches the game's `log_game_state`, original then replay (twice the mismatch count), and SyncTest writes no file of its own |
 | `<platform>_synctest_logging_opt_in` | [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | With `ggpo_set_synctest_logging` on (`GGPO_SMOKE_SYNCTEST_LOGS=1`), SyncTest still writes its `synclogs/` files |
 | `<platform>_synctest_log_lines` | [`synctest_log.cpp`](../../tests/smoke/synctest_log.cpp) | Since 1.1.0: with logging on, a `ggpo_log` line written during frame 5 is in `synclogs/log-0005-original.log`; the first mismatch message names the frame in `first_mismatch_frame`; no mismatched frame is printed as matching (`FAIL_REGULAR_EXPRESSION`) |
 | `<platform>_spectator_host_close`, `<platform>_spectator_host_silent` | [`spectator_smoke.cpp`](../../tests/smoke/spectator_smoke.cpp) | Since 1.1.0, in one process over loopback: a spectator follows a host for 60 frames, then reports `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` within 1 s of the host closing (the goodbye), or after the 5 s timeout, not before 4 s, when the host goes silent. Its two ports come from the test's base and the process id, so concurrent runs don't share them |
@@ -942,12 +943,14 @@ error: none
 | `close-notice` | Player 1 closes its session; player 2 must report `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` well before the 5000 ms disconnect timeout | Player 2 sees the disconnect only when the timeout expires (about 4.9 s) |
 | `no-input-disconnect` | Player 1 completes the handshake and leaves before its first input, three ways: it vanishes (1000 ms disconnect timeout), it closes its session (goodbye), or player 2 drops it with `ggpo_disconnect_player` once the prediction window is full. Player 2 must report one disconnect, reach frame 120 and match a reference where player 1 was disconnected from frame 0 | Player 2 stops in the `sync.cpp` `FindSavedFrameIndex` assertion: the backend asks to roll back to frame -1, which is never saved |
 | `synctest-mismatch` | A SyncTest session whose checksum is salted from frame 30 | The mismatch is reported and the session runs on, but two log files per frame land in `synclogs/` |
+| `synctest-log-callback` | The same session, logs off | 1.1.0: `log_game_state` is never called, so a game that diffs the states in memory gets nothing |
 
 Registered as `pass` (fixed): `delay-increase` (M1),
 `synctest-mismatch` (M2: the mismatches are counted by
 `ggpo_get_synctest_result` and no `synclogs/` files are written by default)
 and `close-notice` (M3: the observer reports the disconnect within a round
-trip), on every platform including Windows. `close-notice` also fails if the
+trip), on every platform including Windows. `synctest-log-callback` is
+registered as `pass` from 1.1.1, which restored the calls. `close-notice` also fails if the
 observer counted the disconnect as unexpected during play; the fixture
 records its `unexpected_disconnects` when the frame loop ends.
 `no-input-disconnect` was added with its fix (#43,

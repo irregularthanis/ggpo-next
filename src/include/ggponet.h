@@ -721,7 +721,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_get_synctest_result(GGPOSession *,
  * ggpo_set_synctest_logging --
  *
  * Enables (non-zero) or disables the per-frame SyncTest logs under
- * synclogs/ in the working directory. Off by default. Other sessions return
+ * synclogs/ in the working directory. Off by default. log_game_state is
+ * called on a mismatch either way (since 1.1.1). Other sessions return
  * GGPO_ERRORCODE_UNSUPPORTED.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_synctest_logging(GGPOSession *,

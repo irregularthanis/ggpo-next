@@ -276,9 +276,9 @@ SyncTestBackend::EndLog()
 void
 SyncTestBackend::LogSaveStates(SavedInfo &info)
 {
-   if (!_logging) {
-      return;
-   }
+   // Always: the game owns log_game_state and decides what to keep (Frame
+   // Perfect diffs the two states in memory). Only GGPO's own per-frame files
+   // are opt-in (BeginLog, D3). 1.1.0 skipped these calls with the logs off.
    char filename[1024];
    snprintf(filename, ARRAY_SIZE(filename), "synclogs/state-%04d-original.log", _sync.GetFrameCount());
    _callbacks.log_game_state(filename, (unsigned char *)info.buf, info.cbuf);
