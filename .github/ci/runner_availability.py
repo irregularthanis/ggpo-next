@@ -25,6 +25,11 @@ tell, since the aggregate job starts after the cancellation. Every non-macOS
 job must still have succeeded: cancelling the native E2E run while other
 pairs are running still fails it.
 
+Release packages (scope "release", since 1.1.0): the macOS SDK and macOS
+Vector War jobs are excused the same two ways, never acquired or cancelled by
+the owner's hand, so the tag's other packages still publish. Every other
+package job must have succeeded.
+
 The decision is made by `assess`, a pure function over the run's jobs, so it
 is unit-tested with recorded job data (tests/test_runner_availability.py).
 """
@@ -92,6 +97,8 @@ def cancelled_by_hand(job, scope):
         return True
     if not any(label.startswith("macos") for label in job.get("labels", ())):
         return False
+    if scope == "release":
+        return True
     return job["name"] == "Build native macOS peer" or bool(E2E_MACOS_JOB.match(job["name"]))
 
 
@@ -109,8 +116,9 @@ def assess(jobs, scope, run_cancelled=True, waive_cancelled=False):
     """Decide whether the non-successful jobs in scope are all excused.
 
     jobs: dicts with name, conclusion, runner_id, steps, labels, annotations.
-    scope: "macos" (macOS compatibility: every job) or "e2e" (the macOS build
-    and the `macos / ...` pairs of the native E2E matrix).
+    scope: "macos" (macOS compatibility: every job), "e2e" (the macOS build
+    and the `macos / ...` pairs of the native E2E matrix) or "release" (every
+    package job; only macOS-labelled ones can be excused).
     run_cancelled: False only when the workflow says the run was not
     cancelled; then an unannotated cancelled macOS job without a runner is
     excused too (see never_acquired).
@@ -128,8 +136,10 @@ def assess(jobs, scope, run_cancelled=True, waive_cancelled=False):
         match = E2E_MACOS_JOB.match(name)
         if match:
             pairs.add((match["fixture"], match["scenario"]))
-    build_unavailable = "Build native macOS peer" in unavailable or (
-        scope == "macos" and bool(unavailable))
+    # In a release no job depends on a macOS one except the publish job,
+    # which calls this script, so a skipped job there is never excused.
+    build_unavailable = scope != "release" and (
+        "Build native macOS peer" in unavailable or (scope == "macos" and bool(unavailable)))
     if (scope == "e2e" and "Build native macOS peer" in unavailable
             and not any(E2E_MACOS_JOB.match(j["name"]) for j in jobs)):
         # No macOS peer was built and GitHub did not expand the pair matrix,
@@ -153,7 +163,7 @@ def assess(jobs, scope, run_cancelled=True, waive_cancelled=False):
             # The partner waited for a peer that never started (or hit the
             # job timeout doing so).
             excused.append(job["name"])
-        elif conclusion == "skipped" and not unavailable:
+        elif conclusion == "skipped" and not unavailable and scope != "release":
             continue  # not run for another reason (e.g. a documentation change)
         else:
             genuine.append(f"{job['name']}: {conclusion}")
@@ -194,7 +204,7 @@ def fetch_jobs(transport, run_id):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--scope", choices=("macos", "e2e"), required=True)
+    parser.add_argument("--scope", choices=("macos", "e2e", "release"), required=True)
     parser.add_argument("--exclude", action="append", default=[],
                         help="job name to ignore (the calling aggregate job)")
     parser.add_argument("--pairs-out", help="write excused E2E pairs, one fixture:scenario per line")
@@ -223,7 +233,11 @@ def main(argv=None):
     if args.pairs_out:
         with open(args.pairs_out, "w", encoding="utf-8") as out:
             out.writelines(f"{fixture}:{scenario}\n" for fixture, scenario in pairs)
-    if ok and by_hand:
+    if ok and excused and args.scope == "release":
+        reason = "the run was cancelled by hand" if by_hand else "GitHub gave them no macOS runner"
+        print("::warning title=macOS packages not built::" f"{reason}; {len(excused)} macOS "
+              "package job(s) are excused, so this release has no macOS packages.")
+    elif ok and by_hand:
         print("::warning title=macOS not qualified::the run was cancelled by hand; "
               f"{len(excused)} macOS job(s) are excused, so macOS was not tested in this run.")
     elif ok and excused:

@@ -89,5 +89,80 @@ class AuditConsumers(unittest.TestCase):
         self.assertIn("newer than 2.0", result.stdout)
 
 
+class PublishWithoutMacOS(unittest.TestCase):
+    """Since 1.1.0 a tag publishes the other platforms when GitHub gives the
+    macOS package jobs no runner or the owner cancels them by hand (embedder
+    plan D10); until then the publish job needed every package to succeed."""
+
+    def setUp(self):
+        self.publish = job(WORKFLOW.read_text(encoding="utf-8"), "publish-release")
+        self.steps = re.split(r"\n      - name: ", self.publish)[1:]
+
+    def step(self, title):
+        return next(s for s in self.steps if s.startswith(title))
+
+    def test_runs_after_unfinished_macos_jobs_on_tags_only(self):
+        self.assertIn("\n    if: always() && github.event_name == 'push'\n", self.publish)
+        for needed in ("package-macos", "package-vectorwar-macos", "package-linux"):
+            self.assertRegex(self.publish, rf"needs: \[[^\]]*\b{needed}\b")
+
+    def test_the_gate_uses_the_release_excuse_with_its_scopes(self):
+        gate = self.step("Require every package")
+        self.assertIn("id: gate", gate)
+        self.assertIn("if: always()", gate)
+        self.assertIn("runner_availability.py --scope release", gate)
+        self.assertIn('--exclude "Publish release assets"', gate)
+        self.assertIn("RUN_CANCELLED: ${{ job.status == 'cancelled' }}", gate)
+        for scope in ("contents: write", "actions: read", "checks: read"):
+            self.assertIn(scope, self.publish)
+
+    def test_every_step_runs_in_a_cancelled_run_and_after_the_gate_only_if_it_passed(self):
+        for step in self.steps:
+            title = step.splitlines()[0]
+            with self.subTest(step=title):
+                self.assertRegex(step, r"\n        if: always\(\)")
+                if not title.startswith(("Check out", "Require every package")):
+                    self.assertIn("if: always() && steps.gate.outcome == 'success'", step)
+
+    def test_missing_macos_files_do_not_break_checksums_or_upload(self):
+        for title in ("Generate checksums", "Create or update the GitHub Release"):
+            with self.subTest(step=title):
+                self.assertIn("shopt -s nullglob", self.step(title))
+                self.assertIn('"${files[@]}"', self.step(title))
+
+    def test_the_notes_name_missing_macos_packages(self):
+        notes = self.step("Note missing macOS packages")
+        self.assertIn("ggpo-*-macos-universal.tar.gz", notes)
+        self.assertIn("ggpo-*-vectorwar-macos.dmg", notes)
+        self.assertIn("cat .github/release-notes.md >> release-notes.md", notes)
+        self.assertIn("--notes-file release-notes.md", self.step("Create or update the GitHub Release"))
+
+    def test_the_notes_step_names_what_is_missing(self):
+        notes = self.step("Note missing macOS packages")
+        script = notes[notes.index("run: |") + len("run: |"):]
+        script = "\n".join(line[10:] for line in script.splitlines())
+        bash = shutil.which("bash")
+        if not bash:
+            self.skipTest("no bash")
+        for present, expected in (((), "the macOS SDK and Vector War for macOS"),
+                                  (("ggpo-1.1.0-macos-universal.tar.gz",), "Vector War for macOS."),
+                                  (("ggpo-1.1.0-macos-universal.tar.gz", "ggpo-1.1.0-vectorwar-macos.dmg"), None)):
+            with self.subTest(present=present), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                (root / ".github").mkdir()
+                (root / ".github" / "release-notes.md").write_text("## What changes\n", encoding="utf-8")
+                (root / "release-assets").mkdir()
+                for name in present:
+                    (root / "release-assets" / name).touch()
+                subprocess.run([bash, "-e", "-c", script], cwd=root, check=True,
+                               stdout=subprocess.DEVNULL)
+                first = (root / "release-notes.md").read_text(encoding="utf-8").splitlines()[0]
+                if expected:
+                    self.assertTrue(first.startswith("> **Not in this release:**"), first)
+                    self.assertIn(expected, first)
+                else:
+                    self.assertEqual(first, "## What changes")
+
+
 if __name__ == "__main__":
     unittest.main()

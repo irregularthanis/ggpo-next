@@ -276,7 +276,10 @@ the GUI as a tarball and the SDK in these formats:
 validates all three formats from one installed SDK. The combined package is
 named `ggpo-sdk` and replaces the 0.3.0 `ggpo-sdk-shared` / `ggpo-sdk-static`
 packages. Single-flavor builds still produce those older names. All artifacts and the combined `SHA256SUMS` file are attached to
-the GitHub Release.
+the GitHub Release. When GitHub gives the macOS package jobs no runner, or
+the owner cancels them by hand, the other platforms publish without them and
+the release text says what is missing (since 1.1.0; see
+[Releases without macOS packages](CIWorkflows.md#releases-without-macos-packages)).
 
 The Linux SDK is built in
 [`docker/linux-release/Dockerfile`](../../docker/linux-release/Dockerfile)
