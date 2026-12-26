@@ -318,7 +318,10 @@ flowchart LR
 One universal (arm64 + x86_64) build on `macos-15` with Xcode pinned, audited
 for both slices and a macOS 11 minimum, plus the installed-SDK consumers. The
 build tree is then tested on four runners at once, so every runner executes
-exactly the same binaries. Details: [macOS: CI lanes](Testing.md#macos-ci-lanes).
+exactly the same binaries. The tools CTest's files name stay bare names found
+on each runner's `PATH` (`python3`; since #98 `cmake`, `cc` and `c++` for the
+build contracts), because the Intel runners keep Homebrew in `/usr/local`, not
+the build machine's `/opt/homebrew`. Details: [macOS: CI lanes](Testing.md#macos-ci-lanes).
 
 ```mermaid
 flowchart LR
