@@ -14,6 +14,7 @@ Status: M0–M5 merged (#44–#51), M6-T01 and M6-T02 in #96, M6-T06 in #97, U-T
   - [M4: Application messages (depends: M0)](#m4-application-messages-depends-m0)
   - [M5: Release packaging (depends: M0)](#m5-release-packaging-depends-m0)
   - [M6: Release 1.1.0 (depends: M1–M5 and #43)](#m6-release-110-depends-m1m5-and-43)
+  - [M7: Release 1.1.1 (depends: U-T06)](#m7-release-111-depends-u-t06)
   - [Upkeep](#upkeep)
 - [Evidence ledger](#evidence-ledger)
 - [CI runs](#ci-runs)
@@ -167,6 +168,17 @@ modal dialog there.
   jobs get no runner or the owner cancels them (D10): `--scope release` in
   `runner_availability.py`, the publish job's gate, and a release-text line
   naming what is missing.
+
+### M7: Release 1.1.1 (depends: U-T06)
+
+- [ ] M7-T01: Version `1.1.1` in `project()`, the versioned file names in
+  both Developer Guides (37 lines each), and a "What changes in 1.1.1"
+  section that replaces 1.1.0's (D8): the SyncTest `log_game_state` fix
+  (U-T06, D3 revised), nothing else. `test_release_version.py` ties them.
+- [ ] M7-T02: Tag `v1.1.1` after U-T06 merges; the release run publishes,
+  macOS excused when no runner comes (D10).
+- [ ] M7-T03: Frame Perfect's migration plan and its dependency pin file take
+  `v1.1.1` and the release's MinGW SDK checksums.
 
 ### Upkeep
 
