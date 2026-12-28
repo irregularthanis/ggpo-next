@@ -1,6 +1,6 @@
 # TECH_PLAN — Native cross-platform end-to-end CI
 
-Status: Clean native matrix qualified; M5 is a follow-up
+Status: Merged (#5, 2026-11-10). Clean native matrix qualified; M5 is a follow-up
 
 Planning baseline: `2a5cbe7` (then-current `master` plus owner-approval policy)
 

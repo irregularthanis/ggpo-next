@@ -43,11 +43,19 @@ typedef int int32;
 #include "platform.h"
 #include "log.h"
 
+namespace ggpo_diagnostics {
+// Defined in diagnostics.cpp; declared here so ASSERT needs no extra include.
+void AssertionFailed(const char *message);
+}
+
 
 
 /*
  * Macros
  */
+// A failed ASSERT exits with EXIT_FAILURE, so launchers and CI never read it
+// as a clean exit (it used to be exit(0)). exit() rather than abort() keeps
+// atexit hooks running and avoids a second dialog in Windows debug runtimes.
 #define ASSERT(x)                                           \
    do {                                                     \
       if (!(x)) {                                           \
@@ -57,8 +65,8 @@ typedef int int32;
          Log("\n");                                         \
          Log("\n");                                         \
          Log("\n");                                         \
-         ggpo_platform::AssertFailed(assert_buf);           \
-         exit(0);                                           \
+         ggpo_diagnostics::AssertionFailed(assert_buf);     \
+         exit(EXIT_FAILURE);                                \
       }                                                     \
    } while (false)
 

@@ -1,5 +1,6 @@
 # Wiring tests for the production root module. OCI is mocked; nothing is
-# created. Real apply and destroy are run by hand (see infra/terraform/README.md).
+# created. Real plans and applies run in CI and through the deploy workflow
+# (see infra/terraform/README.md).
 
 mock_provider "oci" {
   mock_data "oci_identity_availability_domains" {

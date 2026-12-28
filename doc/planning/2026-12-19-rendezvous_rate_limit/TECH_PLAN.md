@@ -1,6 +1,6 @@
 # TECH_PLAN — E2E rendezvous within the API rate limit
 
-Status: In review
+Status: Merged (#56, 2026-12-19)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

@@ -18,15 +18,22 @@ struct GGPOSession {
    virtual GGPOErrorCode AddLocalInput(GGPOPlayerHandle player, void *values, int size) = 0;
    virtual GGPOErrorCode SyncInput(void *values, int size, int *disconnect_flags) = 0;
    virtual GGPOErrorCode IncrementFrame(void) { return GGPO_OK; }
-   virtual GGPOErrorCode Chat(char *text) { return GGPO_OK; }
    virtual GGPOErrorCode DisconnectPlayer(GGPOPlayerHandle handle) { return GGPO_OK; }
    virtual GGPOErrorCode GetNetworkStats(GGPONetworkStats *stats, GGPOPlayerHandle handle) { return GGPO_OK; }
    virtual GGPOErrorCode Logv(const char *fmt, va_list list) { ::Logv(fmt, list); return GGPO_OK; }
 
    virtual GGPOErrorCode SetFrameDelay(GGPOPlayerHandle player, int delay) { return GGPO_ERRORCODE_UNSUPPORTED; }
    virtual GGPOErrorCode SetConfirmedInputCallback(GGPOConfirmedInputCallback, void *) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual GGPOErrorCode SetMaxFrameDelay(int max_delay) { return GGPO_ERRORCODE_UNSUPPORTED; }
    virtual GGPOErrorCode SetDisconnectTimeout(int timeout) { return GGPO_ERRORCODE_UNSUPPORTED; }
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual GGPOErrorCode GetSyncTestResult(GGPOSyncTestResult *result) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual GGPOErrorCode SetSyncTestLogging(bool enabled) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual GGPOErrorCode EnableAppMessages(GGPOPlayerHandle player, bool enabled) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual GGPOErrorCode SendAppMessage(GGPOPlayerHandle player, int channel, int tag, const void *data, int len) { return GGPO_ERRORCODE_UNSUPPORTED; }
+   virtual bool PollAppMessage(GGPOPlayerHandle *player, int *channel, int *tag, void *data, int *len) { return false; }
+   // Called by ggpo_close_session just before the session is deleted.
+   virtual void OnClose() { }
 };
 
 typedef struct GGPOSession Quark, IQuarkBackend; /* XXX: nuke this */

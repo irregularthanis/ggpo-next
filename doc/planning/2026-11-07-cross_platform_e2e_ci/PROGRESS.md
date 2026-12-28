@@ -1,6 +1,6 @@
 # PROGRESS — Native cross-platform end-to-end CI
 
-Status: Clean native matrix qualified; M5 deferred to follow-up work
+Status: Merged (#5, 2026-11-10). Clean native matrix qualified; M5 deferred to follow-up work; open: M5-T01, M5-T02, M5-T03
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

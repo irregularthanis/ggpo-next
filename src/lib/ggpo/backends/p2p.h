@@ -31,8 +31,13 @@ public:
    virtual GGPOErrorCode GetNetworkStats(GGPONetworkStats *stats, GGPOPlayerHandle handle);
    virtual GGPOErrorCode SetFrameDelay(GGPOPlayerHandle player, int delay);
    virtual GGPOErrorCode SetConfirmedInputCallback(GGPOConfirmedInputCallback callback, void *context);
+   virtual GGPOErrorCode SetMaxFrameDelay(int max_delay);
    virtual GGPOErrorCode SetDisconnectTimeout(int timeout);
    virtual GGPOErrorCode SetDisconnectNotifyStart(int timeout);
+   virtual void OnClose();
+   virtual GGPOErrorCode EnableAppMessages(GGPOPlayerHandle player, bool enabled);
+   virtual GGPOErrorCode SendAppMessage(GGPOPlayerHandle player, int channel, int tag, const void *data, int len);
+   virtual bool PollAppMessage(GGPOPlayerHandle *player, int *channel, int *tag, void *data, int *len);
 
 public:
    virtual void OnMsg(ggpo_platform::UdpEndpoint &from, UdpMsg *msg, int len);
@@ -48,6 +53,7 @@ protected:
    int Poll2Players(int current_frame);
    int PollNPlayers(int current_frame);
    void AddRemotePlayer(char *remoteip, uint16 reportport, int queue);
+   void SendToEndpoints(GameInput &input);
    GGPOErrorCode AddSpectator(char *remoteip, uint16 reportport);
    virtual void OnSyncEvent(Sync::Event &e) { }
    virtual void OnUdpProtocolEvent(UdpProtocol::Event &e, GGPOPlayerHandle handle);
@@ -74,6 +80,9 @@ protected:
    int                   _next_confirmed_output;
    int                   _disconnect_timeout;
    int                   _disconnect_notify_start;
+   int                   _max_frame_delay;
+   bool                  _local_player[GGPO_MAX_PLAYERS];   /* added as local */
+   int                   _next_app_message_queue;
 
    UdpMsg::connect_status _local_connect_status[UDP_MSG_MAX_PLAYERS];
 };

@@ -1,6 +1,6 @@
 # PROGRESS — macOS support
 
-Status: Done
+Status: Merged (#36, 2026-11-18); every task done
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

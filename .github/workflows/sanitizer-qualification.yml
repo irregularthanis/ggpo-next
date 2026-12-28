@@ -115,6 +115,13 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           GGPO_TEST_LAUNCHER: ${{ github.workspace }}/tests/android/run_on_device.py
+          # The Linux options, forwarded to the device by run_on_device.py, so a
+          # UBSan finding fails its test. No detect_leaks: LLVM leaves
+          # LeakSanitizer out of Android runtimes built for API < 28
+          # (lsan_common.h), and without it detect_leaks=1 aborts every
+          # process at startup (asan_flags.cpp).
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         with:
           api-level: 35
           target: google_apis

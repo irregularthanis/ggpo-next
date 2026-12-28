@@ -84,15 +84,9 @@ def already_tested(transport, workflow, tree, pr_head):
 
 
 def _jobs(transport, run_id):
-    jobs, page = [], 1
-    while True:
-        data = transport.request(
-            "GET", f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
-        jobs.extend(data["jobs"])
-        if len(data["jobs"]) < 100:
-            return jobs
-        page += 1
-
+    # Pages shrink on a GitHub 5xx (runner_availability.list_jobs).
+    from runner_availability import list_jobs
+    return list_jobs(transport, run_id)
 
 def _git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True,

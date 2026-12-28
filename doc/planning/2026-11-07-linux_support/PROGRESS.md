@@ -1,6 +1,6 @@
 # PROGRESS — Linux SDK support
 
-Status: Native Linux implementation complete; cross-OS qualification follows after merge
+Status: Merged (#3, 2026-11-07). Native Linux implementation complete; open: M4-T01, M4-T02 (cross-OS qualification)
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

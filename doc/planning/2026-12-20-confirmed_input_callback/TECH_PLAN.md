@@ -39,6 +39,15 @@ ggpo_set_confirmed_input_callback(session, on_confirmed, &history);
 and cursor. A bounded stack copy per delivered frame expires on return. The disabled path
 skips the loop. No public struct size, wire message, native spectator cursor or ACK changes.
 
+The local integration onto [1.1.0](https://github.com/irregularthanis/ggpo-next/releases/tag/v1.1.0)
+uses `sizeof(GameInput().bits)` for each player's limit and allocates at most
+`GGPO_MAX_PLAYERS * sizeof(GameInput().bits)` bytes (72) on the stack. The first
+draft used `GAMEINPUT_MAX_BYTES` (9), rejecting valid 10–18 byte inputs. The
+[boundary contract](../../../tests/unit/confirmed_input_limits_test.cpp) checks
+1, 9, 10 and 18 bytes with 1, 2 and 4 players, delays 0 and 3, exact bytes,
+future confirmed frames, order and no duplicate delivery. Existing loopback
+assertions remain unchanged. This adds no wire message or public layout change.
+
 ## Recovery
 
 The [example](../../../tests/smoke/confirmed_input.cpp) models two players with

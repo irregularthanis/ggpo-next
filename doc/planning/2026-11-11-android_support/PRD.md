@@ -1,6 +1,6 @@
 # PRD — Android support
 
-Status: Draft
+Status: Merged (#11, 2026-11-12)
 
 Source: `a9407a88ffbd9d593806e6d520e00c3d3ad0b0f6`
 

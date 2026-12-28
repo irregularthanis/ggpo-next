@@ -1,6 +1,6 @@
 # PROGRESS — armeabi-v7a tests on any arm64 runner
 
-Status: In review
+Status: Merged (#57, 2026-12-19); open: M0-T05
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

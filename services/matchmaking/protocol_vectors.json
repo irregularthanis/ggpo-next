@@ -111,6 +111,14 @@
       "hex": "56574d4d02070000efcdab896745230101000000"
     },
     {
+      "name": "leave",
+      "type": "LEAVE",
+      "fields": {
+        "nonce": 81985529216486895
+      },
+      "hex": "56574d4d020a0000efcdab896745230100000000"
+    },
+    {
       "name": "peers_request_lan",
       "type": "PEERS_REQUEST",
       "fields": {

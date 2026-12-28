@@ -104,6 +104,14 @@ VectorWar <local-port> <player-count> \
 VectorWar <local-port> <player-count> spectate <host-ip>:<host-port>
 ```
 
+The player count is 1 to 4 and at most 32 spectators follow, GGPO's limits;
+since 1.1.0 both frontends reject more (the Win32 one used to accept any
+count and wrote past its four ships). Since the fourth audit pass both share
+one parser ([`vw_start_form`](../../src/apps/vectorwar/vw_start_form.h)):
+ports are 1 to 65535 (70000 used to wrap to 4464), `spectate` matches in any
+case on Windows too, and the Win32 build spectates 3- and 4-player sessions,
+which it used to refuse.
+
 The Linux binary also accepts `--frontend-smoke`, which opens and closes the SDL
 window/renderer (used in CI with `SDL_VIDEODRIVER=dummy`).
 
@@ -397,7 +405,12 @@ the frozen Vector War oracle, then the coordinator permits clean shutdown.
 `GGPO_SMOKE_FINALIZE_FILE` the coordinator's release. In a matchmade session
 the ready file exists only while the player's own paths are settled (every
 peer on direct, or relay-only), and always after 10 s; a direct session is
-always settled.
+always settled. The ready file is rewritten only when its frame or checksum
+changes, and a failed write is retried; writes failing for 2 s end the run
+with "cannot write the ready file". Before 1.1.0 it was rewritten every
+millisecond and the first failure exited 1 without a message, which matches
+the Windows flake seen on #73 and #81 (player 2 exited 1 after the match with
+no output). Ports are 1 to 65535.
 Runner address discovery (ephemeral Tailscale nodes and a run-scoped GitHub
 Deployment record) is described in
 [Native cross-platform qualification](CrossPlatformTesting.md#address-discovery).
@@ -427,7 +440,12 @@ VectorWar --matchmaking HOST[:PORT] PLAYERS [LOBBY] LOCAL_PORT [--relay-only]
 `HOST` is the server (port 7100 by default), `PLAYERS` the group size 2-4,
 `LOBBY` an optional code of up to 8 letters or digits shared by friends, and
 `LOCAL_PORT` the public UDP port (0 picks any). The window opens once the group
-is complete. All frontends share
+is complete. If GGPO's `RUNNING` event has not come 15 s later, because a
+matched player left before connecting, the game closes with "The other players
+did not connect within 15 seconds; they may have left the match." and exits
+with status 1 (since the fifth audit pass; GGPO has no timeout while
+synchronizing, so the window used to wait until closed). Direct play keeps
+waiting, since the other player may start later. All frontends share
 [`matchmade.cpp`](../../src/apps/vectorwar/matchmade.cpp): resolve, matchmake,
 start the path proxy, and build GGPO's player list.
 
@@ -470,9 +488,13 @@ Each screen turns its fields into the command-line arguments
 [`StartArgs.java`](../../src/apps/vectorwar/android/app/src/main/java/org/ggponext/vectorwar/StartArgs.java)),
 so a start-screen session starts exactly like the command line. While the
 lobby fills the screen shows "Waiting for players... 2 of 4" and **Cancel**
-(Esc; Back on Android). Failures say what happened: "matchmaking server
-unreachable" (no answer within 5 s), "the server speaks another protocol
-version", "could not reach the relay". In the SDL frontend `--matchmaking`
+(Esc; Back on Android), which works at every step and tells the server the
+player left. Failures say what happened: "matchmaking server unreachable" (no
+answer within 5 s), "the matchmaking server is full, try again later", "the
+server speaks another protocol version", "the server matched a group of
+another size", "could not reach the relay", and a timeout that says when the
+server was rate limiting
+([Matchmaking: Protocol](Matchmaking.md#protocol)). In the SDL frontend `--matchmaking`
 from the command line or the Android launcher shows the same progress screen,
 and on Android a failure stays on screen until Back.
 

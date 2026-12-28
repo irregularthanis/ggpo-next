@@ -18,7 +18,8 @@ extern "C" {
 #endif
 
 // On windows, export at build time and import at runtime.
-// ELF systems don't need an explicit export/import.
+// Elsewhere the library is built with hidden visibility since 1.1.0, so
+// GGPO_API marks the functions it exports.
 #ifdef _WIN32
 #  if defined(GGPO_SHARED_LIB)
 #  ifdef GGPO_SDK_EXPORT
@@ -29,6 +30,8 @@ extern "C" {
 #  else
 #     define GGPO_API
 #  endif
+#elif defined(__GNUC__) || defined(__clang__)
+#  define GGPO_API __attribute__((visibility("default")))
 #else
 #  define GGPO_API
 #endif
@@ -44,8 +47,15 @@ extern "C" {
 #define GGPO_MAX_PLAYERS                  4
 #define GGPO_MAX_PREDICTION_FRAMES        8
 #define GGPO_MAX_SPECTATORS              32
+/* Since 1.1.0: the largest frame delay ggpo_set_max_frame_delay accepts, and
+ * the bound a peer's first input frame is checked against. */
+#define GGPO_MAX_FRAME_DELAY             60
+/* Since 1.1.0: a session's maximum frame delay until ggpo_set_max_frame_delay. */
+#define GGPO_DEFAULT_MAX_FRAME_DELAY     30
 
 #define GGPO_SPECTATOR_INPUT_INTERVAL     4
+/* Since 1.1.0: the largest application message (ggpo_send_app_message). */
+#define GGPO_MAX_APP_MESSAGE_BYTES      640
 
 typedef struct GGPOSession GGPOSession;
 
@@ -150,15 +160,24 @@ typedef enum {
  * peer has finished.
  *
  * GGPO_EVENTCODE_RUNNING - All the clients have synchronized.  You may begin
- * sending inputs with ggpo_synchronize_input.
+ * sending inputs with ggpo_add_local_input.
  *
  * GGPO_EVENTCODE_DISCONNECTED_FROM_PEER - The network connection on 
- * the other end of the network has closed.
+ * the other end of the network has closed.  Sent once per player (since
+ * 1.1.0).
  *
  * GGPO_EVENTCODE_TIMESYNC - The time synchronziation code has determined
  * that this client is too far ahead of the other one and should slow
  * down to ensure fairness.  The u.timesync.frames_ahead parameter in
- * the GGPOEvent object indicates how many frames the client is.
+ * the GGPOEvent object indicates how many frames the client is ahead.
+ *
+ * GGPO_EVENTCODE_CONNECTION_INTERRUPTED - Nothing has arrived from a running
+ * peer for the disconnect notify start time; u.connection_interrupted
+ * .disconnect_timeout is the time left, in milliseconds, before it is
+ * disconnected.
+ *
+ * GGPO_EVENTCODE_CONNECTION_RESUMED - A peer that was interrupted is sending
+ * again.
  *
  */
 typedef enum {
@@ -237,9 +256,11 @@ typedef struct {
    bool (GGPO_CALL *load_game_state)(unsigned char *buffer, int len);
 
    /*
-    * log_game_state - Used in diagnostic testing.  The client should use
-    * the ggpo_log function to write the contents of the specified save
-    * state in a human readible form.
+    * log_game_state - Used in diagnostic testing.  The client should write
+    * the contents of the specified save state, in a human readible form, to
+    * the file named by filename.  SyncTest calls it on a mismatch, once
+    * ggpo_set_synctest_logging is on.  (ggpo_log calls made while a frame
+    * runs go to that frame's synclogs/log-*.log file, since 1.1.0.)
     */
    bool (GGPO_CALL *log_game_state)(char *filename, unsigned char *buffer, int len);
 
@@ -271,17 +292,16 @@ typedef struct {
  * The GGPONetworkStats function contains some statistics about the current
  * session.
  *
- * network.send_queue_len - The length of the queue containing UDP packets
- * which have not yet been acknowledged by the end client.  The length of
+ * network.send_queue_len - The number of local input frames which have not
+ * yet been acknowledged by the end client.  The length of
  * the send queue is a rough indication of the quality of the connection.
  * The longer the send queue, the higher the round-trip time between the
  * clients.  The send queue will also be longer than usual during high
  * packet loss situations.
  *
- * network.recv_queue_len - The number of inputs currently buffered by the
- * GGPO.net network layer which have yet to be validated.  The length of
- * the prediction queue is roughly equal to the current frame number
- * minus the frame number of the last packet in the remote queue.
+ * network.recv_queue_len - Reserved; always 0.  (The original description,
+ * the number of remote inputs buffered but not yet validated, was never
+ * implemented.)
  *
  * network.ping - The roundtrip packet transmission time as calcuated
  * by GGPO.net.  This will be roughly equal to the actual round trip
@@ -289,7 +309,7 @@ typedef struct {
  * or ggpo_advance_frame.
  *
  * network.kbps_sent - The estimated bandwidth used between the two
- * clients, in kilobits per second.
+ * clients, in kibibytes (1024 bytes) per second, including UDP headers.
  *
  * timesync.local_frames_behind - The number of frames GGPO.net calculates
  * that the local client is behind the remote client at this instant in
@@ -327,13 +347,18 @@ typedef struct GGPONetworkStats {
  * to help GGPO.net synchronize the two games.  You must implement all functions in
  * cb, even if they do nothing but 'return true';
  *
- * game - The name of the game.  This is used internally for GGPO for logging purposes only.
+ * game - The name of the game.  GGPO only passes it to the begin_game callback.
  *
  * num_players - The number of players which will be in this game.  The number of players
  * per session is fixed.  If you need to change the number of players or any player
- * disconnects, you must start a new session.
+ * disconnects, you must start a new session.  Since 1.1.0 it must be 1 to
+ * GGPO_MAX_PLAYERS, or GGPO_ERRORCODE_INVALID_REQUEST is returned and *session
+ * is NULL.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
+ * Since 1.1.0 it must be 1 to 18 bytes, or GGPO_ERRORCODE_INVALID_REQUEST is
+ * returned and *session is NULL.  A session with spectators also needs
+ * input_size * num_players <= 18; ggpo_add_player rejects a spectator otherwise.
  *
  * local_port - The port GGPO should bind to for UDP traffic.
  */
@@ -354,6 +379,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_session(GGPOSession **session,
  * player - A GGPOPlayer struct used to describe the player.
  *
  * handle - An out parameter to a handle used to identify this player in the future.
+ * It is not written for GGPO_PLAYERTYPE_SPECTATOR; spectator events carry
+ * the handle 1000 + the spectator's index, counting from 0.
  * (e.g. in the on_event callbacks).
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_player(GGPOSession *session,
@@ -367,22 +394,28 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_player(GGPOSession *session,
  * Starts a new GGPO.net sync test session.  During a sync test, every
  * frame of execution is run twice: once in prediction mode and once again to
  * verify the result of the prediction.  If the checksums of your save states
- * do not match, the test is aborted.
+ * do not match, the mismatch is reported (see GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH
+ * and ggpo_get_synctest_result) and the test continues.
  *
  * cb - A GGPOSessionCallbacks structure which contains the callbacks you implement
  * to help GGPO.net synchronize the two games.  You must implement all functions in
  * cb, even if they do nothing but 'return true';
  *
- * game - The name of the game.  This is used internally for GGPO for logging purposes only.
+ * game - The name of the game.  GGPO only passes it to the begin_game callback.
  *
  * num_players - The number of players which will be in this game.  The number of players
  * per session is fixed.  If you need to change the number of players or any player
- * disconnects, you must start a new session.
+ * disconnects, you must start a new session.  Since 1.1.0 it must be 1 to
+ * GGPO_MAX_PLAYERS, or GGPO_ERRORCODE_INVALID_REQUEST is returned and *session
+ * is NULL.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
+ * Since 1.1.0 input_size * num_players must be at most 18 bytes, or
+ * GGPO_ERRORCODE_INVALID_REQUEST is returned and *session is NULL.
  *
  * frames - The number of frames to run before verifying the prediction.  The
- * recommended value is 1.
+ * recommended value is 1; it must be between 1 and 9, because only 10 saved
+ * states are kept (enforced since 1.1.0: GGPO_ERRORCODE_INVALID_REQUEST).
  *
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_synctest(GGPOSession **session,
@@ -402,13 +435,17 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_synctest(GGPOSession **session,
  * to help GGPO.net synchronize the two games.  You must implement all functions in
  * cb, even if they do nothing but 'return true';
  *
- * game - The name of the game.  This is used internally for GGPO for logging purposes only.
+ * game - The name of the game.  GGPO only passes it to the begin_game callback.
  *
  * num_players - The number of players which will be in this game.  The number of players
  * per session is fixed.  If you need to change the number of players or any player
- * disconnects, you must start a new session.
+ * disconnects, you must start a new session.  Since 1.1.0 it must be 1 to
+ * GGPO_MAX_PLAYERS, or GGPO_ERRORCODE_INVALID_REQUEST is returned and *session
+ * is NULL.
  *
  * input_size - The size of the game inputs which will be passsed to ggpo_add_local_input.
+ * Since 1.1.0 input_size * num_players must be at most 18 bytes, or
+ * GGPO_ERRORCODE_INVALID_REQUEST is returned and *session is NULL.
  *
  * local_port - The port GGPO should bind to for UDP traffic.
  *
@@ -416,6 +453,10 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_synctest(GGPOSession **session,
  * player partcipating in the session can serve as a host.
  *
  * host_port - The port of the session on the host
+ *
+ * Since 1.1.0 a spectator reports GGPO_EVENTCODE_DISCONNECTED_FROM_PEER when
+ * the host closes its session, or after 5000 ms without packets from it
+ * (GGPO_EVENTCODE_CONNECTION_INTERRUPTED at 750 ms).
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_spectating(GGPOSession **session,
                                                      GGPOSessionCallbacks *cb,
@@ -429,7 +470,9 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_start_spectating(GGPOSession **session,
 /*
  * ggpo_close_session --
  * Used to close a session.  You must call ggpo_close_session to
- * free the resources allocated in ggpo_start_session.
+ * free the resources allocated in ggpo_start_session.  Since 1.1.0 a P2P
+ * session first tells its running remote players and spectators that it is
+ * leaving.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_close_session(GGPOSession *);
 
@@ -437,8 +480,13 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_close_session(GGPOSession *);
 /*
  * ggpo_set_frame_delay --
  *
- * Change the amount of frames ggpo will delay local input.  Must be called
- * before the first call to ggpo_synchronize_input.
+ * Change the amount of frames ggpo will delay local input.  Usually called
+ * once, before the first call to ggpo_synchronize_input.  Since 1.1.0 the
+ * delay may also be raised mid-session; lowering it mid-session drops that
+ * player's next local inputs until the queue catches up.  Since 1.1.0 a
+ * negative delay, or one above the session's maximum (see
+ * ggpo_set_max_frame_delay), returns GGPO_ERRORCODE_INVALID_REQUEST, and a
+ * handle that is not a local player returns GGPO_ERRORCODE_INVALID_PLAYER_HANDLE.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_frame_delay(GGPOSession *,
                                                     GGPOPlayerHandle player,
@@ -454,6 +502,18 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_frame_delay(GGPOSession *,
 #define GGPO_HAS_CONFIRMED_INPUT_CALLBACK 1
 typedef void (GGPO_CALL *GGPOConfirmedInputCallback)(void *context, int frame, const void *inputs, int size, int disconnect_flags);
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_confirmed_input_callback(GGPOSession *, GGPOConfirmedInputCallback, void *context);
+
+/*
+ * ggpo_set_max_frame_delay --
+ *
+ * Since 1.1.0. Sets the largest delay ggpo_set_frame_delay accepts in this
+ * session, 0 to GGPO_MAX_FRAME_DELAY (default GGPO_DEFAULT_MAX_FRAME_DELAY).
+ * Peers do not need to agree on it.  Returns GGPO_ERRORCODE_INVALID_REQUEST
+ * for a value out of range or below a local player's current delay, and
+ * GGPO_ERRORCODE_UNSUPPORTED for spectator and SyncTest sessions.
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_max_frame_delay(GGPOSession *,
+                                                        int max_frame_delay);
 
 /*
  * ggpo_idle --
@@ -480,7 +540,8 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_idle(GGPOSession *,
  * values - The controller inputs for this player.
  *
  * size - The size of the controller inputs.  This must be exactly equal to the
- * size passed into ggpo_start_session.
+ * size passed into ggpo_start_session.  Since 1.1.0 a P2P session returns
+ * GGPO_ERRORCODE_INVALID_REQUEST for any other size or a NULL values.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_local_input(GGPOSession *,
                                                     GGPOPlayerHandle player,
@@ -497,12 +558,15 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_add_local_input(GGPOSession *,
  * inputs for this frame for all players.  The values array must be at
  * least (size * players) large.
  *
- * size - The size of the values array.
+ * size - The size of the values array.  Since 1.1.0 a NULL values, or a size
+ * below input_size * players (P2P and spectator) or below 0 (SyncTest),
+ * returns GGPO_ERRORCODE_INVALID_REQUEST.
  *
  * disconnect_flags - Indicated whether the input in slot (1 << flag) is
  * valid.  If a player has disconnected, the input in the values array for
- * that player will be zeroed and the i-th flag will be set.  For example,
- * if only player 3 has disconnected, disconnect flags will be 8 (i.e. 1 << 3).
+ * that player will be zeroed and the i-th flag will be set, counting players
+ * from 0.  For example, if only player 3 has disconnected, disconnect flags
+ * will be 4 (i.e. 1 << 2).
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_synchronize_input(GGPOSession *,
                                                       void *values,
@@ -547,10 +611,14 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_get_network_stats(GGPOSession *,
  *
  * Sets the disconnect timeout.  The session will automatically disconnect
  * from a remote peer if it has not received a packet in the timeout window.
+ * The timeout applies once the peer is running, not while synchronizing.
+ * Players and spectators added later get the current value; a change
+ * reaches players already added, but not spectators already added.
  * You will be notified of the disconnect via a GGPO_EVENTCODE_DISCONNECTED_FROM_PEER
  * event.
  *
- * Setting a timeout value of 0 will disable automatic disconnects.
+ * Setting a timeout value of 0 will disable automatic disconnects and the
+ * GGPO_EVENTCODE_CONNECTION_INTERRUPTED events.
  *
  * timeout - The time in milliseconds to wait before disconnecting a peer.
  */
@@ -560,11 +628,13 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_disconnect_timeout(GGPOSession *,
 /*
  * ggpo_set_disconnect_notify_start --
  *
- * The time to wait before the first GGPO_EVENTCODE_NETWORK_INTERRUPTED timeout
- * will be sent.
+ * The time to wait before the first GGPO_EVENTCODE_CONNECTION_INTERRUPTED
+ * event will be sent.  It reaches existing players and spectators the same
+ * way as the disconnect timeout.
  *
- * timeout - The amount of time which needs to elapse without receiving a packet
- *           before the GGPO_EVENTCODE_NETWORK_INTERRUPTED event is sent.
+ * timeout - The time in milliseconds which needs to elapse without receiving
+ *           a packet before the GGPO_EVENTCODE_CONNECTION_INTERRUPTED event
+ *           is sent.
  */
 GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_disconnect_notify_start(GGPOSession *,
                                                                 int timeout);
@@ -572,10 +642,10 @@ GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_disconnect_notify_start(GGPOSession *,
 /*
  * ggpo_log --
  *
- * Used to write to the ggpo.net log.  In the current versions of the
- * SDK, a log file is only generated if the "quark.log" environment
- * variable is set to 1.  This will change in future versions of the
- * SDK.
+ * Used to write to the GGPO log.  Nothing is written unless the
+ * "ggpo.log" environment variable is 1 (or true) and "ggpo.log.ignore" is
+ * not; the output goes to log-<pid>.log in the working directory, and
+ * "ggpo.log.timestamps=1" prefixes each line with the elapsed time.
  */
 GGPO_API void GGPO_CALL ggpo_log(GGPOSession *,
                                const char *fmt, ...);
@@ -588,6 +658,146 @@ GGPO_API void GGPO_CALL ggpo_log(GGPOSession *,
 GGPO_API void GGPO_CALL ggpo_logv(GGPOSession *,
                                 const char *fmt,
                                 va_list args);
+
+/*
+ * Diagnostics (since 1.1.0) --
+ *
+ * Events the library reports to the game instead of only to its own log.
+ *
+ * GGPO_DIAGNOSTIC_ASSERTION - An internal invariant failed. After the handler
+ *    returns, Windows shows a message box unless the handler returned
+ *    non-zero; Linux, macOS and Android always write a stderr line.  Then the
+ *    process exits.
+ *
+ * GGPO_DIAGNOSTIC_SEND_FAILED - A UDP send failed; the packet was dropped.
+ *
+ * GGPO_DIAGNOSTIC_RECEIVE_FAILED - A UDP receive failed; the receive loop
+ *    goes on.
+ *
+ * GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH - A SyncTest session found a frame whose
+ *    replay differs from the original. The same reporting as an assertion
+ *    follows, and the session continues.
+ *
+ * Network kinds are rate-limited per kind: the first 10, then every 100th.
+ */
+typedef enum {
+   GGPO_DIAGNOSTIC_ASSERTION         = 0,
+   GGPO_DIAGNOSTIC_SEND_FAILED       = 1,
+   GGPO_DIAGNOSTIC_RECEIVE_FAILED    = 2,
+   GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH = 3
+} GGPODiagnosticKind;
+
+typedef struct {
+   GGPODiagnosticKind kind;
+   const char        *message;  /* valid only during the handler call */
+} GGPODiagnostic;
+
+/*
+ * Returns non-zero to skip the default UI for the kinds that have one. Runs
+ * on the thread that called into GGPO; it must not call back into a session.
+ */
+typedef int (GGPO_CALL *GGPODiagnosticHandler)(const GGPODiagnostic *diagnostic,
+                                               void *user);
+
+/*
+ * ggpo_set_diagnostic_handler --
+ *
+ * Installs one process-wide handler (assertions can fire outside any
+ * session). Pass NULL to remove it. Set it before starting sessions.
+ */
+GGPO_API void GGPO_CALL ggpo_set_diagnostic_handler(GGPODiagnosticHandler handler,
+                                                  void *user);
+
+/*
+ * SyncTest results (since 1.1.0) --
+ *
+ * mismatches - Frames whose replay differed from the original so far.
+ * first_mismatch_frame - The first such frame, or -1 if none.
+ */
+typedef struct {
+   int mismatches;
+   int first_mismatch_frame;
+} GGPOSyncTestResult;
+
+/*
+ * ggpo_get_synctest_result --
+ *
+ * Fills result for a session started with ggpo_start_synctest. Other
+ * sessions return GGPO_ERRORCODE_UNSUPPORTED.
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_get_synctest_result(GGPOSession *,
+                                                        GGPOSyncTestResult *result);
+
+/*
+ * ggpo_set_synctest_logging --
+ *
+ * Enables (non-zero) or disables the per-frame SyncTest logs under
+ * synclogs/ in the working directory. Off by default. Other sessions return
+ * GGPO_ERRORCODE_UNSUPPORTED.
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_set_synctest_logging(GGPOSession *,
+                                                         int enabled);
+
+/*
+ * Application messages (since 1.1.0) --
+ *
+ * Small game-defined messages (chat, rematch requests, ...) sent to the
+ * remote players over the session's own socket. They never enter the inputs,
+ * the saved state or the checksum, so they cannot cause a rollback. Delivery
+ * is not guaranteed and there is no acknowledgement: the game owns it.
+ *
+ * Off by default, per player: nothing is sent to a player, and nothing is
+ * accepted from one, until ggpo_enable_app_messages enables it. Enable it
+ * only for peers that support it (for example, as agreed by a lobby);
+ * releases before 1.1.0 drop the message type, and some older builds end the
+ * process on it. Peer-to-peer sessions only; spectator and SyncTest sessions
+ * return GGPO_ERRORCODE_UNSUPPORTED.
+ */
+
+/*
+ * ggpo_enable_app_messages --
+ *
+ * Enables (non-zero) or disables messages to and from one remote player.
+ * Disabling discards that player's waiting messages.  A remote player who has
+ * left keeps its handle here (since 1.1.0).
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_enable_app_messages(GGPOSession *,
+                                                        GGPOPlayerHandle player,
+                                                        int enabled);
+
+/*
+ * ggpo_send_app_message --
+ *
+ * player - A remote player, or GGPO_INVALID_HANDLE for every remote player
+ *          that is enabled and running.
+ * channel - 0..255 and tag - 0..65535: opaque to GGPO.
+ * data, len - Up to GGPO_MAX_APP_MESSAGE_BYTES bytes.
+ *
+ * Returns GGPO_ERRORCODE_INVALID_REQUEST for bad arguments or a player that
+ * is not enabled, and GGPO_ERRORCODE_NOT_SYNCHRONIZED for a player that is
+ * not running (still synchronizing or disconnected).
+ */
+GGPO_API GGPOErrorCode GGPO_CALL ggpo_send_app_message(GGPOSession *,
+                                                     GGPOPlayerHandle player,
+                                                     int channel,
+                                                     int tag,
+                                                     const void *data,
+                                                     int len);
+
+/*
+ * ggpo_poll_app_message --
+ *
+ * Takes one waiting message. Returns 1 and fills the outputs, or 0 when none
+ * is waiting. data must hold GGPO_MAX_APP_MESSAGE_BYTES bytes; the other
+ * outputs may be NULL. Each player keeps the newest 16 messages; older ones
+ * are dropped. Call it after ggpo_idle, which receives them.
+ */
+GGPO_API int GGPO_CALL ggpo_poll_app_message(GGPOSession *,
+                                           GGPOPlayerHandle *player,
+                                           int *channel,
+                                           int *tag,
+                                           void *data,
+                                           int *len);
 
 #ifdef __cplusplus
 }

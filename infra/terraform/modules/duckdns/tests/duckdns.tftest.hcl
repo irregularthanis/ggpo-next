@@ -25,9 +25,20 @@ run "renders_name_and_self_updating_record" {
     condition     = strcontains(output.cloud_init_part.content, "permissions: \"0600\"")
     error_message = "The file holding the token must be readable by root only."
   }
+  # Until 1.1.0: ExecStart=/usr/bin/curl ... -o /dev/null $${DUCKDNS_URL},
+  # which discarded DuckDNS's "KO". The URL still comes from the environment
+  # file, never from the unit.
   assert {
-    condition     = strcontains(output.cloud_init_part.content, "ExecStart=/usr/bin/curl -fsS --max-time 20 -o /dev/null $${DUCKDNS_URL}")
-    error_message = "systemd must expand the URL from its environment file, not from the unit."
+    condition     = strcontains(output.cloud_init_part.content, "ExecStart=/usr/local/sbin/duckdns-update") && strcontains(output.cloud_init_part.content, "EnvironmentFile=/etc/ggpo-matchmaking/duckdns.env")
+    error_message = "systemd must run the update script with the URL from its environment file."
+  }
+  assert {
+    condition     = strcontains(output.cloud_init_part.content, "curl -fsS --max-time 20 \"$DUCKDNS_URL\"") && strcontains(output.cloud_init_part.content, "[ \"$answer\" = OK ]")
+    error_message = "The update script must read the URL from the environment and require DuckDNS's OK."
+  }
+  assert {
+    condition     = length(regexall("token=", split("duckdns.service", output.cloud_init_part.content)[1])) == 0
+    error_message = "The unit and timer must not contain the token."
   }
 }
 

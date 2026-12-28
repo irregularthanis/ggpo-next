@@ -6,6 +6,7 @@
  */
 
 #include "synctest.h"
+#include "diagnostics.h"
 
 SyncTestBackend::SyncTestBackend(GGPOSessionCallbacks *cb,
                                  char *gamename,
@@ -20,6 +21,10 @@ SyncTestBackend::SyncTestBackend(GGPOSessionCallbacks *cb,
    _rollingback = false;
    _running = false;
    _logfp = NULL;
+   _logging = false;
+   _mismatches = 0;
+   _first_mismatch_frame = GameInput::NullFrame;
+   _last_mismatch_frame = GameInput::NullFrame;
    _current_input.erase();
    snprintf(_game, ARRAY_SIZE(_game), "%s", gamename);
 
@@ -39,6 +44,12 @@ SyncTestBackend::SyncTestBackend(GGPOSessionCallbacks *cb,
 
 SyncTestBackend::~SyncTestBackend()
 {
+   // Frames saved since the last check are still queued (since 1.1.0 they
+   // are freed here instead of leaking).
+   while (!_saved_frames.empty()) {
+      free(_saved_frames.front().buf);
+      _saved_frames.pop();
+   }
 }
 
 GGPOErrorCode
@@ -72,6 +83,11 @@ SyncTestBackend::AddLocalInput(GGPOPlayerHandle player, void *values, int size)
    }
 
    int index = (int)player;
+   // Since 1.1.0 NULL values are rejected (1.0.0 dereferenced them).
+   if (!values || index < 0 || index >= _num_players || size < 0 ||
+       (index + 1) * size > (int)sizeof(_current_input.bits)) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    for (int i = 0; i < size; i++) {
       _current_input.bits[(index * size) + i] |= ((char *)values)[i];
    }
@@ -83,6 +99,9 @@ SyncTestBackend::SyncInput(void *values,
                            int size,
                            int *disconnect_flags)
 {
+   if (!values || size < 0) {
+      return GGPO_ERRORCODE_INVALID_REQUEST;
+   }
    BeginLog(false);
    if (_rollingback) {
       _last_input = _saved_frames.front().input;
@@ -92,7 +111,11 @@ SyncTestBackend::SyncInput(void *values,
       }
       _last_input = _current_input;
    }
-   memcpy(values, _last_input.bits, size);
+   int copied = size < (int)sizeof(_last_input.bits) ? size : (int)sizeof(_last_input.bits);
+   memcpy(values, _last_input.bits, copied);
+   if (size > copied) {
+      memset((char *)values + copied, 0, size - copied);
+   }
    if (disconnect_flags) {
       *disconnect_flags = 0;
    }
@@ -119,9 +142,15 @@ SyncTestBackend::IncrementFrame(void)
    SavedInfo info;
    info.frame = frame;
    info.input = _last_input;
-   info.cbuf = _sync.GetLastSavedFrame().cbuf;
-   info.buf = (char *)malloc(info.cbuf);
-   memcpy(info.buf, _sync.GetLastSavedFrame().buf, info.cbuf);
+   // A save_game_state that failed may leave no buffer; keep an empty copy
+   // instead of copying from NULL (since 1.1.0).
+   info.cbuf = 0;
+   info.buf = NULL;
+   if (_sync.GetLastSavedFrame().buf && _sync.GetLastSavedFrame().cbuf > 0) {
+      info.cbuf = _sync.GetLastSavedFrame().cbuf;
+      info.buf = (char *)malloc(info.cbuf);
+      memcpy(info.buf, _sync.GetLastSavedFrame().buf, info.cbuf);
+   }
    info.checksum = _sync.GetLastSavedFrame().checksum;
    _saved_frames.push(info);
 
@@ -140,14 +169,15 @@ SyncTestBackend::IncrementFrame(void)
          _saved_frames.pop();
 
          if (info.frame != _sync.GetFrameCount()) {
-            RaiseSyncError("Frame number %d does not match saved frame number %d", info.frame, frame);
+            RaiseSyncError(info.frame, "Frame number %d does not match saved frame number %d", _sync.GetFrameCount(), info.frame);
          }
          int checksum = _sync.GetLastSavedFrame().checksum;
          if (info.checksum != checksum) {
             LogSaveStates(info);
-            RaiseSyncError("Checksum for frame %d does not match saved (%d != %d)", frame, checksum, info.checksum);
+            RaiseSyncError(info.frame, "Checksum for frame %d does not match saved (%d != %d)", info.frame, checksum, info.checksum);
+         } else {
+            printf("Checksum %08d for frame %d matches.\n", checksum, info.frame);
          }
-         printf("Checksum %08d for frame %d matches.\n", checksum, info.frame);
          free(info.buf);
       }
       _last_verified = frame;
@@ -158,7 +188,7 @@ SyncTestBackend::IncrementFrame(void)
 }
 
 void
-SyncTestBackend::RaiseSyncError(const char *fmt, ...)
+SyncTestBackend::RaiseSyncError(int frame, const char *fmt, ...)
 {
    char buf[1024];
    va_list args;
@@ -166,16 +196,51 @@ SyncTestBackend::RaiseSyncError(const char *fmt, ...)
    vsnprintf(buf, ARRAY_SIZE(buf), fmt, args);
    va_end(args);
 
+   // Count frames, not reports: a frame whose number and checksum both
+   // differ is one mismatch (since 1.1.0).
+   if (frame != _last_mismatch_frame) {
+      if (_mismatches++ == 0) {
+         _first_mismatch_frame = frame;
+      }
+      _last_mismatch_frame = frame;
+   }
    puts(buf);
    EndLog();
-   ggpo_platform::AssertFailed(buf);
+   // The session continues either way (D2); the handler may skip the UI,
+   // but not the platform's trace.
+   ggpo_platform::AssertFailed(
+      buf, ggpo_diagnostics::Report(GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH, buf));
 }
 
 GGPOErrorCode
-SyncTestBackend::Logv(char *fmt, va_list list)
+SyncTestBackend::GetSyncTestResult(GGPOSyncTestResult *result)
 {
+   result->mismatches = _mismatches;
+   result->first_mismatch_frame = _first_mismatch_frame;
+   return GGPO_OK;
+}
+
+GGPOErrorCode
+SyncTestBackend::SetSyncTestLogging(bool enabled)
+{
+   if (!enabled) {
+      EndLog();
+   }
+   _logging = enabled;
+   return GGPO_OK;
+}
+
+GGPOErrorCode
+SyncTestBackend::Logv(const char *fmt, va_list list)
+{
+   // ggpo_log lines go into the frame's synclogs/ file while one is open
+   // (ggpo_set_synctest_logging on); otherwise to the ggpo.log file, as the
+   // other backends do. Before 1.1.0 this did not override GGPOSession::Logv
+   // (char * against const char *), so nothing reached synclogs/.
    if (_logfp) {
       vfprintf(_logfp, fmt, list);
+   } else {
+      ::Logv(fmt, list);
    }
    return GGPO_OK;
 }
@@ -184,6 +249,10 @@ void
 SyncTestBackend::BeginLog(int saving)
 {
    EndLog();
+   // Two files per frame add up quickly, so they are opt-in (D3).
+   if (!_logging) {
+      return;
+   }
 
    char filename[1024];
    ggpo_platform::EnsureDirectory("synclogs");
@@ -207,6 +276,9 @@ SyncTestBackend::EndLog()
 void
 SyncTestBackend::LogSaveStates(SavedInfo &info)
 {
+   if (!_logging) {
+      return;
+   }
    char filename[1024];
    snprintf(filename, ARRAY_SIZE(filename), "synclogs/state-%04d-original.log", _sync.GetFrameCount());
    _callbacks.log_game_state(filename, (unsigned char *)info.buf, info.cbuf);

@@ -112,6 +112,63 @@ bool VwStartFormArgs(const VwStartForm &form, VwStartMode mode, VwStartArgs *arg
    return true;
 }
 
+bool VwValidSessionCounts(int num_players, int num_spectators)
+{
+   return num_players >= 1 && num_players <= VW_MAX_PLAYERS &&
+          num_spectators >= 0 && num_spectators <= VW_MAX_SPECTATORS;
+}
+
+bool VwParsePort(const char *text, unsigned short *port)
+{
+   if (!text || !*text) return false;
+   unsigned long value = 0;
+   for (const char *c = text; *c; ++c) {
+      if (*c < '0' || *c > '9') return false;
+      value = value * 10 + (unsigned long)(*c - '0');
+      if (value > 65535) return false;
+   }
+   if (value == 0) return false;
+   *port = (unsigned short)value;
+   return true;
+}
+
+bool VwParseRemote(const char *text, char *host, size_t host_size, unsigned short *port)
+{
+   if (!text) return false;
+   const char *colon = strrchr(text, ':');
+   if (!colon || colon == text) return false;
+   const size_t length = (size_t)(colon - text);
+   if (length >= host_size) return false;
+   unsigned short value = 0;
+   if (!VwParsePort(colon + 1, &value)) return false;
+   memcpy(host, text, length);
+   host[length] = '\0';
+   *port = value;
+   return true;
+}
+
+bool VwIsSpectate(const char *word)
+{
+   static const char kWord[] = "spectate";
+   if (!word) return false;
+   size_t i = 0;
+   for (; word[i] && kWord[i]; ++i) {
+      if (tolower((unsigned char)word[i]) != kWord[i]) return false;
+   }
+   return !word[i] && !kWord[i];
+}
+
+bool VwValidCommandLine(int num_players, int remaining, bool spectate)
+{
+   if (spectate) return remaining == 2 && VwValidSessionCounts(num_players, 0);
+   return remaining >= num_players && VwValidSessionCounts(num_players, remaining - num_players);
+}
+
+bool VwSyncDeadlinePassed(int running_events, unsigned int started_ms, unsigned int now_ms)
+{
+   return running_events == 0 && now_ms - started_ms >= VW_SYNC_DEADLINE_MS;
+}
+
 void VwStartWaitingText(int joined, int group_size, char *out, size_t length)
 {
    if (joined > 0 && group_size > 0) {

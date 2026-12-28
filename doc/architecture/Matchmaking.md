@@ -98,10 +98,11 @@ reserved zero bytes. Integers are little-endian.
 | 2 | `WAITING` | 2 | lobby → client | Players joined so far |
 | 3 | `MATCH` | 2 | lobby → client | Player number, session token, every player's relay port and platform (44 bytes) |
 | 4/5 | `BIND` / `BOUND` | 2 | client ↔ relay port | Latch the client's exact source address per relay port |
-| 6 | `HELLO` | 2 | peer ↔ peer | Direct `IP:PORT` mode platform exchange |
-| 7 | `ERROR` | 2 | lobby → client | Version mismatch, rate limited, server full |
+| 6 | `HELLO` | 2 | peer ↔ peer | Reserved for a direct `IP:PORT` platform exchange; encoded and tested, but no frontend sends it yet (see [Limits](#limits)) |
+| 7 | `ERROR` | 2 | lobby → client | Version mismatch, rate limited, server full, relay busy (since the fourth audit pass) |
 | 8 | `PEERS_REQUEST` | 3 | client → lobby | Token, player, LAN address; padded to 68 bytes |
 | 9 | `PEERS` | 3 | lobby → client | Each member's public and LAN candidates (68 bytes) |
+| 10 | `LEAVE` | 2 | client → lobby | Since 1.1.0: withdraws the player that joined with this nonce; sent on cancel, timeout and failure; never answered (20 bytes) |
 
 `JOIN`, `MATCH` and `HELLO` carry a one-byte platform ID, used only for the
 legend:
@@ -117,6 +118,27 @@ legend:
 The server never interprets the ID: it copies each player's byte into
 `MATCH`. A new platform therefore needs no server update, and a client that
 predates an ID shows that player as `unknown`.
+
+While waiting, a client re-sends `JOIN` every 500 ms; the lobby drops a
+player after 2 s without one (10 s before 1.1.0), or at once on `LEAVE`, and
+matches only players seen within those 2 s. A rate-limited `JOIN` still
+counts as seen, and a `JOIN` that arrives after its own `LEAVE` is ignored
+for 2 s, so a reordered datagram cannot queue the player again (both since
+the fourth audit pass). The client's answers to the
+lobby, since 1.1.0:
+
+| Lobby answer | Client |
+| --- | --- |
+| `ERROR` server full | Stops at once: "the matchmaking server is full, try again later" |
+| `ERROR` rate limited | Keeps waiting and re-sends `JOIN` every second; a timeout then reads "timed out waiting for other players (the server was rate limiting)" |
+| `ERROR` relay busy | The group filled while every relay port was taken; only the player whose `JOIN` completed it is told. Keeps waiting and re-sends every second, and the group matches once ports are free; a timeout reads "timed out waiting for other players (no relay ports were free)". Before the fourth audit pass the server sent "server full" to every member, which ended matchmaking for all of them |
+| `ERROR` version mismatch | Stops: "the server speaks another protocol version" |
+| `MATCH` for another group size | Stops: "the server matched a group of another size" |
+
+Cancel works at every step, binding and candidates included, and sends
+`LEAVE`. Before 1.1.0 the client ignored "server full" and "rate limited",
+waited 120 s and reported a timeout, and the start screen did not respond
+while binding (up to 13 s).
 
 The shared vectors in
 [`protocol_vectors.json`](../../services/matchmaking/protocol_vectors.json)
@@ -168,6 +190,11 @@ flowchart LR
 | 1.. | Peer's LAN address | `PEERS`: RFC 1918 address reported by the peer (same-network play) |
 | 1.. | Peer-reflexive address | An authenticated probe arriving from an address the server did not advertise |
 
+Two players can advertise the same LAN address: home networks often reuse
+the same private address and port. GGPO data from such an address goes to the
+player validated there; before the fifth audit pass the proxy stopped at the
+first player with that candidate, validated or not, and dropped the data.
+
 ### Probes
 
 32 bytes: magic `VWPATH01`, type, sender, receiver, a reserved byte, sequence,
@@ -189,8 +216,11 @@ stateDiagram-v2
   peer's own probe arrived from it, so both NAT directions are open.
 - A healthy direct path is preferred even at equal latency, because it takes
   the server off the data path. The wider fallback margin prevents flapping.
-- After a fallback, probing that candidate backs off 500 ms → 1 s → 2 s → 4 s →
-  5 s and resets when it validates again.
+- After a fallback, the gaps between probes of that candidate grow 500 ms,
+  500 ms, 1 s, 2 s, 4 s, then 5 s, and reset when it validates again.
+- Round-trip times come from a 1 ms clock on every platform; on Windows that
+  is the performance counter since 1.1.0 (before, `GetTickCount` moved in
+  10-16 ms steps, coarser than the 5 ms switch margin).
 - GGPO's rollback absorbs the datagrams lost during a switch.
 
 ### NAT outcomes
@@ -206,16 +236,34 @@ stateDiagram-v2
 
 ## Safety
 
-- **No amplification:** only a full 64-byte `JOIN` gets a lobby reply and every
-  reply is smaller; `BOUND` equals `BIND`; `PEERS` equals `PEERS_REQUEST`;
-  forwarding never sends more bytes than it received.
+- **No amplification:** only a full 64-byte `JOIN` and a 68-byte
+  `PEERS_REQUEST` for a live session get a lobby reply, and no reply is larger
+  than its request; `BOUND` equals `BIND`; `PEERS` equals `PEERS_REQUEST`;
+  `LEAVE` gets none; forwarding never sends more bytes than it received.
 - **No open proxy:** the relay forwards only between token-bound members.
 - **No probe hijacking:** probes are authenticated, and an acknowledgement
   counts only if it echoes a probe sent to that exact address within 2 s.
 - **No aiming at third parties:** the server relays only RFC 1918 LAN
   candidates, so a member cannot point the others' probes at an arbitrary host.
-- Rate limits per source, capped queues, session expiry, and no logged
-  addresses.
+- Rate limits per client (IP and port: 10 per second, burst 20) and per IP
+  (200 per second, burst 400, so about 100 players behind one carrier-grade
+  NAT can wait at once; before 1.1.0 one bucket per IP let 5 wait), version
+  errors included. Capped queues, session expiry, and no logged addresses.
+- **Flood cost:** since 1.1.0 expiry runs at most once a second instead of on
+  every datagram, a `PEERS_REQUEST` gets a rate-limit bucket only for a live
+  session, and the bucket table holds at most 65,536 sources (new sources are
+  dropped while it is full). Before, a spoofed flood from 50,000 addresses
+  cost about 1 ms per datagram, slowing the relay too.
+- **What a spoofed flood still does:** UDP source addresses can be forged,
+  so a flood that forges a player's address (or IP) empties that client's
+  (or IP's) bucket: the player sees "rate limited", keeps waiting and may
+  time out with "(the server was rate limiting)". A flood from more than
+  65,536 forged sources fills the bucket table, and new players get no
+  answer until buckets go idle (10 s): they see "matchmaking server
+  unreachable". Players already waiting or matched keep their buckets and
+  are not affected. A return-routability cookie, which a forged source
+  cannot echo, would close this; it is a protocol change planned after
+  1.1.0.
 
 ## Compatibility
 
@@ -226,6 +274,8 @@ stateDiagram-v2
 | v2 client, v3 server | Never sends `PEERS_REQUEST`; relay only |
 | v3 client, v2 server | `PEERS_REQUEST` is never answered; relay only |
 | `--relay-only` | Candidates are ignored; every pair stays on the relay |
+| 1.1.0 client, older server | `LEAVE` is dropped; a cancelled player expires after 10 s there |
+| Older client, 1.1.0 server | No `LEAVE`; a cancelled player expires after 2 s. "Relay busy" is an unknown error code to it: it keeps waiting and re-sends every 500 ms |
 
 On the network, GGPO's datagrams are unchanged byte for byte; probe datagrams
 appear only between v3 clients in matchmade sessions.
@@ -238,9 +288,10 @@ unprivileged, read-only container image for amd64 and arm64
 always-free Ampere A1 VM, with UDP 7100 for the lobby and 7101-7499 for the
 relay, behind a DuckDNS name.
 
-- **Up and down:** locally with Terraform, or with one click on the manual,
-  non-blocking **Deploy matchmaking server** workflow (`apply`, `plan`,
-  `destroy`).
+- **Up and down:** a matching merge to `master` applies it automatically
+  through the Infrastructure workflow (pull requests by the owner get a plan);
+  it can also be run locally with Terraform, or with the manual
+  **Deploy matchmaking server** workflow (`apply`, `plan`, `destroy`).
 - **DNS:** the VM updates its own DuckDNS record 30 s after boot and every
   5 minutes. After `apply` the workflow waits for the record and a lobby
   answer; `destroy` clears the record so the name never points at a released
@@ -252,18 +303,19 @@ Details: [`infra/terraform/README.md`](../../infra/terraform/README.md).
 
 | Test | What it proves |
 | --- | --- |
-| `matchmaking_server_contract` | Server protocol rules and vectors, lobby grouping, relay latching and forwarding for 2 and 4 players, candidate exchange and filtering, expiry, rate limits; real sockets on loopback |
-| `vectorwar_net_contract` | C++ codec against the shared vectors, the SipHash reference vector, probe authentication and tamper rejection, and every path-selector scenario on a fake clock |
-| `vectorwar_net_proxy_loopback` | Real server and one path proxy per player with a stand-in for GGPO: 2 and 3 players switch to direct with data flowing throughout; with direct disabled everything stays on the relay |
+| `matchmaking_server_contract` | Server protocol rules and vectors, lobby grouping, relay latching and forwarding for 2 and 4 players, candidate exchange and filtering, expiry, rate limits; real sockets on loopback. Since 1.1.0 also `LEAVE`, the 2 s expiry between sweeps, 20 clients behind one IP, the per-IP cap, and the flood cost (no bucket for an unknown token, one sweep per second, the source cap, rate-limited version errors) |
+| `vectorwar_net_contract` | C++ codec against the shared vectors (`LEAVE` included), the SipHash reference vector, probe authentication and tamper rejection, and every path-selector scenario on a fake clock |
+| `vectorwar_net_proxy_loopback` | Real server and one path proxy per player with a stand-in for GGPO: 2 and 3 players switch to direct with data flowing throughout; with direct disabled everything stays on the relay. Against a scripted lobby: "server full" stops at once, "rate limited" slows `JOIN` to every second, a `MATCH` of another size is refused, Cancel works while binding, each of them sends `LEAVE`, and the clock moves in steps of at most 2 ms |
 | `vectorwar_matchmaking_server_start` | The loopback tests' server helper: a contiguous block of free relay ports, the real server listening on every port before any player starts, a restart on new ports when a relay port was taken, and the server's output when it never listens or keeps exiting |
 | `vectorwar_matchmaking_loopback` | Real server and real Vector War sessions: 2, 3 and 4 players with every pair direct, 3 players where one is frozen for 1.5 s once all are done (POSIX) and every pair must recover to direct, and 2 players relay-only; every group converges and two players reach portable frozen checksum `b3381958`. All players run under the completion barrier, so none leaves while another is still recovering. Both loopback tests start the server through [`matchmaking_server.py`](../../tests/vectorwar/matchmaking_server.py), which reserves free contiguous ports, waits for the server's `lobby on` line, restarts it on new ports if one was taken, and shows its output when a session fails |
 | `NAT traversal` workflow ([`run_nat_matrix.py`](../../tests/nat/run_nat_matrix.py)) | Linux network namespaces with emulated routers: cone NAT is `MASQUERADE`, symmetric is `MASQUERADE --random-fully`, and routers drop unsolicited inbound UDP. Nine scenarios, listed below |
 | `Infrastructure` workflow | Terraform `fmt`, `validate`, `terraform test` with mocked providers, `tflint`, server tests, multi-arch image smoke |
 | `Public multi-platform game` workflow | Freshly resolves DuckDNS, probes the deployed lobby, then requires every platform with a Vector War build to converge in one forced-relay match; optional manual runs skip before launch when no server is deployed |
 
-The two loopback tests run on every native platform (Linux, Windows MSVC,
-MinGW); a cross-compiled Android build cannot reach the build host's loopback
-server. See [Testing](Testing.md).
+`vectorwar_net_proxy_loopback` runs on every native build, MinGW included;
+`vectorwar_matchmaking_loopback` runs on Linux, Windows MSVC and macOS, since
+MinGW builds no Vector War. A cross-compiled Android build cannot reach the
+build host's loopback server. See [Testing](Testing.md).
 
 ### NAT matrix results
 
@@ -289,6 +341,17 @@ does not depend on a networking-code change.
 - The NAT matrix runs only on Linux in CI because namespaces and `tc netem`
   require root; real carrier-grade and mobile networks remain manual trials.
 - IPv4 only, like GGPO's endpoints.
+- A player who cancels after `MATCH` never synchronizes, and GGPO has no
+  timeout while synchronizing (its disconnect timeout starts once a peer is
+  running). Since the fifth audit pass the Vector War frontends give up 15 s
+  after the match without GGPO's `RUNNING` event and say the other players did
+  not connect, as the headless runner already did; before, the others waited at
+  "Connecting to peers" until they quit. `LEAVE` only stops the lobby from
+  matching or re-sending to that player.
+- GGPO's local port is found by opening and closing a socket on every
+  interface; another program can take it before GGPO binds it, and GGPO then
+  stops on an assertion (a failed bind is an `ASSERT` in the library, not an
+  error code).
 - No port prediction for symmetric NAT; such pairs stay on the relay.
 - Peer platforms in direct play are not exchanged, so peers show `unknown`
   there. Matchmade routes and RTTs are visible in the Windows performance

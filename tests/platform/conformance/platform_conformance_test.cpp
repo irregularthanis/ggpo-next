@@ -26,10 +26,12 @@ int main()
    Check(ggpo_platform::GetConfigBool("GGPO_CONFORMANCE_MISSING_BOOL", true),
          "missing boolean configuration preserves fallback");
    Check(ggpo_platform::EnsureDirectory("."), "existing directory is accepted");
-   void (*assert_failed)(const char *) = &ggpo_platform::AssertFailed;
+   void (*assert_failed)(const char *, bool) = &ggpo_platform::AssertFailed;
    Check(assert_failed != 0, "assertion reporter is linked");
-   // Do not invoke it here: the Windows contract intentionally displays a
-   // modal diagnostic, which is unsuitable for unattended CI.
+   // Never with show_ui true here: the Windows contract then displays a
+   // modal diagnostic, which is unsuitable for unattended CI. Without the UI
+   // it returns on every platform (POSIX writes its stderr trace).
+   ggpo_platform::AssertFailed("platform conformance: report without UI", false);
 
    ggpo_platform::UdpEndpoint endpoint;
    ggpo_platform::UdpEndpoint same;

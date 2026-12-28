@@ -1,6 +1,6 @@
 # TECH_PLAN — Internet play for Vector War
 
-Status: Draft
+Status: Merged (#15, 2026-11-12)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 
@@ -98,6 +98,11 @@ flowchart TB
    player `k` is configured as `server:R[k]`. GGPO's packets then flow through
    the relay.
 
+As built since D6 (noted in audit pass 5): the client keeps its socket as the
+path proxy's public socket, GGPO binds a separate local port, and each remote
+player `k` is a loopback endpoint of the proxy, which forwards to `server:R[k]`
+or a validated direct path ([direct path negotiation](#direct-path-negotiation)).
+
 ### Relay forwarding
 
 For a session with players `1..N` and relay ports `R[1..N]`:
@@ -184,7 +189,7 @@ needs it.
 | --- | --- | --- |
 | Relay `server:R[k]` | `MATCH` (protocol v2) | Always available; the start path and fallback |
 | Public (server-reflexive) address of peer `k` | Server, as observed on its lobby port | Direct path across different routers |
-| LAN address of peer `k` | Sent by the peer in `JOIN` | Players on the same network, where routers often do not hairpin |
+| LAN address of peer `k` | Sent by the peer in `PEERS_REQUEST` | Players on the same network, where routers often do not hairpin |
 
 Protocol v3 adds `PEERS_REQUEST` (session token, player, LAN address) and
 `PEERS` (each member's public and LAN candidates). The client sends the request
@@ -206,7 +211,7 @@ data:
 | --- | --- | --- |
 | `PROBE` | session tag, from, to, sequence, send time, MAC | Every 250 ms per candidate pair; opens and keeps NAT mappings |
 | `PROBE_ACK` | echoed sequence and time, MAC | Round-trip time and proof of reachability both ways |
-| `KEEPALIVE` | session tag, from, MAC | About once per second on the relay while a pair is direct, so the relay session and mapping never expire |
+| `KEEPALIVE` | session tag, from, MAC | Decoded but never sent: relay probes every 500 ms keep the relay session and mapping alive while a pair is direct |
 
 A candidate becomes a usable direct path only after an authenticated
 `PROBE`/`PROBE_ACK` round trip in both directions. Datagrams that fail the magic
@@ -259,14 +264,16 @@ version 1 (two-player hole punching).
 | `BIND` | client → relay port | magic, version, type, session token, sender player number, padding to `BOUND` size |
 | `BOUND` | relay port → client | magic, version, type, session token, sender player number |
 | `HELLO` | client ↔ client (direct `IP:PORT` mode only) | magic, version, type, sender nonce, sender platform code |
-| `ERROR` | server → client | magic, version, type, nonce echo, code (version mismatch, rate limited, server full, bad group size) |
+| `ERROR` | server → client | magic, version, type, nonce echo, code (version mismatch, rate limited, server full; relay busy since the fourth audit pass of 1.1.0); a bad group size gets no reply |
+| `LEAVE` | client → server (since 1.1.0) | magic, version, type, `JOIN` nonce, padding; never answered |
 
 Rules:
 
 - Every reply is no larger than the request it answers (`JOIN` is padded to
   64 bytes; `MATCH` for 4 players is under 64), so nothing amplifies floods.
-- Clients resend `JOIN` every second while waiting; the server forgets a
-  waiting client after 10 s without one.
+- Clients resend `JOIN` every 500 ms while waiting; the server forgets a
+  waiting client after 10 s without one (2 s, plus `LEAVE`, since 1.1.0; see
+  [Matchmaking](../../architecture/Matchmaking.md#protocol)).
 - Groups form first come, first served within the same lobby code and group
   size; earlier joiners get lower player numbers.
 - The magic and version let GGPO's validator and the server reject each
@@ -283,7 +290,8 @@ Rules:
   (default 7101–7499, so up to 99 four-player sessions at once).
 - **State:** in memory only. Restarting the container ends sessions; players
   rejoin.
-- **Limits:** per-source rate limit on `JOIN`, maximum waiting clients,
+- **Limits:** rate limits on `JOIN` per client (IP and port) and per IP (one
+  per source IP before 1.1.0), maximum waiting clients,
   maximum concurrent sessions, per-player forwarding rate cap well above
   GGPO's needs, and no logging of addresses.
 - **Health:** answers a `JOIN` with an unknown version with `ERROR`, which
@@ -392,6 +400,13 @@ Then the client closes its socket and calls the existing `VectorWar_Init` with
 `num_players` from `MATCH`, itself as the local player at its player number, and
 every remote player `k` at `server_ip:R[k]`.
 
+As built (noted in audit pass 5): the sources are in `src/apps/vectorwar/net/`
+with the path proxy (`vw_path_proxy`, `vw_path_selector`, `vw_path_probe`);
+`BIND` waits up to 10 s; there is no `vw_hello`, and direct mode takes the
+player number from the command line or start screen instead of a `HELLO`
+nonce exchange; GGPO's remote players are the proxy's loopback endpoints (see
+[relay forwarding](#relay-forwarding)).
+
 - **Player order in direct mode:** both peers exchange random nonces in
   `HELLO`; the higher nonce is player 1, so no one has to choose.
 - **Hostnames:** resolved with `getaddrinfo` to IPv4 in Vector War before
@@ -461,10 +476,12 @@ mismatch, or "could not reach the relay".
 - **Image publishing:** on `master`, build and push the server image to GHCR
   (free for public repositories), tagged by commit and recorded by digest.
 - **Real-cloud qualification:** the path-filtered Infrastructure workflow
-  reuses `deploy-matchmaking.yml`; trusted owner PRs run `plan` with a
-  non-deployable placeholder image digest while the image lane builds and
-  smoke-tests the candidate. Matching `master` merges publish the image and
-  run `apply` with its real digest plus DNS/lobby health checks, followed by a
+  reuses `deploy-matchmaking.yml`; trusted owner PRs run `plan` with the
+  image digest pinned in `infra/terraform/envs/prod/variables.tf` while the
+  image lane builds and smoke-tests the candidate. Matching `master` merges
+  publish the image (a new image reaches the server only through a pin bump)
+  and run `apply` with the pinned digest plus DNS/lobby health checks,
+  followed by a
   required multi-platform forced-relay match through DuckDNS, with one peer per
   platform that currently builds Vector War.
   Fork and non-owner PRs never receive deployment credentials.
@@ -496,9 +513,9 @@ The reusable deploy workflow (`.github/workflows/deploy-matchmaking.yml`):
   for the run;
 - targets the `matchmaking` environment as an optional approval boundary,
   without requiring environment-scoped secrets or variables;
-- uses a non-deployable placeholder digest only for pull-request planning;
-- on `master`, deploys `:latest` pinned by its resolved digest unless a digest
-  is explicitly given;
+- plans and applies the digest pinned in `envs/prod/variables.tf` unless a
+  digest is explicitly given (since cc9acfe, 2026-11-17, for the apply; since
+  #79, 2026-12-22, for pull-request plans, which used a placeholder before);
 - after `apply`, waits until the DuckDNS name resolves to the new VM (the VM
   updates its own record) and the lobby answers a version probe, then prints
   the server address;

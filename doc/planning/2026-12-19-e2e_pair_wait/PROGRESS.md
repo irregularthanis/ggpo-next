@@ -1,6 +1,6 @@
 # PROGRESS — E2E pairs wait 20 minutes for their partner
 
-Status: In review
+Status: Merged (#58, 2026-12-20); open: M0-T04
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

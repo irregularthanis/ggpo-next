@@ -1,6 +1,6 @@
 # TECH_PLAN — Rules for agents
 
-Status: In review
+Status: Merged (#53, 2026-12-19)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 

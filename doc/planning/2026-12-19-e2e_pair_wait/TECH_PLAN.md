@@ -1,6 +1,6 @@
 # TECH_PLAN — E2E pairs wait 20 minutes for their partner
 
-Status: In review
+Status: Merged (#58, 2026-12-20)
 
 [Product brief](PRD.md) · [Progress](PROGRESS.md)
 
@@ -9,6 +9,7 @@ Status: In review
 - [Design](#design)
 - [Before and after](#before-and-after)
 - [Tests](#tests)
+- [Decisions](#decisions)
 
 ## Design
 
@@ -46,8 +47,19 @@ gantt
 
 ## Tests
 
-`test_both_matrices_wait_twenty_minutes_within_the_job_timeout` in
+`test_both_matrices_wait_twenty_minutes_within_the_job_timeout` (since 1.1.0
+`test_main_matrix_waits_twenty_minutes_within_the_job_timeout`: the macOS
+matrix has its own test) in
 [`test_e2e_matrix.py`](../../../.github/ci/tests/test_e2e_matrix.py): in both
 matrix jobs, the host agent and the rendezvous wait 1200 s, and the job
 timeout leaves at least 10 minutes beyond it. It fails against the previous
 workflow (`600 != 1200`).
+
+## Decisions
+
+Recorded after the fact (2026-12-22); the trio predates the Decisions table.
+
+| ID | Decision | Why |
+| --- | --- | --- |
+| D1 | Both roles of every pair wait 20 minutes, in both matrices (#58) | An `android-android` pair missed its partner by 64 s with a 10-minute wait (the chart above) |
+| D2 | Superseded for the macOS matrix by [#77](../2026-12-22-macos_pair_waits/TECH_PLAN.md#decisions) (12 minutes for role 2, 15 for role 1); the main matrix keeps 20 | macOS halves that start do so within 10.9 minutes, and most never start |

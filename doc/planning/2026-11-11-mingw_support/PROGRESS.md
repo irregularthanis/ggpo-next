@@ -1,6 +1,6 @@
 # PROGRESS — MinGW-w64 SDK support
 
-Status: Complete (pending merge)
+Status: Merged (#10, 2026-11-11); every task done
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

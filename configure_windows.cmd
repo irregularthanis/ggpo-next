@@ -1,5 +1,5 @@
 @echo off
-set local
+setlocal
 
 IF "%GGPO_SHARED_LIB%" == "" (
    echo GGPO_SHARED_LIB not set.  Defaulting to off

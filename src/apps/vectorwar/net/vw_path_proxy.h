@@ -48,6 +48,7 @@ public:
    PathStatus Status(int player);
 
 private:
+   friend struct PathProxyTestAccess;   /* tests/vectorwar/path_proxy_contract_test.cpp */
    enum { kCandidates = PathSelector::kMaxCandidates };
    struct Peer {
       bool remote;

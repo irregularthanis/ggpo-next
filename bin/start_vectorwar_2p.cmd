@@ -4,7 +4,6 @@ REM
 REM Controls: Arrows to move
 REM           Press 'D' to fire
 REM           Press 'P' to show performance monitor
-REM           Shift to strafe
 
 pushd ..\build\bin\x64\Release
 del *.log

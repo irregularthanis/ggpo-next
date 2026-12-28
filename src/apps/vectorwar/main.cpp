@@ -67,19 +67,26 @@ CreateMainWindow(HINSTANCE hInstance)
    return hwnd;
 }
 
-void
-RunMainLoop()
+/* Returns true when sync_deadline is set and the session gave up before
+ * GGPO_EVENTCODE_RUNNING (see VwSyncDeadlinePassed). */
+bool
+RunMainLoop(bool sync_deadline = false)
 {
    MSG msg = { 0 };
    int next, now;
 
-   next = now = timeGetTime();
+   const DWORD started = timeGetTime();
+   next = now = started;
    while(1) {
+      if (sync_deadline &&
+          VwSyncDeadlinePassed(VectorWar_RunningEventCount(), started, timeGetTime())) {
+         return true;
+      }
       while(PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) {
          TranslateMessage(&msg); 
          DispatchMessage(&msg);
          if (msg.message == WM_QUIT) {
-            return;
+            return false;
          }
       }
       now = timeGetTime();
@@ -120,11 +127,9 @@ PlaceWindow(HWND hwnd, int slot)
 static bool
 ParseRemote(const char *text, GGPOPlayer *player)
 {
-   char address[128];
    unsigned short port = 0;
-   if (sscanf_s(text, "%127[^:]:%hu", address, (unsigned)sizeof(address), &port) != 2) return false;
-   if (strlen(address) >= sizeof(player->u.remote.ip_address)) return false;
-   strcpy_s(player->u.remote.ip_address, sizeof(player->u.remote.ip_address), address);
+   if (!VwParseRemote(text, player->u.remote.ip_address,
+                      sizeof(player->u.remote.ip_address), &port)) return false;
    player->u.remote.port = port;
    return true;
 }
@@ -139,12 +144,15 @@ PlayMatchmade(HINSTANCE instance, MatchmadeSession *session, GGPOPlayer *players
    PlaceWindow(hwnd, local_player - 1);
    VectorWar_Init(&host, ggpo_port, num_players, players, 0);
    MatchmadeAttachLegend(session);
-   RunMainLoop();
+   const bool timed_out = RunMainLoop(true);
    VectorWar_Exit();
    MatchmadeAttachLegend(NULL);
    MatchmadeStop(session);
+   if (timed_out) {
+      MessageBoxA(hwnd, VW_SYNC_TIMEOUT_TEXT, "Vector War", MB_OK);
+   }
    DestroyWindow(hwnd);
-   return 0;
+   return timed_out ? 1 : 0;
 }
 
 /* The command line, narrowed to ASCII; argv[0] is the program. */
@@ -174,16 +182,24 @@ RunWithArgs(HINSTANCE instance, int argc, char **argv)
       Syntax();
       return 1;
    }
+   /* The command-line bounds follow GGPO's (a compile error otherwise). */
+   typedef char vw_bounds_follow_ggpo[(VW_MAX_PLAYERS == GGPO_MAX_PLAYERS &&
+                                       VW_MAX_SPECTATORS == GGPO_MAX_SPECTATORS) ? 1 : -1];
+   (void)sizeof(vw_bounds_follow_ggpo);
    int offset = 1, local_player = 0;
-   unsigned short local_port = (unsigned short)atoi(argv[offset++]);
+   unsigned short local_port = 0;
+   const bool port_ok = VwParsePort(argv[offset++], &local_port);
    int num_players = atoi(argv[offset++]);
-   if (num_players < 0 || argc < offset + num_players) {
+   /* 1-4 players (one ship each) and up to 32 spectators: more would write
+    * past the ship and player arrays. */
+   const bool spectate = offset < argc && VwIsSpectate(argv[offset]);
+   if (!port_ok || !VwValidCommandLine(num_players, argc - offset, spectate)) {
       Syntax();
       return 1;
    }
    HWND hwnd = CreateMainWindow(instance);
    Win32VectorWarHost host(hwnd);
-   if (offset < argc && strcmp(argv[offset], "spectate") == 0) {
+   if (spectate) {
       GGPOPlayer remote;
       memset(&remote, 0, sizeof(remote));
       if (offset + 1 >= argc || !ParseRemote(argv[offset + 1], &remote)) {

@@ -1,16 +1,45 @@
-find_package(PythonInterp 3 REQUIRED)
+# A PASS_REGULAR_EXPRESSION makes CTest ignore the exit status, so every
+# such test also fails on a sanitizer report printed after its pass line.
+set(GGPO_SANITIZER_FAIL_REGEX "ERROR: (Address|Leak|Thread|Memory)Sanitizer|runtime error:")
+
+# FindPythonInterp is removed in CMake 4 (CMP0148); FindPython3 needs 3.12.
+# A PYTHON_EXECUTABLE passed in wins: the macOS workflow passes the bare name
+# python3 so its Intel test runners, whose Homebrew lives elsewhere, find
+# their own (until audit pass 4 the build machine's absolute path replaced it).
+if(NOT PYTHON_EXECUTABLE)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(PYTHON_EXECUTABLE ${Python3_EXECUTABLE})
+endif()
+
+# The CMake and compilers the build contracts below drive. They default to
+# this build's own; the macOS workflow passes the bare names cmake, cc and c++
+# (STRING, so they stay names) because its Intel test runners keep Homebrew and
+# Xcode elsewhere than the arm64 build machine: until #98 every contract there
+# failed on /opt/homebrew/bin/cmake (run 51887047738), as Python did before
+# audit pass 4.
+if(NOT GGPO_TEST_CMAKE)
+    set(GGPO_TEST_CMAKE ${CMAKE_COMMAND})
+endif()
+if(NOT GGPO_TEST_C_COMPILER)
+    set(GGPO_TEST_C_COMPILER ${CMAKE_C_COMPILER})
+endif()
+if(NOT GGPO_TEST_CXX_COMPILER)
+    set(GGPO_TEST_CXX_COMPILER ${CMAKE_CXX_COMPILER})
+endif()
 
 # Validate the platform-neutral result schema and its independent state oracle.
 add_test(NAME cross_host_result_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_result_schema.py
 )
+set_tests_properties(cross_host_result_contract PROPERTIES LABELS "portable;e2e")
 
 # Reject incomplete matrices and unauthenticated or unsafe control requests.
 add_test(NAME cross_host_orchestration_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_orchestration.py
 )
+set_tests_properties(cross_host_orchestration_contract PROPERTIES LABELS "portable;e2e")
 
 # Vector War matchmaking server: protocol vectors, pairing rules, loopback UDP.
 add_test(NAME matchmaking_server_contract
@@ -39,12 +68,14 @@ add_test(NAME cross_host_rendezvous_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_rendezvous.py
 )
+set_tests_properties(cross_host_rendezvous_contract PROPERTIES LABELS "portable;e2e")
 
 # End-of-run cleanup removes exactly this run's rendezvous deployments.
 add_test(NAME cross_host_rendezvous_cleanup_contract
     COMMAND ${PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/test_rendezvous_cleanup.py
 )
+set_tests_properties(cross_host_rendezvous_cleanup_contract PROPERTIES LABELS "portable;e2e")
 
 # The embedder-contract harness prints each run's output and results whenever
 # an outcome differs from the expected one (peers stubbed, no build needed).
@@ -109,6 +140,7 @@ if(WIN32)
 
     add_executable(ggpo_windows_packet_layout
         baseline/windows/packet_layout.cpp
+        ${PROJECT_SOURCE_DIR}/src/lib/ggpo/diagnostics.cpp
         platform/fake/platform_fake.cpp
         platform/fake/platform_fake.h
     )
@@ -140,6 +172,8 @@ else()
 
     add_executable(ggpo_${GGPO_SMOKE_PREFIX}_packet_layout
         baseline/windows/packet_layout.cpp
+        # UdpMsg's inline helpers ASSERT, which reports through diagnostics.
+        ${PROJECT_SOURCE_DIR}/src/lib/ggpo/diagnostics.cpp
         platform/fake/platform_fake.cpp
         platform/fake/platform_fake.h
     )
@@ -163,7 +197,8 @@ else()
 endif()
 
 # Runtime contracts: SyncTest isolates rollback, while peer loopback exercises
-# the public session API through two processes and real Windows UDP sockets.
+# the public session API through two processes and the platform's real UDP
+# sockets.
 set(GGPO_SYNCTEST_TARGET ggpo_${GGPO_SMOKE_PREFIX}_synctest_smoke)
 add_executable(${GGPO_SYNCTEST_TARGET}
     smoke/synctest_smoke.cpp
@@ -186,6 +221,17 @@ add_executable(${GGPO_PEER_TARGET}
 )
 ggpo_configure_test(${GGPO_PEER_TARGET})
 target_link_libraries(${GGPO_PEER_TARGET} PRIVATE GGPO::GGPO)
+# The same peer with the app-message API compiled in. Kept apart so the plain
+# peer smoke imports only the frozen ABI (the Windows gate runs it against the
+# baseline DLL).
+set(GGPO_APP_PEER_TARGET ggpo_${GGPO_SMOKE_PREFIX}_app_peer_smoke)
+add_executable(${GGPO_APP_PEER_TARGET}
+    smoke/peer_smoke.cpp
+    ${GGPO_SMOKE_COMMON}
+)
+ggpo_configure_test(${GGPO_APP_PEER_TARGET})
+target_compile_definitions(${GGPO_APP_PEER_TARGET} PRIVATE GGPO_SMOKE_APP_MESSAGES)
+target_link_libraries(${GGPO_APP_PEER_TARGET} PRIVATE GGPO::GGPO)
 set(GGPO_PEER_PROCESS_TIMEOUT 45)
 set(GGPO_PEER_CTEST_TIMEOUT 90)
 if(ANDROID)
@@ -231,9 +277,11 @@ add_test(NAME ${GGPO_SMOKE_PREFIX}_peer_schema2_loopback
             ${CMAKE_CURRENT_SOURCE_DIR}/e2e/run_schema2_loopback.py
             $<TARGET_FILE:${GGPO_PEER_TARGET}>
             --frames 180
+            --timeout ${GGPO_PEER_PROCESS_TIMEOUT}
 )
 set_tests_properties(${GGPO_SMOKE_PREFIX}_peer_schema2_loopback PROPERTIES
-    TIMEOUT 90
+    TIMEOUT ${GGPO_PEER_CTEST_TIMEOUT}
+    LABELS "native;network"
 )
 
 # Negative contracts prove the runner rejects lifecycle and state failures.
@@ -246,6 +294,29 @@ set_tests_properties(${GGPO_SMOKE_PREFIX}_peer_negative_contracts PROPERTIES
     TIMEOUT 45
     LABELS "native;negative"
 )
+
+# Since 1.1.0 a spectator learns that its host left: from the goodbye that
+# ggpo_close_session sends, or after a 5-second timeout when the host goes
+# silent. In-process over loopback; each case takes two ports from its base
+# and its process id (spectator_smoke.cpp), so concurrent runs do not share.
+set(GGPO_SPECTATOR_TARGET ggpo_${GGPO_SMOKE_PREFIX}_spectator_smoke)
+add_executable(${GGPO_SPECTATOR_TARGET} smoke/spectator_smoke.cpp)
+ggpo_configure_test(${GGPO_SPECTATOR_TARGET})
+target_link_libraries(${GGPO_SPECTATOR_TARGET} PRIVATE GGPO::GGPO)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_spectator_host_close
+    COMMAND ${GGPO_SPECTATOR_TARGET} close 24880)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_spectator_host_close PROPERTIES
+    PASS_REGULAR_EXPRESSION "spectator smoke close: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
+    TIMEOUT 60
+    LABELS "native;network")
+add_test(NAME ${GGPO_SMOKE_PREFIX}_spectator_host_silent
+    COMMAND ${GGPO_SPECTATOR_TARGET} silent 24882)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_spectator_host_silent PROPERTIES
+    PASS_REGULAR_EXPRESSION "spectator smoke silent: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
+    TIMEOUT 60
+    LABELS "native;network")
 
 # Embedder-support contracts (doc/planning/2026-12-14-embedder_support).
 # "master-failure" passes only on the failure measured on master; the
@@ -272,16 +343,53 @@ function(ggpo_add_embedder_contract contract executable expect)
     )
 endfunction()
 
-# M3 (graceful close) switches this to "pass".
-ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} master-failure)
-if(NOT WIN32)
-    # On Windows the master failures stop in a modal assertion dialog, so
-    # these join the Windows lanes with their fixes: M1 (delay increase) and
-    # M2 (SyncTest), when each switches to "pass".
-    ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} master-failure)
-    ggpo_add_embedder_contract(synctest-mismatch
-        ${GGPO_SYNCTEST_MISMATCH_TARGET} master-failure)
-endif()
+# Fixed by M3 (W5): closing a session says goodbye to running peers.
+ggpo_add_embedder_contract(close-notice ${GGPO_PEER_TARGET} pass)
+# Fixed by M1 (W1): padded frames are sent when the delay goes up.
+ggpo_add_embedder_contract(delay-increase ${GGPO_PEER_TARGET} pass)
+# Fixed by audit pass 4 (L1): a raise to GGPO_MAX_FRAME_DELAY fits the
+# unacknowledged history. Uses the 1.1.0 ceiling API, so the app peer build.
+ggpo_add_embedder_contract(max-delay-raise ${GGPO_APP_PEER_TARGET} pass)
+# Fixed by M2 (W3, W4): results are queryable and logs are opt-in. The
+# fixture's handler skips the Windows dialog, so it runs everywhere.
+ggpo_add_embedder_contract(synctest-mismatch
+    ${GGPO_SYNCTEST_MISMATCH_TARGET} pass)
+# W6: application messages between real peers (added with M4).
+ggpo_add_embedder_contract(app-messages ${GGPO_APP_PEER_TARGET} pass)
+# Fixed by #43 (doc/planning/2026-11-26-no_input_disconnect): a peer that
+# leaves before its first input. The app peer build installs the diagnostic
+# handler, so an ASSERT never waits on a Windows dialog.
+ggpo_add_embedder_contract(no-input-disconnect ${GGPO_APP_PEER_TARGET} pass)
+# With the logs switched on, SyncTest still writes them.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in
+    COMMAND ${GGPO_SYNCTEST_MISMATCH_TARGET})
+set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_logging_opt_in PROPERTIES
+    ENVIRONMENT "GGPO_SMOKE_SYNCTEST_LOGS=1"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-logs
+    PASS_REGULAR_EXPRESSION "synctest-mismatch: frames=60 synclog_files=[1-9]"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
+    TIMEOUT 60
+    LABELS "native;embedder")
+
+# Since 1.1.0: with logging on, ggpo_log lines reach the frame's synclogs/
+# file, and a mismatched frame is never reported as matching.
+set(GGPO_SYNCTEST_LOG_TARGET ggpo_${GGPO_SMOKE_PREFIX}_synctest_log)
+add_executable(${GGPO_SYNCTEST_LOG_TARGET}
+    smoke/synctest_log.cpp
+    ${GGPO_SMOKE_COMMON}
+)
+ggpo_configure_test(${GGPO_SYNCTEST_LOG_TARGET})
+target_link_libraries(${GGPO_SYNCTEST_LOG_TARGET} PRIVATE GGPO::GGPO)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-log)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_log_lines
+    COMMAND ${GGPO_SYNCTEST_LOG_TARGET})
+set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_log_lines PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-log
+    PASS_REGULAR_EXPRESSION "synctest-log: ok"
+    FAIL_REGULAR_EXPRESSION "for frame (2[1-9]|30) matches;${GGPO_SANITIZER_FAIL_REGEX}"
+    TIMEOUT 60
+    LABELS "native;embedder")
 
 # When both flavors are built, GGPO::GGPO is the shared library.  Run the
 # runtime smokes against the static library too so each lane covers both.
@@ -396,6 +504,13 @@ endfunction()
 
 ggpo_add_portable_contract(ggpo_input_queue_contract
     unit/input_queue_test.cpp input_queue_contract)
+ggpo_add_portable_contract(ggpo_confirmed_input_limits
+    unit/confirmed_input_limits_test.cpp confirmed_input_limits)
+target_include_directories(ggpo_confirmed_input_limits PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+set_tests_properties(confirmed_input_limits PROPERTIES
+    PASS_REGULAR_EXPRESSION "confirmed input limits: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
 ggpo_add_portable_contract(ggpo_sync_contract
     unit/sync_contract_test.cpp sync_contract)
 ggpo_add_portable_contract(ggpo_timesync_contract
@@ -406,15 +521,101 @@ ggpo_add_portable_contract(ggpo_udp_send_contract
     unit/udp_send_test.cpp udp_send_contract)
 target_include_directories(ggpo_udp_send_contract PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
-# ASSERT exits with status 0, so require the explicit pass line as well.
+# Require the explicit pass line as well as the exit status.
 set_tests_properties(udp_send_contract PROPERTIES
-    PASS_REGULAR_EXPRESSION "udp send contract: pass")
+    PASS_REGULAR_EXPRESSION "udp send contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
+ggpo_add_portable_contract(ggpo_udp_receive_contract
+    unit/udp_receive_test.cpp udp_receive_contract)
+target_include_directories(ggpo_udp_receive_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+# Require the explicit pass line as well as the exit status.
+set_tests_properties(udp_receive_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "udp receive contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
+ggpo_add_portable_contract(ggpo_goodbye_contract
+    unit/goodbye_test.cpp goodbye_contract)
+target_include_directories(ggpo_goodbye_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+set_tests_properties(goodbye_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "goodbye contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
+ggpo_add_portable_contract(ggpo_app_message_contract
+    unit/app_message_test.cpp app_message_contract)
+target_include_directories(ggpo_app_message_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+set_tests_properties(app_message_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "app message contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
+set_property(TEST app_message_contract APPEND PROPERTY LABELS protocol)
 ggpo_add_portable_contract(ggpo_protocol_contract
     unit/protocol_test.cpp protocol_contract)
 set_property(TEST protocol_contract APPEND PROPERTY LABELS protocol)
+# Since 1.1.0: bad Input packets are dropped, a peer that stops
+# acknowledging is disconnected, and the timers survive the clock wrap.
+ggpo_add_portable_contract(ggpo_robustness_contract
+    unit/robustness_test.cpp robustness_contract)
+target_include_directories(ggpo_robustness_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+# Require the explicit pass line as well as the exit status.
+set_tests_properties(robustness_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "robustness contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
+set_property(TEST robustness_contract APPEND PROPERTY LABELS protocol)
 
 # Public wrappers run against production backends and the fake platform so
 # lifecycle/error contracts remain deterministic and socket-free.
+# Since 1.1.0 a single-config configure without CMAKE_BUILD_TYPE is Release.
+# Native builds only: a cross toolchain file may not configure standalone.
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME default_build_type_contract
+        COMMAND ${PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/contract/default_build_type.py
+                ${GGPO_TEST_CMAKE} ${CMAKE_GENERATOR} ${PROJECT_SOURCE_DIR}
+                ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    set_tests_properties(default_build_type_contract PROPERTIES
+        TIMEOUT 120
+        LABELS "portable;build")
+endif()
+
+# Since 1.1.0: embedding with add_subdirectory, a changed BUILD_SHARED_LIBS,
+# GGPO_BUILD_SDK=OFF against an installed SDK, and ggpo_check's dependencies
+# (tests/contract/cmake_contract.py).  Each section configures, and some
+# build, a scratch tree of their own.
+if(NOT CMAKE_CROSSCOMPILING)
+    if(CMAKE_GENERATOR_PLATFORM)
+        set(GGPO_CONTRACT_PLATFORM ${CMAKE_GENERATOR_PLATFORM})
+    else()
+        set(GGPO_CONTRACT_PLATFORM -)
+    endif()
+    set(GGPO_CMAKE_SECTIONS embed shared-libs check-deps python embed-output embed-tests test-tools)
+    # Vector War, which sdk-off configures, doesn't build with MinGW.
+    if(NOT MINGW)
+        list(APPEND GGPO_CMAKE_SECTIONS sdk-off)
+    endif()
+    # Audit pass 4: a /MT parent embeds static GGPO (MSVC only).
+    if(MSVC)
+        list(APPEND GGPO_CMAKE_SECTIONS embed-mt)
+    endif()
+    foreach(GGPO_CMAKE_SECTION ${GGPO_CMAKE_SECTIONS})
+        add_test(NAME cmake_${GGPO_CMAKE_SECTION}_contract
+            COMMAND ${PYTHON_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/contract/cmake_contract.py
+                    ${GGPO_TEST_CMAKE} ${CMAKE_GENERATOR} ${GGPO_CONTRACT_PLATFORM}
+                    ${PROJECT_SOURCE_DIR}
+                    ${CMAKE_CURRENT_BINARY_DIR}/cmake-${GGPO_CMAKE_SECTION}
+                    ${GGPO_TEST_C_COMPILER} ${GGPO_TEST_CXX_COMPILER}
+                    -- ${GGPO_CMAKE_SECTION}
+        )
+        set_tests_properties(cmake_${GGPO_CMAKE_SECTION}_contract PROPERTIES
+            PASS_REGULAR_EXPRESSION "cmake contract: pass"
+            FAIL_REGULAR_EXPRESSION "cmake contract failed"
+            TIMEOUT 900
+            LABELS "portable;build")
+    endforeach()
+endif()
+
 add_executable(ggpo_public_api_contract
     contract/public_api_contract_test.cpp
 )
@@ -422,6 +623,60 @@ ggpo_configure_static_test(ggpo_public_api_contract)
 target_link_libraries(ggpo_public_api_contract PRIVATE ggpo_fake_core)
 add_test(NAME public_api_contract COMMAND ggpo_public_api_contract)
 set_tests_properties(public_api_contract PROPERTIES LABELS "portable;api")
+
+# Diagnostic handler and SyncTest results (embedder plan W3, W4). A failed
+# ASSERT exits with EXIT_FAILURE; the cases below that predate that require
+# their explicit result line, and the *_exit cases add the exit status.
+add_executable(ggpo_diagnostics_contract contract/diagnostics_contract_test.cpp)
+ggpo_configure_static_test(ggpo_diagnostics_contract)
+target_include_directories(ggpo_diagnostics_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+target_link_libraries(ggpo_diagnostics_contract PRIVATE ggpo_fake_core)
+add_test(NAME diagnostics_contract
+    COMMAND ggpo_diagnostics_contract network)
+set_tests_properties(diagnostics_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "diagnostics contract network: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
+    LABELS "portable;api")
+add_test(NAME diagnostics_assert_suppressed_contract
+    COMMAND ggpo_diagnostics_contract assert-suppress)
+set_tests_properties(diagnostics_assert_suppressed_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "assertion: handler_calls=1 kind=0 default_ui=0 message_ok=1"
+    FAIL_REGULAR_EXPRESSION "unreachable;${GGPO_SANITIZER_FAIL_REGEX}"
+    LABELS "portable;api")
+add_test(NAME diagnostics_assert_default_contract
+    COMMAND ggpo_diagnostics_contract assert-default)
+set_tests_properties(diagnostics_assert_default_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "assertion: handler_calls=1 kind=0 default_ui=1 message_ok=1"
+    FAIL_REGULAR_EXPRESSION "unreachable;${GGPO_SANITIZER_FAIL_REGEX}"
+    LABELS "portable;api")
+# The platform's trace is reported whether or not the handler took over, and
+# the process exits with EXIT_FAILURE (1) in both cases.
+set(GGPO_ASSERTION_PROCESS ${CMAKE_CURRENT_SOURCE_DIR}/contract/assertion_process.py)
+add_test(NAME diagnostics_assert_suppressed_exit
+    COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+            --expect "handler_calls=1 kind=0 default_ui=0 message_ok=1 reports=1"
+            --reject "unreachable"
+            -- $<TARGET_FILE:ggpo_diagnostics_contract> assert-suppress)
+add_test(NAME diagnostics_assert_default_exit
+    COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+            --expect "handler_calls=1 kind=0 default_ui=1 message_ok=1 reports=1"
+            --reject "unreachable"
+            -- $<TARGET_FILE:ggpo_diagnostics_contract> assert-default)
+set_tests_properties(diagnostics_assert_suppressed_exit diagnostics_assert_default_exit
+    PROPERTIES LABELS "portable;api")
+
+# Application-message API error codes (embedder plan W6).
+add_executable(ggpo_app_message_api_contract contract/app_message_api_test.cpp)
+ggpo_configure_static_test(ggpo_app_message_api_contract)
+target_include_directories(ggpo_app_message_api_contract PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+target_link_libraries(ggpo_app_message_api_contract PRIVATE ggpo_fake_core)
+add_test(NAME app_message_api_contract COMMAND ggpo_app_message_api_contract)
+set_tests_properties(app_message_api_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "app message api contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
+    LABELS "portable;api")
 
 # Compile one assertion source against both the fake and selected native
 # adapters so platform drift cannot hide behind OS-specific test logic.
@@ -440,8 +695,89 @@ ggpo_configure_test(ggpo_native_platform_conformance)
 ggpo_configure_platform(ggpo_native_platform_conformance)
 add_test(NAME ${GGPO_SMOKE_PREFIX}_platform_conformance
     COMMAND ggpo_native_platform_conformance)
+
+# W8: a send to a closed port must not fail the next receive (real sockets).
+add_executable(ggpo_native_receive_contract platform/native_receive_test.cpp)
+ggpo_configure_test(ggpo_native_receive_contract)
+ggpo_configure_platform(ggpo_native_receive_contract)
+add_test(NAME ${GGPO_SMOKE_PREFIX}_native_receive_contract
+    COMMAND ggpo_native_receive_contract)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_native_receive_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "native receive contract: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}"
+    LABELS "native;platform;network")
 set_tests_properties(${GGPO_SMOKE_PREFIX}_platform_conformance
     PROPERTIES LABELS "native;platform")
+
+# A failed ASSERT on the real adapter (W3, D1): exit status 1, and on POSIX
+# the stderr trace even when the handler took over. Windows runs only the
+# handler case, since the default opens a modal message box.
+add_executable(ggpo_native_assert_contract
+    platform/native_assert_test.cpp
+    ${PROJECT_SOURCE_DIR}/src/lib/ggpo/diagnostics.cpp
+    ${PROJECT_SOURCE_DIR}/src/lib/ggpo/log.cpp)
+ggpo_configure_test(ggpo_native_assert_contract)
+ggpo_configure_platform(ggpo_native_assert_contract)
+set(GGPO_ASSERT_TRACE "GGPO assertion failed: Assertion: 1 == 2")
+if(WIN32)
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --expect "native assertion: handler_calls=1"
+                --reject "unreachable" --reject "${GGPO_ASSERT_TRACE}"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> suppress)
+    set_tests_properties(${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        PROPERTIES LABELS "native;platform;api")
+else()
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --expect "native assertion: handler_calls=1"
+                --expect "${GGPO_ASSERT_TRACE}"
+                --reject "unreachable" --reject "stopped for a debugger"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> suppress)
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_default
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --expect "native assertion: handler_calls=0"
+                --expect "${GGPO_ASSERT_TRACE}"
+                --reject "unreachable" --reject "stopped for a debugger"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> default)
+    # ggpo.debugger.wait stops the process (SIGSTOP) after the trace, even
+    # when the handler took over; SIGCONT lets it exit. Skipped (77) under
+    # the Android device launcher, which cannot stop a remote process.
+    add_test(NAME ${GGPO_SMOKE_PREFIX}_native_assert_debugger_wait
+        COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 1
+                --debugger-wait
+                --expect "native assertion: handler_calls=1"
+                --expect "${GGPO_ASSERT_TRACE}"
+                --expect "process [0-9]+ stopped for a debugger"
+                --reject "unreachable"
+                -- $<TARGET_FILE:ggpo_native_assert_contract> suppress)
+    set_tests_properties(
+        ${GGPO_SMOKE_PREFIX}_native_assert_suppressed
+        ${GGPO_SMOKE_PREFIX}_native_assert_default
+        ${GGPO_SMOKE_PREFIX}_native_assert_debugger_wait
+        PROPERTIES LABELS "native;platform;api")
+    set_tests_properties(${GGPO_SMOKE_PREFIX}_native_assert_debugger_wait
+        PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endif()
+
+# SyncTest mismatches take the same path: the fixture's handler takes over,
+# so Windows shows no message box, while POSIX still writes each mismatch to
+# stderr. The session runs on and the fixture exits 0.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-trace)
+if(WIN32)
+    set(GGPO_MISMATCH_TRACE_CHECK --reject "GGPO assertion failed: Checksum for frame")
+else()
+    set(GGPO_MISMATCH_TRACE_CHECK --expect "GGPO assertion failed: Checksum for frame 30 ")
+endif()
+add_test(NAME ${GGPO_SMOKE_PREFIX}_synctest_mismatch_trace
+    COMMAND ${PYTHON_EXECUTABLE} ${GGPO_ASSERTION_PROCESS} --exit 0
+            --expect "synctest-mismatch: frames=60"
+            ${GGPO_MISMATCH_TRACE_CHECK}
+            -- $<TARGET_FILE:${GGPO_SYNCTEST_MISMATCH_TARGET}>)
+set_tests_properties(${GGPO_SMOKE_PREFIX}_synctest_mismatch_trace PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/synctest-trace
+    TIMEOUT 60
+    LABELS "native;embedder")
 
 # Exercise the sample's real deterministic simulation without a window. This
 # freezes the state path before the interactive host is made portable.
@@ -522,6 +858,20 @@ add_test(NAME vectorwar_start_form_contract COMMAND ggpo_vectorwar_start_form_co
 set_tests_properties(vectorwar_start_form_contract PROPERTIES
     LABELS "portable;sample;start-screen")
 
+# The headless ready file: retries, failure streaks and the 2 s budget
+# (audit pass 4).
+add_executable(ggpo_vectorwar_ready_file_contract
+    vectorwar/ready_file_contract_test.cpp
+)
+ggpo_configure_static_test(ggpo_vectorwar_ready_file_contract)
+target_include_directories(ggpo_vectorwar_ready_file_contract PRIVATE
+    ${PROJECT_SOURCE_DIR}/src/apps/vectorwar
+)
+add_test(NAME vectorwar_ready_file_contract COMMAND ggpo_vectorwar_ready_file_contract)
+set_tests_properties(vectorwar_ready_file_contract PROPERTIES
+    PASS_REGULAR_EXPRESSION "ready file contract: pass"
+    LABELS "portable;sample")
+
 # Hole punching with relay fallback end to end on loopback: the real server
 # and one path proxy per player with a stand-in for GGPO. Native builds only:
 # a cross-compiled tool cannot reach the host's loopback server.
@@ -551,6 +901,26 @@ if(NOT CMAKE_CROSSCOMPILING)
     set_tests_properties(vectorwar_net_proxy_loopback PROPERTIES
         TIMEOUT 120
         LABELS "native;network;sample;matchmaking")
+    # Fifth audit pass: the path proxy routes data from a LAN address two
+    # players share to the one validated there (loopback sockets only).
+    add_executable(ggpo_vectorwar_path_proxy_contract
+        vectorwar/path_proxy_contract_test.cpp
+        ${GGPO_VECTORWAR_NET_SOURCES}
+        ${GGPO_VECTORWAR_NET_IO_SOURCES}
+    )
+    ggpo_configure_static_test(ggpo_vectorwar_path_proxy_contract)
+    target_include_directories(ggpo_vectorwar_path_proxy_contract PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/apps/vectorwar/net)
+    if(WIN32)
+        target_link_libraries(ggpo_vectorwar_path_proxy_contract PRIVATE ws2_32)
+    else()
+        target_link_libraries(ggpo_vectorwar_path_proxy_contract PRIVATE Threads::Threads)
+    endif()
+    add_test(NAME vectorwar_path_proxy_contract COMMAND ggpo_vectorwar_path_proxy_contract)
+    set_tests_properties(vectorwar_path_proxy_contract PROPERTIES
+        PASS_REGULAR_EXPRESSION "vectorwar-path-proxy: shared LAN candidates route"
+        TIMEOUT 30
+        LABELS "native;sample;matchmaking")
 endif()
 
 add_executable(ggpo_vectorwar_gameplay_contract
@@ -669,9 +1039,10 @@ if(TARGET VectorWarHeadless)
         TIMEOUT ${GGPO_PEER_CTEST_TIMEOUT}
         LABELS "native;network;sample"
     )
-    # Real sessions through matchmaking: hole punching (2 and 3 players, every
-    # pair direct) and relay fallback, reaching the frozen checksum. Native
-    # builds only: the server runs on the build host's loopback.
+    # Real sessions through matchmaking: hole punching (2, 3 and 4 players,
+    # every pair direct), a POSIX stall-recovery round and relay fallback,
+    # reaching the frozen checksum. Native builds only: the server runs on the
+    # build host's loopback.
     if(NOT CMAKE_CROSSCOMPILING)
         add_test(NAME vectorwar_matchmaking_loopback
             COMMAND ${PYTHON_EXECUTABLE}
@@ -706,10 +1077,12 @@ set_tests_properties(confirmed_input_contract PROPERTIES
 # Export every portable contract target so the root test-on-build target builds
 # the executables before invoking CTest on multi-config generators such as MSVC.
 set(GGPO_PORTABLE_TEST_TARGETS
+    ggpo_confirmed_input_limits
     ggpo_confirmed_input
     ggpo_vectorwar_net_contract
     ggpo_vectorwar_legend_contract
     ggpo_vectorwar_start_form_contract
+    ggpo_vectorwar_ready_file_contract
 	ggpo_vectorwar_state_contract
     ggpo_vectorwar_gameplay_contract
     ggpo_vectorwar_native_host_contract
@@ -719,7 +1092,15 @@ set(GGPO_PORTABLE_TEST_TARGETS
     ggpo_core_utilities_contract
     ggpo_protocol_contract
     ggpo_udp_send_contract
+    ggpo_udp_receive_contract
+    ggpo_goodbye_contract
+    ggpo_app_message_contract
+    ggpo_robustness_contract
+    ggpo_app_message_api_contract
     ggpo_public_api_contract
+    ggpo_diagnostics_contract
+    ggpo_native_receive_contract
+    ggpo_native_assert_contract
     ggpo_fake_platform_conformance
     ggpo_native_platform_conformance
 )
@@ -735,7 +1116,20 @@ endif()
 if(TARGET ggpo_vectorwar_net_proxy_tool)
     list(APPEND GGPO_PORTABLE_TEST_TARGETS ggpo_vectorwar_net_proxy_tool)
 endif()
+if(TARGET ggpo_vectorwar_path_proxy_contract)
+    list(APPEND GGPO_PORTABLE_TEST_TARGETS ggpo_vectorwar_path_proxy_contract)
+endif()
 if(TARGET ggpo_vectorwar_sdl_host_contract)
     list(APPEND GGPO_PORTABLE_TEST_TARGETS ggpo_vectorwar_sdl_host_contract)
 endif()
+# Since 1.1.0 every program this directory builds, so ggpo_check never starts
+# a test whose executable is still linking (before, two were missing).
+get_property(GGPO_TESTS_DIR_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(GGPO_TESTS_DIR_TARGET IN LISTS GGPO_TESTS_DIR_TARGETS)
+    get_target_property(GGPO_TESTS_DIR_TARGET_TYPE ${GGPO_TESTS_DIR_TARGET} TYPE)
+    if(GGPO_TESTS_DIR_TARGET_TYPE STREQUAL "EXECUTABLE")
+        list(APPEND GGPO_PORTABLE_TEST_TARGETS ${GGPO_TESTS_DIR_TARGET})
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES GGPO_PORTABLE_TEST_TARGETS)
 set(GGPO_PORTABLE_TEST_TARGETS ${GGPO_PORTABLE_TEST_TARGETS} PARENT_SCOPE)

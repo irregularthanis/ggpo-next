@@ -11,6 +11,7 @@ RUN apt-get update \
         libclang-rt-18-dev \
         cmake \
         cpio \
+        file \
         git \
 		libsdl2-dev \
         ninja-build \

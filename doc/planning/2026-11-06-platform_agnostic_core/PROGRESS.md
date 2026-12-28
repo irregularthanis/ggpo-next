@@ -1,6 +1,6 @@
 # PROGRESS — Platform-agnostic GGPO core and Windows build layer
 
-Status: Complete — Windows compatibility baseline and M1–M4 qualified
+Status: Merged (#1, 2026-11-07). Complete — Windows compatibility baseline and M1–M4 qualified; every task done
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 
 ## Milestones

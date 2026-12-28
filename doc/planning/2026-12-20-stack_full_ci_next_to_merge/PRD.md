@@ -1,6 +1,6 @@
 # PRD — Full CI only for the stacked pull request next to merge
 
-Status: In review
+Status: Merged (#64, 2026-12-20)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

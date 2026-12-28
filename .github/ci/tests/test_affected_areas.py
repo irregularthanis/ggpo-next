@@ -29,8 +29,16 @@ class Rules(unittest.TestCase):
         self.check("src/lib/ggpo/platform_posix.cpp", ("linux", "android", "macos", "e2e", "nat"))
         self.check("src/lib/ggpo/platform_windows.cpp", ("windows", "mingw", "e2e"))
         self.check("src/platform/android/Platform.cmake", ("android", "e2e"))
-        self.check("src/platform/apple/Platform.cmake", ("macos",))
+        self.check("src/platform/apple/Platform.cmake", ("macos", "e2e"))
         self.check("scripts/macos/audit_binaries.py", ("macos",))
+
+    def test_every_os_adapter_runs_the_native_e2e_matrix(self):
+        # Each adapter builds peers of the native E2E matrix; the Apple one
+        # selected only macos until 1.1.0.
+        for path in ("src/platform/linux/Platform.cmake", "src/platform/windows/Platform.cmake",
+                     "src/platform/android/Platform.cmake", "src/platform/apple/Platform.cmake"):
+            with self.subTest(path=path):
+                self.assertIn("e2e", a.areas_for(path))
 
     def test_vector_war_frontends(self):
         self.check("src/apps/vectorwar/win32_start_dialog.cpp", ("windows",))
@@ -42,8 +50,19 @@ class Rules(unittest.TestCase):
         self.check("src/apps/vectorwar/vw_legend.cpp", CORE)
 
     def test_server_and_infrastructure(self):
-        self.check("services/matchmaking/matchmaking/relay.py", ("infra", "nat", "linux"))
+        # Was ("infra", "nat", "linux") until 1.1.0; see the test below.
+        self.check("services/matchmaking/matchmaking/relay.py",
+                   a.PLATFORMS + ("nat", "infra"))
         self.check("infra/terraform/modules/host/main.tf", ("infra",))
+
+    def test_server_changes_run_every_platform_that_starts_it(self):
+        # matchmaking_server_contract, vectorwar_matchmaking_server_start and
+        # vectorwar_net_contract run on Windows, MinGW and macOS too, and the
+        # macOS lane runs vectorwar_matchmaking_loopback.
+        for path in ("services/matchmaking/matchmaking/__main__.py",
+                     "services/matchmaking/protocol_vectors.json"):
+            with self.subTest(path=path):
+                self.assertTrue({"linux", "windows", "mingw", "macos"} <= a.areas_for(path))
 
     def test_tests(self):
         self.check("tests/android/run_on_device.py", ("android",))

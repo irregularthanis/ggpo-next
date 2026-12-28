@@ -26,8 +26,109 @@ static void ExpectArgs(const VwStartForm &form, VwStartMode mode, const char *ex
    }
 }
 
+/* Since 1.1.0 the Win32 and SDL command lines share these bounds. */
+static void CheckSessionCounts()
+{
+   const struct { int players, spectators; bool valid; } cases[] = {
+      { 1, 0, true }, { 4, 0, true }, { 2, 32, true },
+      { 0, 0, false }, { 5, 0, false }, { -1, 0, false }, { 2, 33, false }, { 2, -1, false },
+   };
+   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+      if (VwValidSessionCounts(cases[i].players, cases[i].spectators) != cases[i].valid) {
+         fprintf(stderr, "FAIL: %d players, %d spectators should be %s\n", cases[i].players,
+                 cases[i].spectators, cases[i].valid ? "valid" : "rejected");
+         ++failures;
+      }
+   }
+}
+
+// Audit pass 4: ports that wrapped, Win32's case-sensitive "spectate", and
+// Win32's refusal to spectate 3 or 4 players.
+static void CheckCommandLine()
+{
+   unsigned short port = 0;
+   const struct { const char *text; bool valid; unsigned short port; } ports[] = {
+      { "7000", true, 7000 }, { "1", true, 1 }, { "65535", true, 65535 },
+      { "0", false, 0 }, { "65536", false, 0 }, { "70000", false, 0 }, { "", false, 0 },
+      { "-1", false, 0 }, { "7000x", false, 0 }, { " 7000", false, 0 },
+   };
+   for (size_t i = 0; i < sizeof(ports) / sizeof(ports[0]); ++i) {
+      port = 0;
+      if (VwParsePort(ports[i].text, &port) != ports[i].valid ||
+          (ports[i].valid && port != ports[i].port)) {
+         fprintf(stderr, "FAIL: port \"%s\"\n", ports[i].text);
+         ++failures;
+      }
+   }
+   char host[32];
+   if (!VwParseRemote("192.168.1.20:7001", host, sizeof(host), &port) ||
+       strcmp(host, "192.168.1.20") || port != 7001) {
+      fprintf(stderr, "FAIL: remote 192.168.1.20:7001\n");
+      ++failures;
+   }
+   const char *bad[] = { "192.168.1.20:70000", "192.168.1.20", ":7001", "192.168.1.20:",
+                         "a-very-long-host-name-that-does-not-fit:7001" };
+   for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+      if (VwParseRemote(bad[i], host, sizeof(host), &port)) {
+         fprintf(stderr, "FAIL: remote \"%s\" accepted\n", bad[i]);
+         ++failures;
+      }
+   }
+   if (!VwIsSpectate("spectate") || !VwIsSpectate("Spectate") || !VwIsSpectate("SPECTATE") ||
+       VwIsSpectate("spectator") || VwIsSpectate("spec") || VwIsSpectate("")) {
+      fprintf(stderr, "FAIL: spectate word\n");
+      ++failures;
+   }
+   const struct { int players, remaining; bool spectate, valid; } lines[] = {
+      { 2, 2, true, true }, { 3, 2, true, true }, { 4, 2, true, true },
+      { 4, 3, true, false }, { 5, 2, true, false }, { 4, 1, true, false },
+      { 2, 2, false, true }, { 2, 34, false, true }, { 2, 35, false, false }, { 3, 2, false, false },
+   };
+   for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); ++i) {
+      if (VwValidCommandLine(lines[i].players, lines[i].remaining, lines[i].spectate) != lines[i].valid) {
+         fprintf(stderr, "FAIL: %d players, %d arguments%s should be %s\n", lines[i].players,
+                 lines[i].remaining, lines[i].spectate ? " (spectate)" : "",
+                 lines[i].valid ? "valid" : "rejected");
+         ++failures;
+      }
+   }
+}
+
+// Fifth audit pass: a matchmade session gives up when it has not reached
+// RUNNING VW_SYNC_DEADLINE_MS after it started (a matched peer that left
+// never synchronizes, and GGPO has no timeout while synchronizing).
+static void CheckSyncDeadline()
+{
+   const struct { int running; unsigned int started, now; bool passed; } cases[] = {
+      { 0, 1000, 1000, false },
+      { 0, 1000, 1000 + VW_SYNC_DEADLINE_MS - 1, false },
+      { 0, 1000, 1000 + VW_SYNC_DEADLINE_MS, true },
+      { 1, 1000, 1000 + VW_SYNC_DEADLINE_MS * 4, false },
+      // Across the 32-bit millisecond wrap.
+      { 0, 0xFFFFF000u, 0xFFFFF000u + VW_SYNC_DEADLINE_MS, true },
+      { 0, 0xFFFFF000u, 0x00000010u, false },
+   };
+   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+      if (VwSyncDeadlinePassed(cases[i].running, cases[i].started, cases[i].now) != cases[i].passed) {
+         fprintf(stderr, "FAIL: sync deadline case %u\n", (unsigned)i);
+         ++failures;
+      }
+   }
+   if (VW_SYNC_DEADLINE_MS != 15000u) {
+      fprintf(stderr, "FAIL: the sync deadline is the headless runner's 15 s\n");
+      ++failures;
+   }
+   if (!strstr(VW_SYNC_TIMEOUT_TEXT, "did not connect")) {
+      fprintf(stderr, "FAIL: sync timeout text\n");
+      ++failures;
+   }
+}
+
 int main()
 {
+   CheckSessionCounts();
+   CheckCommandLine();
+   CheckSyncDeadline();
    VwStartForm form;
    VwStartFormDefaults(&form);
    if (strcmp(form.local_port, "7000") || strcmp(form.player_number, "1") ||

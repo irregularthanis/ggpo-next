@@ -1,6 +1,6 @@
 # PROGRESS — Portable Vector War and application E2E
 
-Status: M0 and M3 complete; GUI release integration awaits hosted CI evidence
+Status: Merged (#8, 2026-11-10). M0 and M3 complete; open: M1-T03, M2-T02, M3-T03, M4-T02, M4-T03
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

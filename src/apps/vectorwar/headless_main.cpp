@@ -1,16 +1,35 @@
 #include "headless_host.h"
 #include "vectorwar.h"
 #include "matchmade.h"
+#include "vw_ready_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <errno.h>
 
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <windows.h>
 #include <mmsystem.h>
+#endif
+
+// The platform this binary was compiled for, written as "build_platform" so
+// the E2E harness can tell a wrong binary on a role (result_schema.py). The
+// same list is in tests/smoke/peer_smoke.cpp.
+#if defined(__ANDROID__)
+#  define GGPO_BUILD_PLATFORM "android"
+#elif defined(__APPLE__)
+#  define GGPO_BUILD_PLATFORM "macos"
+#elif defined(__MINGW32__)
+#  define GGPO_BUILD_PLATFORM "mingw"
+#elif defined(_WIN32)
+#  define GGPO_BUILD_PLATFORM "windows"
+#elif defined(__linux__)
+#  define GGPO_BUILD_PLATFORM "linux"
+#else
+#  define GGPO_BUILD_PLATFORM "unknown"
 #endif
 
 static bool
@@ -40,6 +59,14 @@ WriteState(const char *path, int frame, unsigned int checksum)
    fclose(output);
    return true;
 }
+
+/* The ready file on disk for VwReadyFile. */
+struct ReadyFileIo : public VwReadyFileIo {
+   explicit ReadyFileIo(const char *path) : path_(path) { }
+   virtual bool Write(int frame, unsigned int checksum) { return WriteState(path_, frame, checksum); }
+   virtual bool Remove() { return remove(path_) == 0 || errno == ENOENT; }
+   const char *path_;
+};
 
 static bool
 MarkerExists(const char *path)
@@ -86,7 +113,8 @@ WriteResult(const char *path, int player, int frame, unsigned int checksum,
               "\"frames\":%d,\"canonical_checksum\":%u,\"native_checksum\":%u,"
               "\"saves\":%d,\"loads\":%d,\"replay_frames\":%d,"
               "\"running_events\":%d,\"unexpected_disconnects\":%d,"
-              "\"session_closed\":%s,\"exit_code\":0}\n",
+              "\"session_closed\":%s,\"exit_code\":0,"
+              "\"build_platform\":\"" GGPO_BUILD_PLATFORM "\"}\n",
               scenario, run_id, session_id, player, platform, frame, checksum,
               checksum, saves, loads, replay_frames, running_events,
               unexpected_disconnects, session_closed ? "true" : "false");
@@ -148,6 +176,10 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
       VectorWar_Exit();
       return 1;
    }
+   /* Only a disconnect during play is unexpected. Once a peer has played its
+    * frames it may close, and closing tells the others at once (graceful
+    * close), so the barrier and settle phases below may see it. */
+   const int unexpected_disconnects = VectorWar_UnexpectedDisconnectCount();
 
    const char *ready_path = getenv("GGPO_SMOKE_READY_FILE");
    const char *finalize_path = getenv("GGPO_SMOKE_FINALIZE_FILE");
@@ -161,15 +193,25 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
        * settled (always after 10 s), and every player keeps pumping until
        * the coordinator finalizes. A player whose direct paths fell back, or
        * whose peers' did, therefore keeps everyone answering probes until it
-       * has recovered. A direct session is always settled. */
+       * has recovered. A direct session is always settled.
+       *
+       * The file is written when its contents change, and a failed write or
+       * removal is retried (vw_ready_file.h); only 2 s of failures end the
+       * run, with a message (before 1.1.0 the first failure exited 1
+       * silently, and before the fourth audit pass a failed removal was not
+       * retried). */
+      ReadyFileIo io(ready_path);
+      VwReadyFile ready(&io);
       while (!MarkerExists(finalize_path)) {
          VectorWar_Idle(1);
-         if (MatchmadePathsSettled(matchmade) ||
-             host->NowMs() - barrier_start > 10000) {
-            if (!WriteState(ready_path, VectorWar_FrameNumber(),
-                            VectorWar_StateChecksum())) return 1;
-         } else {
-            remove(ready_path);
+         const bool settled = MatchmadePathsSettled(matchmade) ||
+                              host->NowMs() - barrier_start > 10000;
+         if (!ready.Step(settled, VectorWar_FrameNumber(), VectorWar_StateChecksum(),
+                         host->NowMs())) {
+            fprintf(stderr, "cannot %s the ready file %s\n",
+                    ready.FailedRemoving() ? "remove" : "write", ready_path);
+            VectorWar_Exit();
+            return 1;
          }
          host->SleepMs(1);
          if (host->NowMs() - barrier_start > 15000) {
@@ -202,12 +244,12 @@ RunSession(HeadlessVectorWarHost *host, int local_player, unsigned short local_p
    const int loads = VectorWar_LoadCount();
    int replay_frames = VectorWar_ReplayFrameCount();
    const int running_events = VectorWar_RunningEventCount();
-   const int unexpected_disconnects = VectorWar_UnexpectedDisconnectCount();
    VectorWar_Exit();
    MatchmadeReportPaths(matchmade);
    if (!WriteResult(result_path, local_player, frame, checksum, saves, loads,
                     replay_frames, running_events, unexpected_disconnects,
                     true)) {
+      fprintf(stderr, "cannot write the result file %s\n", result_path);
       return 1;
    }
    printf("vectorwar-headless: player=%d frame=%d checksum=%08x loads=%d replay=%d\n",
@@ -279,8 +321,8 @@ main(int argc, char **argv)
    const int remote_port = atoi(argv[3]);
    const int target_frames = atoi(argv[4]);
    const char *remote_ip = argc == 7 ? argv[6] : "127.0.0.1";
-   if (local_player < 1 || local_player > 2 || local_port <= 0 ||
-       remote_port <= 0 || target_frames <= 0) {
+   if (local_player < 1 || local_player > 2 || local_port <= 0 || local_port > 65535 ||
+       remote_port <= 0 || remote_port > 65535 || target_frames <= 0) {
       fprintf(stderr, "invalid Vector War headless arguments\n");
       return 2;
    }

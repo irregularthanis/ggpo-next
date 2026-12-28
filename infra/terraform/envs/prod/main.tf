@@ -1,5 +1,7 @@
-# Vector War matchmaking server, brought up and destroyed by hand around play
-# sessions. CI only tests this configuration with mocked providers.
+# Vector War matchmaking server. Matching merges to master apply it through
+# the Infrastructure workflow (owner pull requests get a real plan); manual
+# apply, plan and destroy run through the Deploy matchmaking server workflow.
+# Unit tests use mocked providers (see infra/terraform/README.md).
 
 module "duckdns" {
   source    = "../../modules/duckdns"

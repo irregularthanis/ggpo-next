@@ -16,8 +16,8 @@ implements callbacks for saving, loading, and advancing deterministic game state
 GGPO exchanges inputs, predicts missing remote inputs, detects mispredictions,
 restores an earlier state, and replays frames to catch up.
 
-The current header uses C++ types such as `bool`, so consumers should treat it as
-a C++ header despite its `extern "C"` linkage block. The public boundary is
+The header compiles as C11 (it includes `<stdbool.h>` for `bool`) or as C++98;
+both use the same C-linkage exports. The public boundary is
 [`ggponet.h`](../../src/include/ggponet.h). The sample
 integration is [Vector War](../../src/apps/vectorwar/vectorwar.cpp).
 

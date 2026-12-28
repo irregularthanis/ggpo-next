@@ -4,9 +4,11 @@
 
 - [State model](#state-model)
 - [Input lifecycle](#input-lifecycle)
+  - [Frame delay](#frame-delay)
 - [Prediction](#prediction)
 - [Saved-state ring](#saved-state-ring)
 - [Rollback mechanics](#rollback-mechanics)
+- [Disconnecting a player](#disconnecting-a-player)
 - [Confirmed frames](#confirmed-frames)
 - [Determinism contract](#determinism-contract)
 
@@ -47,6 +49,21 @@ flowchart LR
 `GameInput` stores a frame number, byte count, and fixed-size input bytes in
 [`game_input.h`](../../src/lib/ggpo/game_input.h). One `InputQueue` is created per
 player by [`Sync::CreateQueues`](../../src/lib/ggpo/sync.cpp).
+
+### Frame delay
+
+A local player's queue stores input `frame_delay` frames later than the frame
+it was submitted for ([`InputQueue::AdvanceQueueHead`](../../src/lib/ggpo/input_queue.cpp)).
+When the delay changes mid-session, the next input fills or skips the gap:
+
+| Change | What the queue does | What the peers get |
+| --- | --- | --- |
+| Raised by `n` | Repeats the last stored input for the `n` frames in between, then stores the new one | The `n` padding frames, then the new input, in frame order (since 1.1.0; 1.0.0 sent only the new input, so a peer could stop in an assertion or desynchronize) |
+| Lowered | Drops submitted input until its delayed frame passes the last stored one | Nothing for the dropped frames; each frame is still sent once |
+
+A delay applies only to players added as local, and is at most the session's
+maximum ([`ggpo_set_max_frame_delay`](API.md#ggpo_set_max_frame_delay), at
+most `GGPO_MAX_FRAME_DELAY`, 60 frames).
 
 ## Prediction
 
@@ -105,6 +122,37 @@ The callback recursively re-enters the normal synchronization API. During this
 period [`Peer2PeerBackend::AddLocalInput`](../../src/lib/ggpo/backends/p2p.cpp)
 rejects new device input with `GGPO_ERRORCODE_IN_ROLLBACK`.
 
+## Disconnecting a player
+
+[`Peer2PeerBackend::DisconnectPlayerQueue`](../../src/lib/ggpo/backends/p2p.cpp)
+marks the queue disconnected at its last received frame, so `Sync` zeroes that
+player's inputs after it and sets its bit in the disconnect flags. If frames
+past that point were already simulated on prediction, it rolls back and
+re-simulates them. Three paths reach it: the disconnect timeout or a goodbye
+from the peer, `ggpo_disconnect_player`, and the confirmed-frame scan in
+`Poll2Players` and `PollNPlayers` when another peer reports the disconnect.
+
+A player that is disconnected before any of its input arrived has a last
+received frame of -1, which is never saved. Since 1.1.0 the rollback starts
+at frame 0 instead, which is always saved and still in the ring: with
+nothing from that player, the prediction barrier stops the session after
+`MAX_PREDICTION_FRAMES` frames. The queue keeps -1 as its last frame, so the
+player's inputs are disconnected from frame 0. Up to 1.0.0 the backend
+asked for frame -1 and the process stopped in the
+[`Sync::FindSavedFrameIndex`](../../src/lib/ggpo/sync.cpp) assertion (#43).
+
+```mermaid
+flowchart LR
+    D["Player disconnected,<br/>last frame = syncto"] --> C{"syncto < 0?"}
+    C -- "yes (no input<br/>ever arrived)" --> Z["seek to frame 0"]
+    C -- no --> S["seek to syncto"]
+    Z --> R{"seek < current<br/>frame?"}
+    S --> R
+    R -- yes --> A["Sync::AdjustSimulation:<br/>load, replay"]
+    R -- no --> E["DISCONNECTED_FROM_PEER"]
+    A --> E
+```
+
 ## Confirmed frames
 
 Unreleased. With an optional listener, `Peer2PeerBackend::DoPoll` reads
@@ -132,4 +180,8 @@ For rollback correctness, the application must ensure:
 
 The [Developer Guide](../DeveloperGuide.md) expands these requirements, while
 [`SyncTestBackend`](../../src/lib/ggpo/backends/synctest.cpp) provides the built-in
-determinism check.
+determinism check. Since 1.1.0 a mismatch goes to the
+[diagnostic handler](API.md#ggpo_set_diagnostic_handler), is counted by
+[`ggpo_get_synctest_result`](API.md#ggpo_get_synctest_result), and the
+session continues; its per-frame logs are opt-in through
+[`ggpo_set_synctest_logging`](API.md#ggpo_set_synctest_logging).

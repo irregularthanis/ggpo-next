@@ -1,4 +1,4 @@
-# Linux uses the POSIX adapter shared with Android; this file owns the
+# Linux uses the POSIX adapter shared with Android and macOS; this file owns the
 # Linux-specific build settings for the otherwise platform-neutral target.
 function(ggpo_configure_platform target)
 	target_sources(${target} PRIVATE

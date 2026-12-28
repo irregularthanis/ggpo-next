@@ -113,6 +113,20 @@ InputQueue::GetConfirmedInput(int requested_frame, GameInput *input)
    return true;
 }
 
+void
+InputQueue::GetPredictionBase(int frame, GameInput *input)
+{
+   // The same rule as the prediction in GetInput.
+   if (frame == 0 || _last_added_frame == GameInput::NullFrame) {
+      *input = _prediction;   // the queue's input size
+      input->erase();
+      input->frame = frame;
+   } else {
+      *input = _inputs[PREVIOUS_FRAME(_head)];
+      input->frame = frame;
+   }
+}
+
 bool
 InputQueue::GetInput(int requested_frame, GameInput *input)
 {

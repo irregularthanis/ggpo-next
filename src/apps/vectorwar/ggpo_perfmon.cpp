@@ -221,7 +221,7 @@ ggpoutil_perfmon_update(GGPOSession *ggpo, GGPOPlayerHandle players[], int num_p
  
          sprintf_s(msLag, ARRAYSIZE(msLag), "%d ms", stats.network.ping);
          sprintf_s(frameLag, ARRAYSIZE(frameLag), "%.1f frames", stats.network.ping ? stats.network.ping * 60.0 / 1000 : 0);
-         sprintf_s(fBandwidth, ARRAYSIZE(fBandwidth), "%.2f kilobytes/sec", stats.network.kbps_sent / 8.0);
+         sprintf_s(fBandwidth, ARRAYSIZE(fBandwidth), "%d KiB/sec", stats.network.kbps_sent);
          sprintf_s(fLocal, ARRAYSIZE(fLocal), "%d frames", stats.timesync.local_frames_behind);
          sprintf_s(fRemote, ARRAYSIZE(fRemote), "%d frames", stats.timesync.remote_frames_behind);
          SetWindowTextA(GetDlgItem(_dialog, IDC_NETWORK_LAG), msLag);

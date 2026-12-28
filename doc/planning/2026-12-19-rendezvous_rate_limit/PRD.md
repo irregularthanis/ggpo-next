@@ -1,6 +1,6 @@
 # PRD — E2E rendezvous within the API rate limit
 
-Status: In review
+Status: Merged (#56, 2026-12-19)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

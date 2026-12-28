@@ -12,7 +12,7 @@ import sys
 
 TYPES = {"JOIN": "kJoin", "WAITING": "kWaiting", "MATCH": "kMatch", "BIND": "kBind",
          "BOUND": "kBound", "HELLO": "kHello", "ERROR": "kError",
-         "PEERS_REQUEST": "kPeersRequest", "PEERS": "kPeers"}
+         "PEERS_REQUEST": "kPeersRequest", "PEERS": "kPeers", "LEAVE": "kLeave"}
 
 
 def endpoint(expr, candidate):

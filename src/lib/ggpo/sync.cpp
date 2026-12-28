@@ -80,6 +80,14 @@ Sync::AddRemoteInput(int queue, GameInput &input)
    _input_queues[queue].AddInput(input);
 }
 
+// Read back one frame of a local queue, including the padding frames that
+// InputQueue::AdvanceQueueHead adds when the frame delay goes up.
+bool
+Sync::GetConfirmedLocalInput(int queue, int frame, GameInput *input)
+{
+   return _input_queues[queue].GetConfirmedInput(frame, input);
+}
+
 int
 Sync::GetConfirmedInputs(void *values, int size, int frame)
 {
@@ -94,8 +102,13 @@ Sync::GetConfirmedInputs(void *values, int size, int frame)
       if (_local_connect_status[i].disconnected && frame > _local_connect_status[i].last_frame) {
          disconnect_flags |= (1 << i);
          input.erase();
-      } else {
-         _input_queues[i].GetConfirmedInput(frame, &input);
+      } else if (!_input_queues[i].GetConfirmedInput(frame, &input)) {
+         // A peer's last frame can pass the input it sent: disconnecting
+         // the local player sets it to the current frame. The game ran
+         // those frames on the queue's prediction, so spectators get that
+         // (since 1.1.0; 1.0.0 copied uninitialized bytes, and audit pass 5
+         // sent zeros, which differ from what the host played).
+         _input_queues[i].GetPredictionBase(frame, &input);
       }
       memcpy(output + (i * _config.input_size), input.bits, _config.input_size);
    }

@@ -222,5 +222,5 @@ class DeploymentRendezvous:
         )
 
     def delete(self, deployment_id):
-        """Delete an inactive deployment and its transient environment."""
+        """Delete an inactive deployment; its environment stays (the token cannot delete environments)."""
         return self.transport.request("DELETE", f"/deployments/{deployment_id}")

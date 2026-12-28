@@ -9,13 +9,20 @@
 static uint32 fake_time_ms = 0;
 static bool fail_next_socket_open = false;
 static ggpo_platform::IoResult next_send_result = ggpo_platform::IO_OK;
+static int failed_receives_left = 0;
+static int receive_calls = 0;
+static const int kSentLogSize = 32;
+static char sent_data[kSentLogSize][1024];
+static int sent_bytes[kSentLogSize];
+static int sent_count = 0;
 static int assert_failures = 0;
+static int assert_reports = 0;
 static int network_startups = 0;
 static int network_shutdowns = 0;
 
 struct ggpo_platform::UdpSocket::Impl {
    bool open;
-   char data[256];
+   char data[1024]; // fits a maximum-size app message (650 bytes)
    int bytes;
    UdpEndpoint from;
    int last_error;
@@ -32,7 +39,15 @@ void ggpo_platform::WaitMs(int timeout_ms)
 uint32 ggpo_platform::ProcessId() { return 1; }
 int ggpo_platform::GetConfigInt(const char *, int fallback) { return fallback; }
 bool ggpo_platform::GetConfigBool(const char *, bool fallback) { return fallback; }
-void ggpo_platform::AssertFailed(const char *) { ++assert_failures; }
+// assert_failures counts the default UI being shown; assert_reports counts
+// every report, including those whose UI the diagnostic handler suppressed.
+void ggpo_platform::AssertFailed(const char *, bool show_ui)
+{
+   ++assert_reports;
+   if (show_ui) {
+      ++assert_failures;
+   }
+}
 bool ggpo_platform::EnsureDirectory(const char *) { return true; }
 bool ggpo_platform::NetworkStartup()
 {
@@ -107,12 +122,23 @@ ggpo_platform::IoResult ggpo_platform::UdpSocket::Send(
    memcpy(_impl->data, data, bytes);
    _impl->bytes = bytes;
    _impl->from = to;
+   if (sent_count < kSentLogSize) {
+      memcpy(sent_data[sent_count], data, bytes);
+      sent_bytes[sent_count] = bytes;
+   }
+   ++sent_count;
    return IO_OK;
 }
 ggpo_platform::IoResult ggpo_platform::UdpSocket::Receive(
    void *data, int capacity, int *bytes, UdpEndpoint *from)
 {
+   ++receive_calls;
    if (!_impl->open) {
+      return IO_ERROR;
+   }
+   if (failed_receives_left > 0) {
+      --failed_receives_left;
+      _impl->last_error = 10054; // WSAECONNRESET
       return IO_ERROR;
    }
    if (_impl->bytes == 0) {
@@ -139,12 +165,30 @@ void ggpo_test::ResetFakePlatform()
    fake_time_ms = 0;
    fail_next_socket_open = false;
    next_send_result = ggpo_platform::IO_OK;
+   failed_receives_left = 0;
+   receive_calls = 0;
+   sent_count = 0;
    assert_failures = 0;
+   assert_reports = 0;
    network_startups = 0;
    network_shutdowns = 0;
 }
 void ggpo_test::FailNextSocketOpen() { fail_next_socket_open = true; }
 void ggpo_test::FailNextSocketSend(ggpo_platform::IoResult result) { next_send_result = result; }
+void ggpo_test::FailNextSocketReceives(int count) { failed_receives_left = count; }
+void ggpo_test::SetFakeTimeMs(uint32 now) { fake_time_ms = now; }
+int ggpo_test::SocketReceiveCount() { return receive_calls; }
+int ggpo_test::SentPacketCount() { return sent_count; }
+int ggpo_test::SentPacket(int index, void *buffer, int capacity)
+{
+   if (index < 0 || index >= sent_count || index >= kSentLogSize ||
+       sent_bytes[index] > capacity) {
+      return -1;
+   }
+   memcpy(buffer, sent_data[index], sent_bytes[index]);
+   return sent_bytes[index];
+}
 int ggpo_test::AssertFailureCount() { return assert_failures; }
+int ggpo_test::AssertReportCount() { return assert_reports; }
 int ggpo_test::NetworkStartupCount() { return network_startups; }
 int ggpo_test::NetworkShutdownCount() { return network_shutdowns; }

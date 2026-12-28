@@ -16,11 +16,21 @@ on:
       - ".github/workflows/deploy-matchmaking.yml"
       - ".github/workflows/public-multiplatform-game.yml"
       - ".github/workflows/classify-changes.yml"
-      # The public multi-platform game plays these on master after apply.
+      # The public multi-platform game plays these on master after apply:
+      # the library, its header, platform adapters and build files, and
+      # Vector War.
       - "src/lib/**"
+      - "src/include/**"
+      - "src/platform/**"
+      - "src/cmake/**"
+      - "src/CMakeLists.txt"
+      - "src/CMakeSources.cmake"
+      - "CMakeLists.txt"
       - "src/apps/vectorwar/**"
       - "!src/**/*.md"
       - "tests/e2e/public_multiplatform_game.py"
+      - "tests/e2e/rendezvous.py"
+      - "tests/e2e/rendezvous_cleanup.py"
       - "tests/android/run_on_device.py"
   pull_request:
     paths:
@@ -35,7 +45,9 @@ on:
   workflow_dispatch:
 
 # A newer push to the same pull request supersedes this run, so cancel it and
-# free the runners. Runs on master pushes and manual dispatches always finish.
+# free the runners. Runs on master pushes and manual dispatches are not
+# cancelled once started; GitHub still replaces one waiting to start when a
+# newer run joins the group, since a group holds one pending run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -226,12 +238,12 @@ jobs:
     uses: ./.github/workflows/deploy-matchmaking.yml
     with:
       action: plan
-      # A pull request has no published server image yet. The image job above
-      # builds and smoke-tests the candidate; this placeholder lets Terraform
-      # qualify every cloud resource without creating a bootstrap dependency
-      # on the post-merge GHCR publication. Master resolves the real digest
-      # before apply.
-      container_image: ghcr.io/${{ github.repository_owner }}/ggpo-matchmaking@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      # No container_image: like the apply on master, the plan uses the digest
+      # pinned in infra/terraform/envs/prod/variables.tf in this tree, so it
+      # shows what merging would change (none for a PR that leaves the pin and
+      # the server's configuration alone). A plan does not pull the image, so
+      # a pin to a digest not yet published still plans. The image job above
+      # builds and smoke-tests the candidate separately.
     secrets: inherit
 
   apply:
@@ -261,11 +273,13 @@ jobs:
     uses: ./.github/workflows/public-multiplatform-game.yml
     with:
       mode: required
-      server: ${{ format('{0}.duckdns.org:7100', vars.DUCKDNS_SUBDOMAIN) }}
+      # Terraform's server_address output (name:port), so a non-default
+      # server_port is played too; until 1.1.0 the port was fixed at 7100.
+      server: ${{ needs.apply.outputs.server_address }}
     secrets: inherit
 
   final-report:
-    # Keep one stable required check over validation and the event-specific
+    # Keep one stable aggregate check over validation and the event-specific
     # real-cloud gate. Manual dispatch performs validation only.
     name: Complete infrastructure checks
     if: always()

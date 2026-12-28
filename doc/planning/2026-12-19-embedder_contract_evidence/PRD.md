@@ -1,6 +1,6 @@
 # PRD — Evidence from the embedder contracts
 
-Status: In review
+Status: Merged (#45, 2026-12-20)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

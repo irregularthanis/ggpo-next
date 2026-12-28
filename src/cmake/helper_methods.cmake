@@ -3,9 +3,12 @@ function(add_common_flags target)
 
 	if(MSVC)
 		set_property(TARGET ${target} APPEND_STRING PROPERTY LINK_FLAGS_DEBUG "/DEBUG /INCREMENTAL")
-		set_property(TARGET ${target} APPEND_STRING PROPERTY LINK_FLAGS_RELEASE "/DEBUG /LTCG /INCREMENTAL:NO /OPT:REF")
+		# Since 1.1.0 without /LTCG, /GL and /GS-: whole-program objects tied
+		# libGGPO.lib to the exact toolset that built it, and a library that
+		# parses network packets keeps its stack cookies.
+		set_property(TARGET ${target} APPEND_STRING PROPERTY LINK_FLAGS_RELEASE "/DEBUG /INCREMENTAL:NO /OPT:REF")
 		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS -DWIN32 -D_WINDOWS)
-		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS /GS- /W3 /WX- /MP /nologo /bigobj /wd4577 /wd4530)
+		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS /W3 /WX- /MP /nologo /bigobj /wd4577 /wd4530)
 		
 		if(GGPO_64BIT) # Debug edit and continue for 64-bit
 			set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS $<$<CONFIG:Debug>:/ZI>)
@@ -13,7 +16,9 @@ function(add_common_flags target)
 			set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS $<$<CONFIG:Debug>:/Zi>)
 		endif()
 		
-		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS $<$<CONFIG:Release>:/GL /Gy /Zi /O2 /Oi /MD -DNDEBUG>)
+		# The runtime (/MD or /MT) comes from CMAKE_MSVC_RUNTIME_LIBRARY, and
+		# NDEBUG from the Release flags (since 1.1.0; /MD was forced before).
+		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS $<$<CONFIG:Release>:/Gy /Zi /O2 /Oi>)
 	else()
 		set_property(TARGET ${target} APPEND PROPERTY COMPILE_OPTIONS -Wall -Wextra)
 	endif()

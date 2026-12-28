@@ -3,6 +3,7 @@
 
 import copy
 import unittest
+from pathlib import Path
 
 from result_schema import canonical_bytes, canonical_checksum, expected_state, validate_pair
 
@@ -99,6 +100,31 @@ class ResultSchemaTests(unittest.TestCase):
 
     def test_wrong_platform_role_is_rejected(self):
         self.assert_rejected("platform", "linux", "platform-role mismatch")
+
+    # Until 1.1.0 "platform" only echoed the harness, so a wrong binary on a
+    # role passed.
+    def test_binary_built_for_another_platform_is_rejected(self):
+        wrong = dict(self.peer_b, build_platform="linux")
+        with self.assertRaisesRegex(ValueError, "a linux binary ran as windows"):
+            self.validate(peer_b=wrong)
+
+    def test_binary_built_for_its_role_passes(self):
+        self.validate(dict(self.peer_a, build_platform="linux"),
+                      dict(self.peer_b, build_platform="windows"))
+
+    def test_local_loopback_can_skip_the_build_check(self):
+        peers = [dict(self.peer_a, build_platform="windows"),
+                 dict(self.peer_b, build_platform="windows")]
+        validate_pair(*peers, 180, platforms=("linux", "windows"), check_build=False)
+
+    def test_both_peer_programs_write_their_build_platform(self):
+        # The check above is skipped when the field is missing, so both
+        # schema 2 writers must emit it.
+        root = Path(__file__).resolve().parents[2]
+        for source in ("tests/smoke/peer_smoke.cpp", "src/apps/vectorwar/headless_main.cpp"):
+            with self.subTest(source=source):
+                text = (root / source).read_text(encoding="utf-8")
+                self.assertIn('\\"build_platform\\":\\"" GGPO_BUILD_PLATFORM', text)
 
     def test_wrong_run_identity_is_rejected(self):
         self.assert_rejected("run_id", "stale-run", "run_id mismatch")

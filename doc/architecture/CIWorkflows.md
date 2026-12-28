@@ -33,11 +33,12 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
   - [macOS network diagnostics](#macos-network-diagnostics)
 - [Policy workflows](#policy-workflows)
   - [Classify changes](#classify-changes)
-  - [Fork owner approval policy](#fork-owner-approval-policy)
+  - [Owner approval](#owner-approval)
   - [Repository rules](#repository-rules)
 - [Stacked pull requests](#stacked-pull-requests)
 - [Master runs after a tested merge](#master-runs-after-a-tested-merge)
 - [Missing macOS runners](#missing-macos-runners)
+  - [Releases without macOS packages](#releases-without-macos-packages)
 - [Runners, concurrency and cost](#runners-concurrency-and-cost)
 - [Running a workflow by hand](#running-a-workflow-by-hand)
 
@@ -50,7 +51,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 | [MinGW compatibility](#mingw-compatibility) | [`mingw-compatibility.yml`](../../.github/workflows/mingw-compatibility.yml) | PR, push to `master`, manual | `Complete MinGW compatibility` |
 | [Android compatibility](#android-compatibility) | [`android-compatibility.yml`](../../.github/workflows/android-compatibility.yml) | PR, push to `master`, manual | `Complete Android compatibility` |
 | [macOS compatibility](#macos-compatibility) | [`macos-compatibility.yml`](../../.github/workflows/macos-compatibility.yml) | PR, push to `master`, manual | `Complete macOS compatibility` |
-| [Native cross-platform E2E](#native-cross-platform-e2e) | [`cross-platform-e2e.yml`](../../.github/workflows/cross-platform-e2e.yml) | PR to `master`, push to `master`, manual | `Complete native E2E matrix` |
+| [Native cross-platform E2E](#native-cross-platform-e2e) | [`cross-platform-e2e.yml`](../../.github/workflows/cross-platform-e2e.yml) | PR, push to `master`, manual | `Complete native E2E matrix` |
 | [NAT traversal](#nat-traversal) | [`nat-traversal.yml`](../../.github/workflows/nat-traversal.yml) | PR, push to `master`, Mondays 07:23 UTC, manual | `Complete NAT traversal checks` |
 | [Infrastructure](#infrastructure) | [`infrastructure.yml`](../../.github/workflows/infrastructure.yml) | PR or push to `master` touching its paths, manual | — (`Complete infrastructure checks` reports, not required) |
 | [Deploy matchmaking server](#deploy-matchmaking-server) | [`deploy-matchmaking.yml`](../../.github/workflows/deploy-matchmaking.yml) | Called by Infrastructure, manual | — |
@@ -59,7 +60,7 @@ boxes are jobs, **matrix** boxes expand into one job per entry, and arrows are
 | [Extended sanitizer qualification](#extended-sanitizer-qualification) | [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml) | Mondays 06:17 UTC, manual | — |
 | [macOS network diagnostics](#macos-network-diagnostics) | [`macos-network-diagnostics.yml`](../../.github/workflows/macos-network-diagnostics.yml) | Manual only | — |
 | [Classify changes](#classify-changes) | [`classify-changes.yml`](../../.github/workflows/classify-changes.yml) | Called by the others only | — |
-| [Fork owner approval policy](#fork-owner-approval-policy) | [`owner-approval.yml`](../../.github/workflows/owner-approval.yml) | PR events, PR reviews | `Fork owner approval` |
+| [Owner approval](#owner-approval) | A repository ruleset, no workflow | Every PR to `master` | An approving review (the owner bypasses it) |
 | [Repository rules](#repository-rules) | [`repository-rules.yml`](../../.github/workflows/repository-rules.yml) | PR, push to `master`, manual | — (`Repository rules` reports, not required) |
 
 ## What starts what
@@ -81,7 +82,6 @@ flowchart LR
         E2E["Native<br/>cross-platform<br/>E2E"]
         NAT["NAT<br/>traversal"]
     end
-    Owner["Fork owner<br/>approval policy"]
     Rules["Repository<br/>rules"]
     Infra["Infrastructure"]
     Deploy["Deploy<br/>matchmaking<br/>server"]
@@ -91,7 +91,6 @@ flowchart LR
 
     PR --> Gate
     Push --> Gate
-    PR --> Owner
     PR --> Rules
     Push --> Rules
     PR -->|"server, infra or<br/>workflow paths"| Infra
@@ -139,22 +138,30 @@ flowchart TD
 | Area | Workflow | Examples of paths that select it |
 | --- | --- | --- |
 | `linux` | Linux compatibility | `platform_posix.cpp`, `src/platform/linux/`, SDL frontend, `docker/`, matchmaking server |
-| `windows` | Windows compatibility baseline | `platform_windows.cpp`, `src/platform/windows/`, Win32/GDI frontend, Windows CI scripts |
-| `mingw` | MinGW compatibility | `platform_windows.cpp`, `src/platform/windows/` |
-| `android` | Android compatibility | `platform_posix.cpp`, `src/platform/android/`, SDL frontend, `tests/android/` |
-| `macos` | macOS compatibility | `platform_posix.cpp`, `src/platform/apple/`, SDL frontend, `scripts/macos/`, `src/apps/vectorwar/macos/` |
-| `e2e` | Native cross-platform E2E | Both platform adapters, `tests/e2e/` |
+| `windows` | Windows compatibility baseline | `platform_windows.cpp`, `src/platform/windows/`, Win32/GDI frontend, Windows CI scripts, matchmaking server (since 1.1.0) |
+| `mingw` | MinGW compatibility | `platform_windows.cpp`, `src/platform/windows/`, matchmaking server (since 1.1.0) |
+| `android` | Android compatibility | `platform_posix.cpp`, `src/platform/android/`, SDL frontend, `tests/android/`, matchmaking server (since 1.1.0) |
+| `macos` | macOS compatibility | `platform_posix.cpp`, `src/platform/apple/`, SDL frontend, `scripts/macos/`, `src/apps/vectorwar/macos/`, matchmaking server (since 1.1.0: its CTests run on every platform) |
+| `e2e` | Native cross-platform E2E | Every platform adapter (`src/platform/apple/` since 1.1.0), `tests/e2e/` |
 | `nat` | NAT traversal | `platform_posix.cpp`, `tests/nat/`, matchmaking server |
 | `infra` | Infrastructure (its jobs; its trigger is a path filter) | `infra/`, matchmaking server |
 
 The shared core, public header, build system, Vector War's portable core and
 `tests/` select every platform plus `e2e` and `nat`; a change to the classifier
 ([`affected_areas.py`](../../.github/ci/affected_areas.py), its test, or
-`classify-changes.yml`) selects everything. The other files in
-[`.github/ci/tests`](../../.github/ci/tests) select no build: the
-[Repository rules](#repository-rules) workflow runs them on every PR. Pushes to `master` and manual runs skip
-routing and run everything, except that a `master` push skips a workflow
-whose pull request already ran it in full on the same tree (see
+`classify-changes.yml`) selects everything, and so do
+[`tested_merge.py`](../../.github/ci/tested_merge.py),
+[`stack_scope.py`](../../.github/ci/stack_scope.py) and any unmatched path such
+as `release-packages.yml`;
+[`runner_availability.py`](../../.github/ci/runner_availability.py) selects
+`macos` and `e2e`, and [`arm32_exec.sh`](../../.github/ci/arm32_exec.sh) selects
+`android`. The other files under `.github/ci`, including
+[`.github/ci/tests`](../../.github/ci/tests), select no build: the
+[Repository rules](#repository-rules) workflow runs them on every PR. Manual
+runs skip routing and run everything. Pushes to `master` skip area routing
+but not the documentation-only rule: a push that changes only `doc/`, `docs/`
+or `*.md` files runs nothing, and a push skips a workflow whose pull request
+already ran it in full on the same tree (see
 [Master runs after a tested merge](#master-runs-after-a-tested-merge)).
 A pull request stacked on another one gets only the cheap checks until it
 is next to merge (see [Stacked pull requests](#stacked-pull-requests)). The rules are tested by
@@ -166,7 +173,8 @@ The `master` ruleset (**Master PR and CI baseline**) requires one stable
 aggregate check per workflow, never individual matrix lanes: a lane skipped on
 a documentation-only change never reports its expanded name, so requiring it
 would wait forever. Each aggregate job (`final-report`) runs with
-`if: always()`, fails if its classifier failed, passes at once for a change
+`if: always()` (the native E2E one only for pushes, manual runs and the
+owner's own same-repository pull requests), fails if its classifier failed, passes at once for a change
 outside its area, and otherwise requires every lane of its workflow, except
 macOS lanes that GitHub gave no runner (see
 [Missing macOS runners](#missing-macos-runners)).
@@ -181,8 +189,10 @@ flowchart LR
     Ruleset --> Mac["Complete macOS<br/>compatibility"]
     Ruleset --> E["Complete native<br/>E2E matrix"]
     Ruleset --> N["Complete NAT<br/>traversal checks"]
-    Ruleset --> O["Fork owner<br/>approval"]
 ```
+
+A second ruleset, [Owner approval](#owner-approval), requires an approving
+review; only the owner can bypass it, and the checks above have no bypass.
 
 See also [CI gating and labels](Testing.md#ci-gating-and-labels).
 
@@ -197,7 +207,8 @@ installed SDK with the C11 and C++98 consumers.
 Builds the repository's Ubuntu 24.04 image
 ([`docker/linux/Dockerfile`](../../docker/linux/Dockerfile)), then builds,
 tests, installs and audits shared and static GGPO with each compiler; the GCC
-lane also produces the DEB, RPM and tar.gz packages. Details:
+lane also produces the DEB, RPM and tar.gz packages and installs the RPM in a
+Fedora container (since 1.1.0). Details:
 [Linux: CI lanes](Testing.md#linux-ci-lanes).
 
 ```mermaid
@@ -214,8 +225,9 @@ flowchart LR
 ### Windows compatibility baseline
 
 MSVC on `windows-2022`: two Release lanes (x64, Win32) and one x64 Debug lane,
-each building both libraries; a comparison against the frozen Windows
-baseline commit; and a header-only C11/C++98 compile check on Linux. Details:
+each building both libraries, the x64 Release lane also linking `/MT`
+consumers against a `/MT` static SDK (since 1.1.0); a comparison against the
+frozen Windows baseline commit; and a header-only C11/C++98 compile check on Linux. Details:
 [MSVC: CI lanes](Testing.md#msvc-ci-lanes) and
 [MSVC: frozen baseline](Testing.md#msvc-frozen-baseline).
 
@@ -306,7 +318,10 @@ flowchart LR
 One universal (arm64 + x86_64) build on `macos-15` with Xcode pinned, audited
 for both slices and a macOS 11 minimum, plus the installed-SDK consumers. The
 build tree is then tested on four runners at once, so every runner executes
-exactly the same binaries. Details: [macOS: CI lanes](Testing.md#macos-ci-lanes).
+exactly the same binaries. The tools CTest's files name stay bare names found
+on each runner's `PATH` (`python3`; since #98 `cmake`, `cc` and `c++` for the
+build contracts), because the Intel runners keep Homebrew in `/usr/local`, not
+the build machine's `/opt/homebrew`. Details: [macOS: CI lanes](Testing.md#macos-ci-lanes).
 
 ```mermaid
 flowchart LR
@@ -346,7 +361,7 @@ flowchart LR
     BM["Build native<br/>MinGW peer"]
     BMac["Build native<br/>macOS peer"]
     X["Matrix: execute<br/>44 jobs, max 12 at once<br/>Linux, Windows, MinGW,<br/>Android pairs"]
-    XM["Matrix: execute-macos<br/>28 jobs, max 4 at once<br/>macOS against Linux,<br/>Windows, Android, macOS<br/>(macOS–macOS on Intel)"]
+    XM["Matrix: execute-macos<br/>28 jobs, max 4 at once<br/>macOS against Linux,<br/>Windows, Android, macOS<br/>(macOS–macOS: Intel<br/>against Apple Silicon)"]
     F["Complete native<br/>E2E matrix"]
     C --> Builds
     C --> BM
@@ -365,7 +380,10 @@ Each scenario is two adjacent matrix entries (role 1 hosts player 1, role 2
 runs player 2 and validates). The caps keep a waiting role's partner next in
 line and stay below the 20-job account limit; macOS jobs are capped at two
 pairs, so at most four of the five macOS runners are held (when both
-macOS–macOS pairs run together). These invariants are
+macOS–macOS pairs run together). A role of the main matrix waits up to 20
+minutes for its partner; in the macOS matrix role 2 waits 12 minutes and
+role 1 stops after 15, which also covers the match (since 2026-12-22; see
+[macOS: execution](CrossPlatformTesting.md#macos-execution)). These invariants are
 checked by [`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py).
 To retry a failed scenario, re-run the whole workflow: re-running only the
 failed role leaves it waiting for a partner that already finished.
@@ -393,7 +411,9 @@ flowchart LR
 Tests the Terraform configuration and the matchmaking server, builds the
 server image, then, on a push to `master`, applies the real OCI
 infrastructure and qualifies it with the public multi-platform game. A pull
-request only produces a Terraform plan. Its push trigger also includes the
+request only runs the mocked checks, plus a Terraform plan when the owner opens
+it from this repository; the plan uses the same pinned server image as the
+apply, so it shows what the merge would change. Its push trigger also includes the
 GGPO library and Vector War, so the deployed game is re-qualified whenever the
 game code changes. Details: [Terraform README](../../infra/terraform/README.md).
 
@@ -426,8 +446,9 @@ flowchart LR
 
 One Terraform job for the production environment, run with `plan`, `apply` or
 `destroy` (manual runs choose; Infrastructure passes `plan` or `apply`). Runs
-are serialized in the `deploy-matchmaking` concurrency group and never
-cancelled. Details: [Terraform README](../../infra/terraform/README.md).
+are serialized in the `deploy-matchmaking` concurrency group and not
+cancelled once started; a newer run replaces one still waiting, so the latest
+request is applied. Details: [Terraform README](../../infra/terraform/README.md).
 
 ```mermaid
 flowchart LR
@@ -469,12 +490,20 @@ flowchart LR
 Pushing a `v*` tag builds every package, validates each one after extracting
 or mounting it, and publishes them with `SHA256SUMS` to the GitHub Release.
 The release notes start with
-[`.github/release-notes.md`](../../.github/release-notes.md) (installing the
-unsigned macOS app), followed by GitHub's generated changelog. A tag must
+[`.github/release-notes.md`](../../.github/release-notes.md): a "What changes
+in X.Y.Z" section, which each release replaces, then installing the unsigned
+macOS app. GitHub's generated changelog follows. The section's heading and its
+links to the upgrade guide at the tag must match `project()`'s version
+([`test_release_version.py`](../../.github/ci/tests/test_release_version.py)). A tag must
 match `project(GGPO VERSION …)` in [`CMakeLists.txt`](../../CMakeLists.txt)
-(`vX.Y.Z` or `vX.Y.Z-rc.N`, published as a pre-release). A manual run is a dry
-run: it builds and validates everything and publishes nothing. Details:
-[Release packages](Build.md#release-packages).
+(`vX.Y.Z` or `vX.Y.Z-rc.N`, published as a pre-release). Missing macOS
+packages do not stop a tag's other packages from publishing
+([Releases without macOS packages](#releases-without-macos-packages)). A
+manual run is a dry run: it builds and validates everything and publishes
+nothing; use it to
+qualify packaging changes before a tag. The Linux SDK is built on Ubuntu 22.04
+and audited at a glibc 2.35 ceiling; the Android SDK uses the pinned NDK r27.
+Details: [Release packages](Build.md#release-packages).
 
 ```mermaid
 flowchart LR
@@ -491,15 +520,20 @@ flowchart LR
         VA["Android APK"]
         VM["macOS .dmg"]
     end
+    Gate{"Every package built?<br/>Otherwise: only macOS<br/>missing, no runner or<br/>cancelled by the owner?"}
     Pub["Publish release<br/>assets<br/>(tag push only)"]
-    SDKs --> Pub
-    Apps --> Pub
+    None(["Nothing published"])
+    SDKs --> Gate
+    Apps --> Gate
+    Gate -->|yes| Pub
+    Gate -->|no| None
 ```
 
 ### Extended sanitizer qualification
 
-Weekly and manual: production GGPO and every registered test under Linux Clang
-ASan + UBSan, MSVC AddressSanitizer, and Android ASan + UBSan on an x86_64
+Weekly and manual: production GGPO and the registered tests under Linux Clang
+ASan + UBSan (the SDK tree; the Vector War tree is not built with sanitizers),
+MSVC AddressSanitizer, and Android ASan + UBSan on an x86_64
 emulator. Three independent jobs, no aggregate.
 
 ```mermaid
@@ -549,22 +583,36 @@ A reusable workflow (`workflow_call` only), so it has no runs of its own; it
 appears inside each caller as `changes / classify`. It outputs `code=true`
 when the caller's area is affected and the pull request is not stacked on
 another one, always for manual runs, and for pushes to
-`master` unless the pull request already ran the caller in full on the same
-tree. See [Change routing](#change-routing) and
+`master` that change more than documentation, unless the pull request already
+ran the caller in full on the same tree. See [Change routing](#change-routing) and
 [Master runs after a tested merge](#master-runs-after-a-tested-merge).
 
-### Fork owner approval policy
+### Owner approval
 
-Reports the required `Fork owner approval` check on every PR: pull requests by
-the fork owner pass at once; any other author's PR needs the owner's active
-approving review. It re-runs on review submission and dismissal.
+Since the fourth audit pass this is a repository ruleset, not a workflow. The
+`Owner approval` ruleset on `master` requires one approving review from an
+account with write access, which is only the owner, and a push dismisses it,
+so an outside pull request needs a fresh approval after every push. The owner
+(the admin role) may bypass this ruleset when merging a pull request, which
+is how their own pull requests merge: GitHub offers "bypass rules" at the
+merge button. The checks ruleset ([Required checks](#required-checks)) has no
+bypass, so its checks still apply to every pull request.
+
+Before, a workflow (`owner-approval.yml`) reported a required `Fork owner
+approval` check. A pull request runs its own copy of a `pull_request` or
+`pull_request_review` workflow, so it could change that check or add a job of
+the same name that passed; `pull_request_target` would not stop the second.
+The docs also said an approval survived later pushes, while the ruleset
+already dismissed it.
 
 ### Repository rules
 
 Runs every test in [`.github/ci/tests`](../../.github/ci/tests) on every PR,
-documentation-only ones included, with no change routing and no build: the CI
-area rules, the E2E matrix order, the planning-trio structure and
-[`AGENTS.md`](../../AGENTS.md). One job, `Repository rules`, takes seconds.
+documentation-only ones included, with no change routing and no build: every
+rule listed under `ci_area_rules_contract` in
+[Testing](Testing.md#shared-tests), from the CI area rules and the macOS
+runner excuse to the release packaging pins, the workflow-expression scan, the
+planning-trio structure and [`AGENTS.md`](../../AGENTS.md). One job, `Repository rules`, takes seconds.
 The same tests also run in the platform builds as `ci_area_rules_contract`.
 
 ```mermaid
@@ -589,8 +637,8 @@ only to a pull request that is next to merge:
 | --- | --- |
 | Based on `master` | Full |
 | Based on a branch already merged into `master`, or deleted (the one below has just merged and GitHub has not retargeted it yet) | Full |
-| Labelled `ci-full` (read live, so add the label and press **Re-run**) | Full |
-| Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules), [Fork owner approval](#fork-owner-approval-policy) |
+| Labelled `ci-full` (read live, so add the label and press **Re-run all jobs**; **Re-run failed jobs** keeps the classifier's stacked result and stays red) | Full |
+| Any other stacked pull request | Cheap checks only: classifier, aggregate checks, [Repository rules](#repository-rules); the seven required aggregates fail (since audit pass 6) |
 | The check cannot be made (API error) | Full |
 
 ```mermaid
@@ -601,13 +649,32 @@ flowchart TD
     Merged -->|yes| Full
     Merged -->|no| Label{"label ci-full?"}
     Label -->|yes| Full
-    Label -->|no| Cheap(["cheap checks only:<br/>code=false"])
+    Label -->|no| Cheap(["cheap checks only:<br/>code=false, stacked=true;<br/>required aggregates fail"])
 ```
 
-A skipped pull request's aggregate checks pass and the `changes / classify`
-step summary says why. The [Native cross-platform E2E](#native-cross-platform-e2e)
-matrix already starts only for pull requests based on `master`, so a label
-does not add it to a stacked one. NAT traversal, the E2E matrix and
+The `changes / classify` step summary says why a pull request is stacked, and
+the classifier's `stacked` output makes each of the seven required aggregates
+fail with "Stacked pull request: nothing was tested". Nothing is blocked
+while the pull request is stacked, since the rulesets apply to `master` only.
+Before the sixth audit pass those aggregates passed, and the passes still
+counted after a retarget to `master`, so a stacked pull request could merge
+with no build or test run (#90's checks were all green). Since the fifth audit pass the
+[Native cross-platform E2E](#native-cross-platform-e2e) matrix runs on every
+pull request like the other required checks; before, it started only for pull
+requests based on `master`, so a stacked one never reported its required check.
+
+**After a retarget, close and reopen the pull request** (or push to it).
+Changing the base, by hand (`gh pr edit --base master`) or by GitHub when the
+branch below is deleted, starts no workflow: GitHub sends `edited`, which the
+required workflows don't listen to, because a title or description edit sends
+the same event and would cancel running CI and report skipped, passing
+required checks. The runs a reopen starts see the new base and give full CI; until then the
+required checks stay red from the stacked runs.
+[`test_gate_triggers.py`](../../.github/ci/tests/test_gate_triggers.py) keeps
+every required workflow on every pull request and off `edited`, and every
+required aggregate failing while stacked.
+
+NAT traversal, the E2E matrix and
 Infrastructure grant `pull-requests: read` for the label lookup. The rule is
 tested in [`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py).
 
@@ -672,12 +739,32 @@ run's jobs and pass only if every unsuccessful macOS job is one of:
 
 | Job | Excused when |
 | --- | --- |
-| Any job on a `macos-*` runner | It was never acquired: no runner, no steps, and the "not acquired" annotation |
+| Any job on a `macos-*` runner | It was never acquired: no runner, no steps, and the "not acquired" annotation; or, while the run itself was not cancelled, cancelled with no runner and no steps but no annotation (GitHub does not always add it) |
 | A job that needs it | It was skipped because that job was never acquired |
 | The other role of a native E2E pair | Its macOS partner was never acquired, so it failed or timed out waiting |
+| Every macOS pair of the native E2E matrix | The macOS build was never acquired. GitHub then does not expand the pair matrix and reports one skipped job named `macos / ${{ matrix.fixture }} / ...`, so the script takes the pairs from the manifest's list (`MACOS_SCENARIOS` in [`validate_manifest.py`](../../tests/e2e/validate_manifest.py)) instead of from job names (run 50865024688) |
 
-Everything else still fails: a macOS job that ran and failed, a job someone
-cancelled, and a runner shortage on any other platform. A run that passes
+Everything else still fails: a macOS job that got a runner and then failed
+or was cancelled (unless the run was cancelled by hand, below), and a runner
+shortage on any other platform. The aggregate jobs pass `RUN_CANCELLED: ${{ job.status == 'cancelled' }}`
+(status functions such as `cancelled()` are allowed only in `if:`): a
+person cancels the whole run, so a job GitHub cancelled without a runner and
+without the annotation counts as missing only while that is `false` (run
+50642617324 had two such macOS roles).
+
+Since 1.1.0 cancelling the run by hand is the owner's waiver for macOS. Both
+aggregates run their checks on a cancelled run too (`if: always()`), and the
+script finds the cancel in GitHub's annotation on the cancelled jobs, "The run
+was canceled by @irregularthanis"; only the repository owner's cancel counts.
+`cancelled()` can't tell: the aggregate job starts after the cancellation, so
+it is false there (run 51229108503). Every cancelled macOS job is then excused, whether it was queued or running, along with the
+partners and skipped jobs that follow from it. Every other job must still have
+passed. GitHub can only cancel a whole run, so cancel the native E2E run only
+once its non-macOS pairs have finished; a pair still running when you cancel
+fails the gate. The run shows the "macOS not qualified" warning
+([`test_run_cancelled_flag.py`](../../.github/ci/tests/test_run_cancelled_flag.py),
+`CancelledByHand` in
+[`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)). A run that passes
 this way shows a "macOS not qualified" warning, and the E2E manifest lists the
 pairs that did not run under `excused_no_macos_runner`.
 
@@ -694,12 +781,40 @@ The aggregate jobs need `actions: read` (the run's jobs) and `checks: read`
 (their annotations). The rule is tested on recorded job data in
 [`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py).
 
+### Releases without macOS packages
+
+Since 1.1.0 a tag publishes the other platforms when the two macOS package
+jobs ("macOS universal SDK", "macOS Vector War") cannot finish. The publish
+job runs after every package job, finished or not (`if: always()`), and its
+first step passes if every package succeeded; otherwise it runs
+`runner_availability.py --scope release`. That scope uses the same two
+excuses as above, and nothing else:
+
+| A package job that did not succeed | Release |
+| --- | --- |
+| A macOS package that never got a runner | Excused; published without it |
+| A macOS package, when the owner cancelled the run by hand | Excused; published without it |
+| A macOS package that ran and failed, or was cancelled by anyone else | Nothing is published |
+| Any other package, for any reason, including a cancel by hand | Nothing is published |
+
+So when the macOS jobs sit queued, wait until every other package has
+finished, then cancel the run: the publish job still runs and uploads the
+rest. The release text then opens with a line naming what is missing ("Not
+in this release: the macOS SDK and Vector War for macOS"), and the run shows
+a "macOS packages not built" warning. `SHA256SUMS` covers the files that
+were published. The rule is tested in `ReleasePackages` in
+[`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)
+and `PublishWithoutMacOS` in
+[`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py).
+
 The script reads the API through the E2E transport in
 [`rendezvous.py`](../../tests/e2e/rendezvous.py), so it retries GitHub 5xx
 and waits out the repository's shared API rate limit (up to 5 minutes)
 instead of failing the check: it runs when the queue is congested, which is
 when that limit is most likely spent. The macOS aggregate therefore checks
-out `tests/e2e` as well as `.github/ci`.
+out `tests/e2e` as well as `.github/ci`. If listing the run's jobs still
+fails with a 5xx at 100 per page, the script lists them again at 50, then 25:
+run 50642617324 answered 502 at 100 every time and worked at 50.
 
 ## Runners, concurrency and cost
 
@@ -714,8 +829,10 @@ out `tests/e2e` as well as `.github/ci`.
   [Master runs after a tested merge](#master-runs-after-a-tested-merge)).
 - **Superseded runs:** the per-change workflows share one concurrency group
   per pull request, so a new push cancels the previous run. Runs on `master`
-  and manual runs always finish. Deploy and the public game serialize in their
-  own groups and are never cancelled.
+  and manual runs are not cancelled once started. Deploy and the public game
+  serialize in their own groups the same way. A group holds one waiting run:
+  when a newer run joins, GitHub cancels the one still waiting to start, so a
+  quick series of `master` pushes tests the first and the last.
 - **Caps:** the E2E matrices are capped (12 and 4 jobs) so paired roles can't
   deadlock the job limit; the macOS test matrix holds at most four macOS jobs.
 - **Typical wall-clock times** of recent `master` runs, including runner

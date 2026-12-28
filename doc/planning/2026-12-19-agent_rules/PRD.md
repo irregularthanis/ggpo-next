@@ -1,6 +1,6 @@
 # PRD — Rules for agents
 
-Status: In review
+Status: Merged (#53, 2026-12-19)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

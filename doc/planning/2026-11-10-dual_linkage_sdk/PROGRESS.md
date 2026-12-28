@@ -1,6 +1,6 @@
 # PROGRESS — Dual-linkage SDK and CI consolidation
 
-Status: In progress
+Status: Merged (#9, 2026-11-11); open: M4-T04, M6-T04
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

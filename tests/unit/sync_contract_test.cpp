@@ -230,5 +230,49 @@ int main()
       Check(!sync.AddLocalInput(0, input),
             "input is rejected at the prediction threshold");
    }
+
+   // A remote queue disconnected before any of its input arrived (#43): the
+   // session ran on prediction alone up to the barrier, and the backend now
+   // rolls back to frame 0. Frame 0 must still be saved, and the replay must
+   // equal a run where that player was disconnected from the start.
+   memset(&state, 0, sizeof(state));
+   memset(&metrics, 0, sizeof(metrics));
+   memset(status, 0, sizeof(status));
+   status[0].last_frame = -1;
+   status[1].last_frame = -1;
+   config.num_players = 2;
+   config.num_prediction_frames = MAX_PREDICTION_FRAMES;
+   {
+      Sync sync(status);
+      active_sync = &sync;
+      sync.Init(config);
+      TestState reference = { 0, 0 };
+      int frame = 0;
+      for (;;) {
+         input = MakeInput(frame, (unsigned char)(frame + 1));
+         if (!sync.AddLocalInput(0, input)) {
+            break;
+         }
+         sync.SynchronizeInputs(values, (int)sizeof(values));
+         Apply(&state, values[0], values[1]);
+         Apply(&reference, (unsigned char)(frame + 1), 0);
+         sync.IncrementFrame();
+         ++frame;
+      }
+      Check(frame == MAX_PREDICTION_FRAMES,
+            "the barrier stops a session with no remote input");
+
+      status[1].disconnected = 1;
+      status[1].last_frame = -1;
+      sync.AdjustSimulation(0);
+      Check(metrics.loads == 1, "the rollback loads frame 0");
+      Check(metrics.replay_frames == frame,
+            "every frame since frame 0 is replayed");
+      Check(sync.GetFrameCount() == frame, "the replay returns to the barrier");
+      Check(state.frame == reference.frame && state.value == reference.value,
+            "the replay equals a run with the player disconnected from frame 0");
+   }
+   Check(metrics.frees == metrics.saves,
+         "snapshots are released after the disconnect rollback");
    return failures == 0 ? 0 : 1;
 }

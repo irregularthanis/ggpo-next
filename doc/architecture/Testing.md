@@ -158,7 +158,9 @@ flowchart TB
 
 Every platform first has to produce compatible headers, shared/static
 libraries, package metadata and consumer-visible layouts. Every lane builds
-the shared and the static library together. CTest runs the
+the shared and the static library together, except the Android native test
+lanes, which build the static library only (`BUILD_SHARED_LIBS=OFF`; the
+emulator lane builds both). CTest runs the
 suite against the shared library and adds `*_static_synctest_smoke` and
 `*_static_peer_loopback` against the static one. The installed-consumer step
 then proves shared consumers depend on the GGPO runtime and static consumers do
@@ -169,7 +171,7 @@ not (`readelf -d` on Linux; on Windows the static programs run with the SDK's
 | --- | --- | --- |
 | [Windows with MSVC](#windows-with-msvc) | `GGPO.dll`, import/static `.lib`, CMake package | x64/Win32 layouts, exports, frozen baseline compatibility and installed consumers |
 | [Windows with MinGW-w64](#windows-with-mingw-w64) | `libGGPO.dll`, `.dll.a`, static `.a` | x86/x64 exports, no external MinGW runtime DLLs, consumers and MSVC isolation |
-| [Linux](#linux) | `libGGPO.so`, static `.a`, DEB/RPM/tar SDKs | GCC/Clang builds, SONAME/glibc audit, consumers and package layout |
+| [Linux](#linux) | `libGGPO.so`, static `.a`, DEB/RPM/tar SDKs | GCC/Clang builds, SONAME/glibc audit (release: Ubuntu 22.04 image, glibc 2.35 ceiling on the library and on consumers linked to it), consumers and package layout |
 | [macOS](#macos) | Universal (arm64 + x86_64) `libGGPO.dylib`, static `.a` | Every slice records minimum macOS 11.0, unguarded newer APIs fail the build, Mach-O exports |
 | [Android](#android) | Per-ABI `libGGPO.so`, static `.a`, CMake SDK | API-21 ceiling, ELF exports/dependencies, 16 KB alignment, consumers and cross-toolchain rejection |
 
@@ -220,20 +222,33 @@ Actions runs it across this matrix:
 | Win32 | Shared and static | Release | Shipped configuration, 32-bit |
 | x64 | Shared and static | Debug | MSVC debug runtime checks: `/RTC1`, debug heap, checked iterators |
 
+Since 1.1.0 the x64 Release lane also builds a static SDK with
+`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` and links the consumers against it
+with `/MT`; 1.0.0 forced `/MD`, so such a link failed with `LNK2038`.
+
 GGPO's `ASSERT` is unconditional, so additional Debug variants compile the same
 checks as Release; the scheduled MSVC AddressSanitizer lane below covers memory
 errors more thoroughly than the debug runtime.
 
 The final [Windows compatibility verifier](../../scripts/ci/verify_windows_compatibility.ps1)
-builds the frozen Windows baseline and the current candidate. It compares
-exports and layouts, then runs both cross-revision directions: the baseline
-executable with the candidate DLL and the candidate executable with the
-baseline DLL.
+builds the frozen Windows baseline and the current candidate. The packet
+layout must be identical. Exports and the public layout may only grow: every
+frozen line must still be present unchanged, and the new lines are listed in
+the evidence (`final-comparison.json`, `additions`). It then runs both
+cross-revision directions: the baseline executable with the candidate DLL and
+the candidate executable with the baseline DLL.
 
 [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml)
 also builds static GGPO with MSVC `/fsanitize=address` on x64 and runs the full
 Windows CTest suite, weekly and on demand. [`appveyor.yml`](../../appveyor.yml)
 runs CTest and captures evidence for its existing x64 Windows builds.
+
+The Windows workflow's GCC and Clang portable-header jobs (`portable-header`,
+run on Linux) also compile the public C11 and C++98
+consumers without linking an SDK. These remain header-portability gates.
+The Clang C++ gate suppresses only `-Wextern-c-compat`: C requires the documented
+one-byte `GGPOPlayer.local` placeholder while C++ retains the frozen empty-member
+Windows ABI. All other pedantic diagnostics remain errors.
 
 #### MSVC: frozen baseline
 
@@ -258,7 +273,9 @@ protocol-version compatibility; those require separate execution tests.
 #### MinGW: registered tests
 
 Runs every [shared test](#shared-tests) with the `windows_` prefix, except
-the two headless Vector War tests: MinGW builds neither Vector War's Win32/GDI
+the three headless Vector War tests (`vectorwar_headless_loopback`,
+`vectorwar_matchmaking_loopback`, `vectorwar_headless_negative_contracts`):
+MinGW builds neither Vector War's Win32/GDI
 frontend nor its headless app. Exports and runtime imports are checked in the
 [CI lane](#mingw-ci-lanes).
 
@@ -299,8 +316,9 @@ are identical on LP64; see the
 
 | Test | Code | What it tests |
 | --- | --- | --- |
-| `linux_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) |
+| `linux_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) and no C++-mangled global `ggpo_*` function (since 1.1.0) |
 | `linux_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | SDL2 frontend with `SDL_VIDEODRIVER=dummy`: bounds, input, renderer, the start screen driven with synthetic input, and the legend swatch color read back |
+| `linux_vectorwar_frontend_smoke` | `VectorWar --frontend-smoke` | The SDL app opens and closes its window and renderer (`SDL_VIDEODRIVER=dummy`) |
 
 #### Linux: run locally
 
@@ -318,24 +336,46 @@ python3 scripts/linux/build_in_container.py --compiler clang --library static \
 builds [`docker/linux/Dockerfile`](../../docker/linux/Dockerfile), then runs the
 GCC and Clang lanes inside that image, each building both libraries. Each lane runs CTest,
 installs the SDK, builds and executes external C11/C++98 consumers, and audits
-the installed Linux library.
+the installed Linux library. Since 1.1.0 the audit
+([`audit_linux_sdk.py`](../../scripts/ci/audit_linux_sdk.py)) also fails when
+the library exports anything but `ggpo_*` functions or is built for another
+architecture than the host's. The GCC lane's packages put the RPM's library in
+`/usr/lib64`, and the lane installs that RPM with `dnf` in a `fedora:42`
+container, where `ldconfig` must find `libGGPO.so.1` in `/usr/lib64` (1.0.0's
+`/usr/lib` copy is not on that loader's path).
 
 Those lanes build the library without Vector War, so each lane then configures
 a second tree with `GGPO_BUILD_VECTORWAR=ON` (SDL2 from the image) and runs
-`ctest -R 'gui_host_contract|legend_contract|start_form_contract'`; this is
-where `linux_vectorwar_gui_host_contract` runs in CI.
+the tests only that tree registers (`VECTORWAR_TREE_TESTS` in
+[`build_in_container.py`](../../scripts/linux/build_in_container.py)): the
+GUI host, legend and start-form contracts, `linux_vectorwar_frontend_smoke`,
+and, since 1.1.0, the headless `vectorwar_headless_loopback`,
+`vectorwar_matchmaking_loopback` and `vectorwar_headless_negative_contracts`,
+which the Linux lanes did not run before.
 
 [`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml)
 runs manually and weekly. It uses the same image to instrument production GGPO,
-all registered tests, and installed static-library consumers with Clang ASan and
-UBSan.
+the registered tests of the SDK tree, and installed static-library consumers
+with Clang ASan and UBSan. The Vector War tree tests (headless and matchmaking
+loopback, GUI host, frontend smoke) are not built with sanitizers
+([`build_in_container.py`](../../scripts/linux/build_in_container.py) skips
+that tree under `--sanitizers`).
 Sanitizer findings fail immediately and the workflow retains CTest evidence.
-
-The GCC and Clang portable-header jobs also compile the public C11 and C++98
-consumers without linking an SDK. These remain header-portability gates.
-The Clang C++ gate suppresses only `-Wextern-c-compat`: C requires the documented
-one-byte `GGPOPlayer.local` placeholder while C++ retains the frozen empty-member
-Windows ABI. All other pedantic diagnostics remain errors.
+On Linux the script sets `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1` and
+`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`; the Windows MSVC job sets
+`ASAN_OPTIONS=halt_on_error=1:detect_stack_use_after_return=1`. Since 1.1.0 the
+Android job sets `ASAN_OPTIONS=halt_on_error=1` and the Linux `UBSAN_OPTIONS`,
+and [`run_on_device.py`](../../tests/android/run_on_device.py) forwards both to
+the device, so an Android UBSan finding fails its test too. It leaves out
+`detect_leaks`: LLVM builds no LeakSanitizer into Android runtimes for API
+levels below 28, and `detect_leaks=1` there aborts every process at startup.
+A sanitizer build
+configured by hand needs the same variables: without them UBSan prints its
+finding and carries on, the test still passes, and CTest hides the output.
+A test that passes on a `PASS_REGULAR_EXPRESSION` ignores its exit status, so
+each such test also sets a `FAIL_REGULAR_EXPRESSION` for sanitizer reports
+(`GGPO_SANITIZER_FAIL_REGEX` in [`tests/CMakeLists.txt`](../../tests/CMakeLists.txt));
+a report printed after the pass line still fails it.
 
 ### macOS
 
@@ -358,8 +398,7 @@ Runs every [shared test](#shared-tests) with the `macos_` prefix, plus:
 
 | Test | Code | What it tests |
 | --- | --- | --- |
-| `macos_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | `libGGPO.dylib` exports exactly the frozen `ggpo_*` symbols (Mach-O names without the leading underscore) |
-
+| `macos_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | `libGGPO.dylib` exports exactly the frozen `ggpo_*` symbols (Mach-O names without the leading underscore) and no C++-mangled global `ggpo_*` function (since 1.1.0) |
 | `macos_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | The app's SDL2 frontend on the dummy driver: bounds, renderer, input, clock, start screen and legend |
 | `macos_vectorwar_frontend_smoke` | `VectorWar.app --frontend-smoke` | The real app bundle opens and closes its SDL window and renderer |
 
@@ -414,12 +453,12 @@ The Android contract separates CPU ABI, device API level, and NDK revision:
 | API level | API 21 and API 35 x86_64 emulators | API 21 remains the supported floor; API 35 represents a current Android runtime |
 | Native execution | 64-bit ARM, 32-bit ARM, and x86_64 runners | Static test fixtures execute for every packaged ABI without substituting a cross-compile-only result; armeabi-v7a falls back to qemu-user on arm64 machines without 32-bit ARM support |
 | APK | One APK containing all three ABIs | Launcher, SDL frontend, native library loading, and frontend-ready marker on API 21 and API 35 |
-| NDK revision | Runner-provided `ANDROID_NDK_LATEST_HOME` | The exact revision is printed into CI evidence; no older-NDK matrix or promise exists |
+| NDK revision | Release SDK: pinned r27 LTS (`release-packages.yml`); other lanes: runner-provided `ANDROID_NDK_LATEST_HOME` | The release records the revision in `TOOLCHAIN.txt` and builds installed consumers for every ABI with it; other lanes print the exact revision into CI evidence; NDKs older than r27 are not promised |
 
 An “older Android” result refers to the API 21 runtime and imported-symbol
 ceiling, not to compiling with an older NDK. The public multi-platform game
-uses the `arm64-v8a` headless peer; the broader Android workflow qualifies the
-other packaged ABIs.
+uses an `x86_64` headless peer, linked dynamically against bionic, on an
+API 35 emulator; the broader Android workflow qualifies the packaged ABIs.
 
 #### Android: registered tests
 
@@ -435,7 +474,7 @@ packaged app.
 
 | Test | Code | What it tests |
 | --- | --- | --- |
-| `android_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) |
+| `android_exports` | [`check_exports.py`](../../tests/baseline/linux/check_exports.py), [`exports.txt`](../../tests/baseline/linux/exports.txt) | The shared library exports exactly the frozen `ggpo_*` symbols (shared builds) and no C++-mangled global `ggpo_*` function (since 1.1.0) |
 | `android_vectorwar_gui_host_contract` | [`sdl_host_contract_test.cpp`](../../tests/vectorwar/sdl_host_contract_test.cpp) | The APK's SDL2 frontend on the dummy driver: bounds, renderer, input, clock, start screen and legend |
 
 #### Android: run locally
@@ -456,8 +495,9 @@ ctest --test-dir build/emu --output-on-failure --timeout 300
 
 [`android-compatibility.yml`](../../.github/workflows/android-compatibility.yml)
 builds all three ABIs, runs static fixtures natively on matching Linux runners,
-runs the full suite on API 21 and API 35 x86_64 emulators, and runs ASan+UBSan
-on an x86_64 emulator.
+and runs the full suite on API 21 and API 35 x86_64 emulators. ASan+UBSan on an
+x86_64 emulator runs weekly in
+[`sanitizer-qualification.yml`](../../.github/workflows/sanitizer-qualification.yml).
 
 armeabi-v7a runs on the `ubuntu-24.04-arm` label, but not every machine behind
 it executes 32-bit ARM: on those, every test fails at launch with "Exec format
@@ -467,13 +507,23 @@ registers `qemu-arm` with `binfmt_misc`, so CTest and the Python harnesses run
 the same binaries under emulation unchanged. The job logs `mode=native` or
 `mode=qemu`, with an "armeabi-v7a under qemu" notice for the latter.
 
+On some of those machines qemu cannot help: qemu-arm passes bionic's startup
+`personality(PER_LINUX32)` call to a kernel without AArch32, which rejects it,
+so every binary aborts ("error setting PER_LINUX32 personality"). The probe
+therefore must not crash under qemu either; if it does, the probe step fails
+with that output instead of reporting `mode=qemu`, and a re-run (on another
+machine) is the remedy. Runs 50582817838, 50585498762, 50588801900 and
+50638656722 hit this before the check existed.
+
 ```mermaid
 flowchart LR
     Probe["Start one<br/>armeabi-v7a binary"] --> Q{"Exec format<br/>error?"}
     Q -->|no| Native(["mode=native:<br/>CTest as before"])
     Q -->|yes| Qemu["Install qemu-user-static,<br/>register qemu-arm"] --> Again{"Starts now?"}
-    Again -->|yes| Emu(["mode=qemu:<br/>CTest unchanged"])
-    Again -->|no| Fail(["Fail"])
+    Again -->|yes| Crash{"Crashes?"}
+    Crash -->|no| Emu(["mode=qemu:<br/>CTest unchanged"])
+    Crash -->|"yes (no AArch32)"| Fail
+    Again -->|no| Fail(["Fail: re-run"])
 ```
 
 The APK job also compiles the launcher's
@@ -500,7 +550,10 @@ API 35, then waits for the application's explicit frontend-ready log marker.
 ### Shared tests
 
 Every platform runs these tests from the same source. The platform sections
-list only what a platform adds or skips.
+list only what a platform adds or skips. GGPO and every test compile as
+gnu++98 (`CMAKE_CXX_STANDARD 98` in
+[`properties.cmake`](../../src/cmake/properties.cmake)), so tests cannot use
+C++11 features such as `alignas`.
 
 **Platform-prefixed:** one copy per platform, named `windows_`, `linux_`, `macos_` or
 `android_` (MinGW uses `windows_`). The `static_` rows need a build with both
@@ -512,13 +565,24 @@ libraries, which is the default.
 | `<platform>_packet_layout` | [`packet_layout.cpp`](../../tests/baseline/windows/packet_layout.cpp) | Packed `UdpMsg` wire layout and packet sizes are byte-identical |
 | `<platform>_synctest_smoke` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp) | Local rollback: save, load and replay converge to the reference state |
 | `confirmed_input_contract` | [confirmed_input.cpp](../../tests/smoke/confirmed_input.cpp) | Two real loopback sessions, forced rollback, exact confirmed inputs, simulated late readers and recovery |
+| `confirmed_input_limits` | [confirmed_input_limits_test.cpp](../../tests/unit/confirmed_input_limits_test.cpp) | Unreleased PR #67 on 1.1.0: 1–18 byte input boundaries, up to 4 players, fixed delays 0/3, full composite bytes and ordered future confirmation |
 | `<platform>_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two processes play 180 frames over real UDP and finish with equal checksums |
 | `<platform>_peer_schema2_loopback` | [`run_schema2_loopback.py`](../../tests/e2e/run_schema2_loopback.py) | The cross-platform result schema and completion barrier, run locally |
 | `<platform>_peer_negative_contracts` | [`peer_runner_negative.py`](../../tests/smoke/peer_runner_negative.py) | The peer runner rejects startup failure, timeout, divergence and dirty shutdown |
-| `embedder_contract_harness` | [`test_embedder_contracts.py`](../../tests/smoke/test_embedder_contracts.py) | The [embedder contracts](#embedder-contracts) harness prints each run's output and results whenever an outcome differs from the expected one, and only then (peers stubbed) |
 | `<platform>_embedder_close-notice` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer closes its session; how soon the other one reports the disconnect ([embedder contracts](#embedder-contracts)) |
-| `<platform>_embedder_delay-increase` ³ | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
-| `<platform>_embedder_synctest-mismatch` ³ | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
+| `<platform>_embedder_delay-increase` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | One peer raises its frame delay mid-session; both must finish with equal checksums |
+| `<platform>_embedder_max-delay-raise` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) (app peer build) | Audit pass 4: with the ceiling at `GGPO_MAX_FRAME_DELAY`, one peer raises its delay from 0 to 60 mid-session; both must finish with equal checksums |
+| `<platform>_embedder_synctest-mismatch` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | A forced SyncTest checksum mismatch: reported, the session runs on, and what it writes to `synclogs/` |
+| `<platform>_embedder_app-messages` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | Two peers exchange application messages: each arrives from the right player with the right content, the checksum equals a run without messages, and nothing gets through when one side leaves them off |
+| `<platform>_embedder_no-input-disconnect` | [`embedder_contracts.py`](../../tests/smoke/embedder_contracts.py), [`peer_smoke.cpp`](../../tests/smoke/peer_smoke.cpp) | A peer leaves after the handshake, before its first input (timeout, goodbye, `ggpo_disconnect_player`); the other reports one disconnect, plays on alone and matches a reference with that player disconnected from frame 0 (#43) |
+| `<platform>_synctest_logging_opt_in` | [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | With `ggpo_set_synctest_logging` on (`GGPO_SMOKE_SYNCTEST_LOGS=1`), SyncTest still writes its `synclogs/` files |
+| `<platform>_synctest_log_lines` | [`synctest_log.cpp`](../../tests/smoke/synctest_log.cpp) | Since 1.1.0: with logging on, a `ggpo_log` line written during frame 5 is in `synclogs/log-0005-original.log`; the first mismatch message names the frame in `first_mismatch_frame`; no mismatched frame is printed as matching (`FAIL_REGULAR_EXPRESSION`) |
+| `<platform>_spectator_host_close`, `<platform>_spectator_host_silent` | [`spectator_smoke.cpp`](../../tests/smoke/spectator_smoke.cpp) | Since 1.1.0, in one process over loopback: a spectator follows a host for 60 frames, then reports `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` within 1 s of the host closing (the goodbye), or after the 5 s timeout, not before 4 s, when the host goes silent. Its two ports come from the test's base and the process id, so concurrent runs don't share them |
+| `<platform>_native_receive_contract` | [`native_receive_test.cpp`](../../tests/platform/native_receive_test.cpp) | A send to a closed port does not fail the next receive on the native adapter |
+| `<platform>_native_assert_suppressed` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | A failed `ASSERT` on the native adapter with a handler that takes over: exit status 1; the stderr line on POSIX, none on Windows |
+| `<platform>_native_assert_default` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | POSIX only (on Windows it would open the message box): no handler, the stderr line, exit status 1 |
+| `<platform>_native_assert_debugger_wait` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`native_assert_test.cpp`](../../tests/platform/native_assert_test.cpp) | POSIX only: with `ggpo.debugger.wait=1` the process stops itself (`SIGSTOP`) after the stderr line even though the handler took over, and exits with status 1 after `SIGCONT`. Skipped under the Android device launcher |
+| `<platform>_synctest_mismatch_trace` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`synctest_mismatch.cpp`](../../tests/smoke/synctest_mismatch.cpp) | Mismatches with a handler that takes over: the stderr line on POSIX, none on Windows; the run completes with status 0 |
 | `<platform>_static_synctest_smoke` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp) | SyncTest again, linked to the static library |
 | `<platform>_static_peer_loopback` | [`run_peer_smoke.py`](../../tests/smoke/run_peer_smoke.py) | Peer loopback again, linked to the static library |
 | `<platform>_platform_conformance` | [`platform_conformance_test.cpp`](../../tests/platform/conformance/platform_conformance_test.cpp) | The native OS adapter: clock, waits, config, endpoints, UDP lifecycle |
@@ -528,45 +592,58 @@ libraries, which is the default.
 
 | Test | Code | What it tests |
 | --- | --- | --- |
+| `embedder_contract_harness` | [`test_embedder_contracts.py`](../../tests/smoke/test_embedder_contracts.py) | The [embedder contracts](#embedder-contracts) harness prints each run's output and results whenever an outcome differs from the expected one, and only then (peers stubbed) |
 | `cross_host_result_contract` | [`test_result_schema.py`](../../tests/e2e/test_result_schema.py) | E2E result schema and the independent state oracle |
 | `cross_host_orchestration_contract` | [`test_orchestration.py`](../../tests/e2e/test_orchestration.py) | E2E matrix completeness and control-request authentication |
 | `cross_host_rendezvous_contract` | [`test_rendezvous.py`](../../tests/e2e/test_rendezvous.py) | E2E rendezvous record fails closed on stale or duplicate data; discovery backs off, and a rate-limited request waits for the reset within a bounded budget |
-| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
+| `cross_host_rendezvous_cleanup_contract` | [`test_rendezvous_cleanup.py`](../../tests/e2e/test_rendezvous_cleanup.py) | The end-of-run cleanup removes exactly this run's rendezvous deployments |
+| `ci_area_rules_contract` | [`.github/ci/tests`](../../.github/ci/tests) | Repository rules: which workflows a changed path runs ([`test_affected_areas.py`](../../.github/ci/tests/test_affected_areas.py)), the E2E matrix order, the partner waits and the one Intel role in each macOS–macOS pair ([`test_e2e_matrix.py`](../../.github/ci/tests/test_e2e_matrix.py)), which macOS failures a missing runner excuses, in the checks and in a release ([`test_runner_availability.py`](../../.github/ci/tests/test_runner_availability.py)), the armeabi-v7a qemu fallback ([`test_arm32_exec.py`](../../.github/ci/tests/test_arm32_exec.py)), the manual macOS network diagnostics ([`test_macos_network_diagnostics.py`](../../.github/ci/tests/test_macos_network_diagnostics.py)), when a `master` push skips a workflow its pull request already ran on the same tree ([`test_tested_merge.py`](../../.github/ci/tests/test_tested_merge.py)), which pull requests in a stack get full CI ([`test_stack_scope.py`](../../.github/ci/tests/test_stack_scope.py)), the release packaging pins (Ubuntu 22.04 image, glibc 2.35 ceiling, NDK r27) and a tag publishing without excused macOS packages ([`test_release_packaging.py`](../../.github/ci/tests/test_release_packaging.py)), CTest labels on every fixed-name and platform-prefixed test ([`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py)), the Infrastructure push filter covering the public game's build ([`test_infrastructure_paths.py`](../../.github/ci/tests/test_infrastructure_paths.py)), every SDL2 download checking the pinned checksum ([`test_sdl2_pin.py`](../../.github/ci/tests/test_sdl2_pin.py)), the Android sanitizer options and their forwarding to the device ([`test_android_sanitizer_options.py`](../../.github/ci/tests/test_android_sanitizer_options.py)), status functions only in `if:` in every workflow ([`test_workflow_expressions.py`](../../.github/ci/tests/test_workflow_expressions.py)), the rendezvous cleanup running on cancellation without failing its job ([`test_rendezvous_cleanup_steps.py`](../../.github/ci/tests/test_rendezvous_cleanup_steps.py)), the platform peer timeouts for the schema 2 loopback ([`test_peer_timeouts.py`](../../.github/ci/tests/test_peer_timeouts.py)), the client, server and deployed matchmaking port agreeing ([`test_matchmaking_port.py`](../../.github/ci/tests/test_matchmaking_port.py)), a time limit on every macOS job ([`test_macos_timeouts.py`](../../.github/ci/tests/test_macos_timeouts.py)), the DEB's `libc6` minimum against the library and the ceiling ([`test_deb_glibc.py`](../../.github/ci/tests/test_deb_glibc.py)), the E2E manifest count and the guides' Android and RPM install paths against the code ([`test_doc_facts.py`](../../.github/ci/tests/test_doc_facts.py)), every required workflow running on every pull request and not on edits ([`test_gate_triggers.py`](../../.github/ci/tests/test_gate_triggers.py)), the release version in the guides' file names, the release notes' first section and its upgrade links, and the Linux baseline's export count ([`test_release_version.py`](../../.github/ci/tests/test_release_version.py)), both macOS aggregates waiving a run cancelled by hand ([`test_run_cancelled_flag.py`](../../.github/ci/tests/test_run_cancelled_flag.py)), the public game's Android library check and the Linux lanes running the suite once ([`test_ci_checks_fail.py`](../../.github/ci/tests/test_ci_checks_fail.py)), and the planning-trio structure and [`AGENTS.md`](../../AGENTS.md) ([`test_planning_trios.py`](../../.github/ci/tests/test_planning_trios.py)). Also run on every PR, without a build, by [Repository rules](CIWorkflows.md#repository-rules) |
 | `public_multiplatform_game_contract` | [`test_public_multiplatform_game.py`](../../tests/e2e/test_public_multiplatform_game.py) | Public multi-platform game harness: server parsing, peer command line, and the validator that decides whether the live match converged |
 | `fake_platform_synctest` | [`synctest_smoke.cpp`](../../tests/smoke/synctest_smoke.cpp), [`platform_fake.cpp`](../../tests/platform/fake/platform_fake.cpp) | Production rollback core runs with no OS adapter at all |
 | `fake_platform_contract` | [`platform_fake_test.cpp`](../../tests/platform/fake/platform_fake_test.cpp) | The deterministic fake adapter itself: virtual time, fallbacks, failures |
-| `input_queue_contract` | [`input_queue_test.cpp`](../../tests/unit/input_queue_test.cpp) | Input prediction, confirmation and frame delay |
-| `sync_contract` | [`sync_contract_test.cpp`](../../tests/unit/sync_contract_test.cpp) | Rollback bookkeeping: save, load and replay windows |
+| `input_queue_contract` | [`input_queue_test.cpp`](../../tests/unit/input_queue_test.cpp) | Input prediction, confirmation and frame delay, including padding frames when the delay goes up mid-session |
+| `sync_contract` | [`sync_contract_test.cpp`](../../tests/unit/sync_contract_test.cpp) | Rollback bookkeeping: save, load and replay windows; a rollback to frame 0 after a start on prediction alone, as when a player is disconnected before any input (#43) |
 | `timesync_contract` | [`timesync_test.cpp`](../../tests/unit/timesync_test.cpp) | Frame-advantage estimation and recommended waits |
 | `core_utilities_contract` | [`core_utilities_test.cpp`](../../tests/unit/core_utilities_test.cpp) | Ring buffer, static buffer and bit-vector encoding |
-| `protocol_contract` | [`protocol_test.cpp`](../../tests/unit/protocol_test.cpp) | Packet validation: exact sizes, truncated, trailing or unknown messages |
+| `protocol_contract` | [`protocol_test.cpp`](../../tests/unit/protocol_test.cpp) | Packet validation: exact sizes, truncated, trailing or unknown messages; a new message starts zeroed, so unused fields carry no heap bytes (since 1.1.0) |
+| `diagnostics_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | Send and receive failures reach the diagnostic handler, rate-limited per kind |
+| `diagnostics_assert_suppressed_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a non-zero return skips the default UI |
+| `diagnostics_assert_default_contract` | [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | An assertion calls the handler once; a zero return keeps the default UI |
+| `diagnostics_assert_suppressed_exit`, `diagnostics_assert_default_exit` | [`assertion_process.py`](../../tests/contract/assertion_process.py), [`diagnostics_contract_test.cpp`](../../tests/contract/diagnostics_contract_test.cpp) | The same two cases: the platform reports the assertion once either way, and the process exits with status 1 |
+| `goodbye_contract` | [`goodbye_test.cpp`](../../tests/unit/goodbye_test.cpp) | Closing a running endpoint sends exactly three `Input` messages with `disconnect_requested` set, each with its own sequence number, then nothing |
+| `app_message_contract` | [`app_message_test.cpp`](../../tests/unit/app_message_test.cpp) | The type-8 bytes on the wire, rejection of malformed packets, per-player enabling and the 16-message queue |
+| `app_message_api_contract` | [`app_message_api_test.cpp`](../../tests/contract/app_message_api_test.cpp) | Every error code the application-message API documents; since 1.1.0 a remote player who left stays `NOT_SYNCHRONIZED`, also after the shutdown timer |
+| `robustness_contract` | [`robustness_test.cpp`](../../tests/unit/robustness_test.cpp) | Since 1.1.0: `Input` packets with a bad input size, a bit past the input size, a stream cut inside an entry or a frame past the next one are dropped whole, while a connected status that goes backwards keeps the packet's input; a peer that stops acknowledging is disconnected once instead of filling the unacknowledged history; the disconnect timeout across the 32-bit clock wrap; no interrupted event when the notice is due at the timeout. Audit pass 3 adds: a disconnected player's lowered last frame is kept (`status`); a first frame above `GGPO_MAX_FRAME_DELAY` or at 0xFFFFFFFF is dropped (`first-frame`); input of another size than the backend's is dropped (`size`); input before the endpoint synchronizes is dropped and taken once resent (`syncing`); 70 new frames in one packet are queued in two parts (`flood`); noisy 18-byte frames are split over packets that stay under `MAX_COMPRESSED_BITS` and decode (`sender`). Audit pass 4 adds: a goodbye while synchronizing disconnects the endpoint once (`goodbye-syncing`), and a second, lower disconnect report for one player re-simulates without a second `DISCONNECTED_FROM_PEER` (`disconnect-once`). Audit pass 5 adds: a goodbye while synchronizing with the peer's real magic number, learned from its `SyncReply`, and one with another magic still rejected (`goodbye-magic`); a disconnect handled in the same poll as a misprediction at an earlier frame re-simulates from that frame, with no assertion and the peer's real inputs replayed (`disconnect-rollback`); local input for a remote player's handle refused (`local-input-handle`); and, for spectator frames a peer never sent, the input the host's game ran with instead of uninitialized bytes: the peer's last input, or zeros if it sent none (`spectator-gap`; pass 5 sent zeros, corrected in pass 6). A section name (`input`, `queue`, `wrap`, `notify`, `status`, `first-frame`, `size`, `syncing`, `flood`, `sender`, `goodbye-syncing`, `disconnect-once`, `goodbye-magic`, `disconnect-rollback`, `local-input-handle`, `spectator-gap`) runs one case; an unknown name fails |
+| `udp_receive_contract` | [`udp_receive_test.cpp`](../../tests/unit/udp_receive_test.cpp) | A failed receive skips one datagram and the loop keeps reading, bounded per poll |
 | `udp_send_contract` | [`udp_send_test.cpp`](../../tests/unit/udp_send_test.cpp) | A failed UDP send (would block or error) is logged and dropped, never an assertion |
-| `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 public entry points: construction, lifecycle, null guards, config, logging |
+| `public_api_contract` | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | All 16 original public entry points: construction, lifecycle, null guards, config, logging; since 1.1.0 the input-size limits (18 bytes per player in P2P, `input_size × num_players` for SyncTest, spectating and spectators), the `num_players` and SyncTest `frames` ranges, null and wrong-size input buffers, a negative frame delay, a SyncTest whose saves fail on frames it never loads, and a frame counted once when it mismatches twice; the frame delay limits, `ggpo_set_max_frame_delay` and a remote handle (`frame-delay`), `GGPO_MAX_SPECTATORS` spectators and a rejected 33rd (`spectators`), a NULL SyncTest input (`synctest-null`), and a frame delay refused for a slot not added yet, which then does not hold a lower maximum up (`delay-handle`, audit pass 4). A section name (`limits`, `inputs`, `failed-save`, `count-frames`, `frame-delay`, `spectators`, `synctest-null`, `delay-handle`) runs one of the 1.1.0 cases; an unknown name fails |
+| `default_build_type_contract` | [`default_build_type.py`](../../tests/contract/default_build_type.py) | Since 1.1.0 a single-config configure without `CMAKE_BUILD_TYPE` is `Release`; multi-config generators keep none (native builds only) |
+| `cmake_<section>_contract` | [`cmake_contract.py`](../../tests/contract/cmake_contract.py) | Since 1.1.0, one test per section (native builds only): `embed`, a parent project's `add_subdirectory` keeps its build type, configuration types, CPack name and tests, gets no GGPO install rules, and links `GGPO::GGPO`; `shared-libs`, setting, flipping and removing `BUILD_SHARED_LIBS` in one build directory resets the flavors, and an explicit `GGPO_BUILD_STATIC=OFF` stays; since audit pass 4, the reset also wins over a `GGPO_BUILD_SHARED` passed in the same configure, and a later configure changes it; `sdk-off` (not on MinGW, which has no Vector War), `GGPO_BUILD_SDK=OFF` builds the headless Vector War against an installed SDK; `check-deps`, `ggpo_check` depends on every program a registered test runs (from `--graphviz`, CMake 3.17+); `embed-mt` (MSVC only, audit pass 4), a parent with `CMAKE_MSVC_RUNTIME_LIBRARY` on the static runtime embeds static GGPO, whose projects use that runtime, and links; `python` (audit pass 4), a `PYTHON_EXECUTABLE` passed in is what CTest runs, so the macOS Intel test runners find their own Python; `test-tools` (since #98), the `GGPO_TEST_CMAKE`, `GGPO_TEST_C_COMPILER` and `GGPO_TEST_CXX_COMPILER` passed in are what the build contracts run, for the same runners; `embed-output` (audit pass 5), a Release parent with output directories of its own finds embedded shared GGPO in them; `embed-tests` (audit pass 6), a parent with none that turns on GGPO's tests gets the shared library and the test programs in one directory, in Release and (since the review of #93) RelWithDebInfo. Each failed on the CMake files before 1.1.0's build fixes |
 | `fake_platform_conformance` | [`platform_conformance_test.cpp`](../../tests/platform/conformance/platform_conformance_test.cpp) | The shared adapter conformance contract against the fake adapter |
 | `vectorwar_state_contract` | [`gamestate_contract_test.cpp`](../../tests/vectorwar/gamestate_contract_test.cpp) | Vector War simulation hits the canonical checkpoints over 180 frames |
 | `vectorwar_gameplay_contract` | [`gameplay_determinism_test.cpp`](../../tests/vectorwar/gameplay_determinism_test.cpp) | Vector War starts and initialization are identical on every platform |
 | `vectorwar_legend_contract` | [`legend_contract_test.cpp`](../../tests/vectorwar/legend_contract_test.cpp) | Legend rows (`P2 Android direct`), platform numbering shared with the wire protocol, player colors and the bitmap font |
-| `vectorwar_start_form_contract` | [`start_form_contract_test.cpp`](../../tests/vectorwar/start_form_contract_test.cpp) | Start-screen fields become the same arguments as the command line, with one error message per bad field |
+| `vectorwar_start_form_contract` | [`start_form_contract_test.cpp`](../../tests/vectorwar/start_form_contract_test.cpp) | Start-screen fields become the same arguments as the command line, with one error message per bad field; the command lines' player (1-4) and spectator (up to 32) bounds; since audit pass 4, the shared command-line parser: ports 1 to 65535, `HOST:PORT`, `spectate` in any case, and spectating 3 or 4 players; since audit pass 5, the matchmade sync deadline (15 s without `RUNNING`, across the clock wrap) and its message |
+| `vectorwar_path_proxy_contract` ² | [`path_proxy_contract_test.cpp`](../../tests/vectorwar/path_proxy_contract_test.cpp) | Audit pass 5: data from a LAN address two players advertise reaches GGPO from the loopback endpoint of the player validated there (loopback sockets, no server) |
+| `vectorwar_ready_file_contract` | [`ready_file_contract_test.cpp`](../../tests/vectorwar/ready_file_contract_test.cpp) | Audit pass 4: the headless ready file (`vw_ready_file.h`) is written when settled, removed when not, retries a failed write or removal, and ends the run only after 2 s of failures |
 | `vectorwar_headless_loopback` ¹ | [`run_headless_loopback.py`](../../tests/vectorwar/run_headless_loopback.py) | Two headless Vector War processes converge over UDP with rollback |
-| `vectorwar_headless_negative_contracts` ¹ | [`headless_negative.py`](../../tests/vectorwar/headless_negative.py) | The Vector War runner rejects controlled failures |
-| `matchmaking_server_contract` | [`services/matchmaking/tests`](../../services/matchmaking/tests) | Lobby and relay server: protocol v2/v3 and shared vectors, lobbies, relay forwarding, hole-punching candidates, expiry, rate limits, real sockets on loopback |
+| `vectorwar_headless_negative_contracts` ¹ | [`headless_negative.py`](../../tests/vectorwar/headless_negative.py) | The Vector War runner rejects controlled failures, ports above 65535, and reports a ready file it cannot write |
+| `matchmaking_server_contract` | [`services/matchmaking/tests`](../../services/matchmaking/tests) | Lobby and relay server: protocol v2/v3 and shared vectors, lobbies, `LEAVE`, relay forwarding, hole-punching candidates, expiry, rate limits per client and per IP, flood cost, real sockets on loopback; since audit pass 4, a limited `JOIN` keeps a player waiting, no empty groups, relay busy to the sender only, a `JOIN` after its `LEAVE` ignored, and `WAITING` counting fresh members |
 | `vectorwar_matchmaking_server_start` | [`test_matchmaking_server.py`](../../tests/vectorwar/test_matchmaking_server.py), [`matchmaking_server.py`](../../tests/vectorwar/matchmaking_server.py) | The loopback tests start the real server on free contiguous ports and only once it listens; a taken relay port restarts it on new ports; a silent or exiting server fails with its output |
 | `vectorwar_net_contract` | [`net_contract_test.cpp`](../../tests/vectorwar/net_contract_test.cpp), [`gen_net_vectors.py`](../../tests/vectorwar/gen_net_vectors.py) | Vector War's matchmaking codec against the server's shared vectors, SipHash, probe authentication, and the path selector on a fake clock |
-| `vectorwar_net_proxy_loopback` ² | [`run_proxy_loopback.py`](../../tests/vectorwar/run_proxy_loopback.py), [`net_proxy_tool.cpp`](../../tests/vectorwar/net_proxy_tool.cpp) | Real server and one path proxy per player: 2 and 3 players switch to direct with data flowing; relay-only stays on the relay; an unreachable server and a user cancel end matchmaking with a clear error |
+| `vectorwar_net_proxy_loopback` ² | [`run_proxy_loopback.py`](../../tests/vectorwar/run_proxy_loopback.py), [`net_proxy_tool.cpp`](../../tests/vectorwar/net_proxy_tool.cpp) | Real server and one path proxy per player: 2 and 3 players switch to direct with data flowing; relay-only stays on the relay; an unreachable server and a user cancel end matchmaking with a clear error; against a scripted lobby, server full, rate limiting, relay busy (audit pass 4), a wrong group size and a cancel while binding, each sending `LEAVE`; a clock finer than 2 ms |
 | `vectorwar_matchmaking_loopback` ¹ ² | [`run_matchmaking_loopback.py`](../../tests/vectorwar/run_matchmaking_loopback.py) | Real server and real Vector War sessions: 2, 3 and 4 players with every pair direct, a 3-player stall round (one player frozen with SIGSTOP for 1.5 s; every pair must recover to direct; POSIX only), 2 players relay-only; every group converges and two players reach the portable frozen checksum |
 
 ¹ Needs the headless Vector War app, which MinGW does not build.
 ² Native builds only (Linux, Windows MSVC, MinGW, macOS): a cross-compiled Android test
 cannot reach the build host's loopback server.
-³ Not on Windows yet: on the unfixed code the failure stops in a modal
-assertion dialog. Each joins the Windows lanes with its fix.
 
 ### Coverage map
 
 | Layer | Contract | Source | Runs against |
 | --- | --- | --- | --- |
 | Public ABI | Public sizes, offsets, enum values, callback order, and DLL/shared-object exports | [`public_layout.cpp`](../../tests/baseline/windows/public_layout.cpp), [`exports-x64.txt`](../../tests/baseline/windows/exports-x64.txt), [`linux/exports.txt`](../../tests/baseline/linux/exports.txt) | Compiled header, shared DLL and `libGGPO.so` |
-| Installed consumers | C11 and C++98 programs build and run from installed files for every linkage: default, `GGPO_USE_STATIC=ON`, and `GGPO::shared`; each binary's real runtime dependency is checked | [`tests/consumer`](../../tests/consumer/CMakeLists.txt), [`verify_consumers.py`](../../tests/consumer/verify_consumers.py) | Installed header plus shared and static libraries |
+| Installed consumers | C11 and C++98 programs build and run from installed files for every linkage: default, `GGPO_USE_STATIC=ON`, and `GGPO::shared`; each binary's real runtime dependency is checked. Since 1.1.0 a shared library (`plugin.c`) links GGPO too, which needs a position-independent `libGGPO.a`; the SDK may install into `lib` or `lib64` | [`tests/consumer`](../../tests/consumer/CMakeLists.txt), [`verify_consumers.py`](../../tests/consumer/verify_consumers.py) | Installed header plus shared and static libraries |
 | Wire layout | Packed `UdpMsg` sizes, offsets, and representative packet lengths | [`packet_layout.cpp`](../../tests/baseline/windows/packet_layout.cpp) | Internal protocol structures on Windows, Linux, MinGW, Android and macOS |
 | Portable core | Queue prediction, rollback/replay, time sync, containers, and bit encoding | [`tests/unit`](../../tests/unit/input_queue_test.cpp) | Production algorithms with deterministic state |
 | Public API | Session construction, lifecycle, null guards, configuration, and logging | [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp) | Production backends with fake services |
@@ -617,7 +694,9 @@ MinGW uses the Windows runtime adapter but remains a separate compiler, ABI,
 packaging and interoperability lane.
 
 [`public_api_contract_test.cpp`](../../tests/contract/public_api_contract_test.cpp)
-calls all 16 exports declared by [`ggponet.h`](../../src/include/ggponet.h).
+calls the 16 original exports declared by [`ggponet.h`](../../src/include/ggponet.h);
+the entry points added since 1.1.0 have their own contracts
+(`diagnostics_contract` and the embedder contracts).
 It shares one fake-platform production core across every platform build, so
 null-session, construction, backend lifecycle, configuration, logging, and
 cleanup expectations do not diverge by host or toolchain.
@@ -636,8 +715,9 @@ is the single assertion source compiled against the fake, Windows, Linux,
 Android and macOS adapters. It exercises clocks, waits, process identity, configuration
 defaults, directory handling, endpoints, network lifetime, and UDP lifecycle. All 16
 callable platform operations plus socket construction/destruction are linked.
-`AssertFailed` is link-checked but not invoked because the Windows contract
-opens a modal diagnostic; platform setup and system-library linkage remain
+`AssertFailed` is link-checked and invoked only without its UI
+(`show_ui` false), because with it the Windows contract opens a modal
+diagnostic; platform setup and system-library linkage remain
 adapter-specific.
 
 ### Validation flow
@@ -729,7 +809,10 @@ can converge.
 
 [`headless_negative.py`](../../tests/vectorwar/headless_negative.py) proves the
 runner rejects controlled startup failure, timeout, divergent state, missing
-rollback evidence, and dirty shutdown. Rendering and interactive input remain
+rollback evidence, and dirty shutdown; refuses ports above 65535; and fails a
+run whose ready file cannot be written with "cannot write the ready file"
+(not on the Android emulator, whose launcher maps every `*_FILE` path to a
+writable file on the device). Rendering and interactive input remain
 separate frontend contracts.
 
 ### Shared deterministic state
@@ -863,8 +946,25 @@ error: none
 | Contract | Scenario | Unfixed behavior (`master-failure`) |
 | --- | --- | --- |
 | `delay-increase` | Player 1 raises its frame delay from 0 to 3 at frame 200 | The sender stops in the `udp_proto.cpp` assertion, or the peers desync |
+| `max-delay-raise` | Both peers set `GGPO_SMOKE_MAX_DELAY=60`; player 1 raises its frame delay from 0 to 60 at frame 200 | The 64-frame unacknowledged history fills, the sender drops the peer and the two finish with different checksums |
 | `close-notice` | Player 1 closes its session; player 2 must report `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` well before the 5000 ms disconnect timeout | Player 2 sees the disconnect only when the timeout expires (about 4.9 s) |
+| `no-input-disconnect` | Player 1 completes the handshake and leaves before its first input, three ways: it vanishes (1000 ms disconnect timeout), it closes its session (goodbye), or player 2 drops it with `ggpo_disconnect_player` once the prediction window is full. Player 2 must report one disconnect, reach frame 120 and match a reference where player 1 was disconnected from frame 0 | Player 2 stops in the `sync.cpp` `FindSavedFrameIndex` assertion: the backend asks to roll back to frame -1, which is never saved |
 | `synctest-mismatch` | A SyncTest session whose checksum is salted from frame 30 | The mismatch is reported and the session runs on, but two log files per frame land in `synclogs/` |
+
+Registered as `pass` (fixed): `delay-increase` (M1),
+`synctest-mismatch` (M2: the mismatches are counted by
+`ggpo_get_synctest_result` and no `synclogs/` files are written by default)
+and `close-notice` (M3: the observer reports the disconnect within a round
+trip), on every platform including Windows. `close-notice` also fails if the
+observer counted the disconnect as unexpected during play; the fixture
+records its `unexpected_disconnects` when the frame loop ends.
+`no-input-disconnect` was added with its fix (#43,
+[no_input_disconnect](../planning/2026-11-26-no_input_disconnect/PRD.md)):
+registered as `master-failure` in the commit that reproduces the crash, then
+as `pass`. It passes only if all three cases pass. `max-delay-raise` was
+added with its fix in audit pass 4 and runs on the app peer build, since
+`ggpo_set_max_frame_delay` is a 1.1.0 entry point the plain fixture keeps
+out for the Windows compatibility gate.
 
 The peer fixture takes these options from the environment; ordinary runs set
 none of them:
@@ -872,8 +972,16 @@ none of them:
 | Variable | Effect |
 | --- | --- |
 | `GGPO_SMOKE_DELAY_AT=FRAME:DELAY` | Calls `ggpo_set_frame_delay` with `DELAY` at `FRAME` |
+| `GGPO_SMOKE_MAX_DELAY=N` | Calls `ggpo_set_max_frame_delay` with `N` before play. Only the `<platform>_app_peer_smoke` build accepts it |
 | `GGPO_SMOKE_CLOSE_ROLE=close\|observe` | `close` closes the session after the frame loop; `observe` keeps running and records when the disconnect arrives (`closed_at_ms`, `disconnect_seen`, `disconnect_at_ms` in the result) |
 | `GGPO_SMOKE_DISCONNECT_TIMEOUT_MS` | Disconnect timeout the close contract measures against |
+| `GGPO_SMOKE_NO_INPUT_ROLE=leave\|quit\|stay\|drop` | `leave` waits until the other peer is playing (its `local_frames_behind` in `ggpo_get_network_stats` goes above 0), then exits without an input and without closing; `quit` closes its session at that point instead; `stay` plays its frames alone; `drop` also calls `ggpo_disconnect_player` once the prediction window is full and a second has passed. The result adds `reference_checksum`, the state with the other player disconnected from frame 0. `stay` and `drop` install a diagnostic handler, so only the `<platform>_app_peer_smoke` build accepts them |
+| `GGPO_SMOKE_APP_MESSAGES=on\|off` | `on` enables application messages for the remote player and sends one every 30 frames; `off` sends without enabling and expects `INVALID_REQUEST`. Only the `<platform>_app_peer_smoke` build reads it |
+
+The `app-messages`, `no-input-disconnect` and `max-delay-raise` contracts run a separate `<platform>_app_peer_smoke` build
+of the peer fixture. The plain peer fixture calls only the original API,
+because the [frozen baseline](#msvc-frozen-baseline) runs it against the
+baseline DLL, where an executable importing the new functions would not load.
 
 ### Cross-platform E2E
 
@@ -917,6 +1025,10 @@ reaching frame 180 can still leave predicted inputs awaiting correction.
 compatibility and validates schema 2. The latter requires matching run/session
 identity, expected platform roles, independent oracle checksum, one running
 event, no unexpected disconnect, clean session close, and zero exit status.
+Since 1.1.0 each peer also writes `build_platform`, the platform it was
+compiled for, which must match its role's `platform` (until then `platform`
+only echoed what the harness set, so a wrong binary passed); the local
+loopback, which names both roles `linux` on every host, skips that check.
 The generic fixture uses its independently advanced integer-state oracle;
 Vector War uses the frozen 180-frame application checksum `b3381958`.
 
@@ -977,9 +1089,10 @@ The trusted-only [native E2E workflow](../../.github/workflows/cross-platform-e2
 builds static Release peers on their native runners. It joins ephemeral
 Tailscale nodes with a commit-pinned action, executes the required ordered
 Linux, Windows, MinGW, Android and macOS roles, uploads per-role evidence, and rejects
-a missing, duplicate, or failed scenario in an unconditional final job. It runs for owner-authored
-same-repository PRs, trusted `master` pushes, and manual dispatch; fork and
-non-owner PR jobs are skipped.
+a missing, duplicate, or failed scenario in an unconditional final job. It runs for
+same-repository PRs when the repository owner triggered the run
+(`github.actor`), trusted `master` pushes, and manual dispatch; fork PRs and
+runs triggered by anyone else skip those jobs.
 
 ### Matchmaking and hole punching
 
@@ -1025,10 +1138,12 @@ flowchart LR
   creates namespaces.
 - The path-filtered `Infrastructure` workflow runs Terraform `fmt`, `validate`,
   mocked `terraform test`, `tflint`, server tests and a multi-arch image smoke.
-  Trusted owner pull requests then run a real cloud plan with a non-deployable
-  placeholder image digest; the separate image lane builds and smoke-tests the
-  candidate. Matching `master` merges publish the image, resolve its real
-  digest, apply Terraform, verify DuckDNS plus a lobby answer, then require one
+  Trusted owner pull requests then run a real cloud plan with the image digest
+  pinned in `infra/terraform/envs/prod/variables.tf`, so the plan shows what
+  merging would change (since 2026-12-22; before, a placeholder digest made
+  every plan replace the server); the separate image lane builds and
+  smoke-tests the candidate. Matching `master` merges publish the image, apply
+  Terraform with the pinned digest, verify DuckDNS plus a lobby answer, then require one
   public Linux/Windows/Android/macOS relay match. Its aggregate is
   `Complete infrastructure checks`.
 - **Deploy matchmaking server** remains manually dispatchable for explicit
@@ -1051,21 +1166,34 @@ concurrency group per PR: a new push cancels the superseded run, so runners
 only work on the latest commit. Cancelled E2E roles still run their
 `if: always()` steps (Tailscale logout, Windows firewall rules, evidence
 upload), but not the rendezvous cleanup inside the role's script, so each
-workflow's final job deletes any rendezvous deployment the run left behind. Runs on `master` and manual dispatches are never
-cancelled; release packaging, sanitizer qualification and the owner-approval
-check have no concurrency group.
+workflow's final job deletes any rendezvous deployment the run left behind.
+That job checks out the tree and cleans up first, on cancellation too, and a
+cleanup error never fails it (since 1.1.0). Runs on `master` and manual dispatches are not
+cancelled once started (GitHub still replaces one waiting to start when a
+newer run joins its group); release packaging and sanitizer qualification have no
+concurrency group.
 
 The `master` ruleset requires one stable aggregate check per workflow rather
 than individual lanes: `Complete Linux compatibility`, `Complete MinGW
 compatibility`, `Complete Windows compatibility`, `Complete Android
-compatibility`, `Complete native E2E matrix`, and `Complete NAT traversal
-checks`, `Complete macOS compatibility`, plus `Fork owner approval`.
+compatibility`, `Complete macOS compatibility`, `Complete native E2E matrix`,
+and `Complete NAT traversal checks`. A second ruleset requires the owner's
+approving review on other accounts' pull requests ([Owner approval](CIWorkflows.md#owner-approval)).
 Each aggregate covers every lane of its workflow. Individual matrix lanes cannot
 be required directly: a lane skipped on a documentation-only change never
 reports its expanded name, so the requirement would wait forever. Each aggregate
 passes without running its expensive lanes for a documentation-only change; for
 a code change, any missing, skipped, or failed lane, or a failed change
-classifier, makes it fail.
+classifier, makes it fail, and since audit pass 6 so does a stacked pull
+request, whose lanes are all skipped; the exceptions are macOS jobs GitHub gave no runner and,
+since 1.1.0, macOS jobs of a run the owner cancelled by hand (see
+[Missing macOS runners](CIWorkflows.md#missing-macos-runners)). One exception
+is not a lane: on a pull request whose run the repository owner did not
+start (any fork pull request, for one), every native E2E job is skipped,
+`Complete native E2E matrix` included, because the pairs need repository
+secrets; GitHub counts that skipped check as passing. Such a pull request
+still needs the owner's approving review, and the `master`
+run after the merge runs the full matrix.
 
 With `BUILD_TESTING=ON` and the default `GGPO_RUN_TESTS_ON_BUILD=ON`, the
 `ggpo_check` target runs these tests as part of the normal build. Packaging or
@@ -1076,8 +1204,14 @@ CTest labels select contract families without changing their stable names:
 ```bash
 ctest --test-dir build -L portable --output-on-failure
 ctest --test-dir build -L native --output-on-failure
-ctest --test-dir build -L abi --output-on-failure   # Windows layout fixtures
+ctest --test-dir build -L abi --output-on-failure   # public/packet layout and export fixtures
 ```
+
+Since 1.1.0 every test registered under a fixed name or a platform prefix has
+a label, the `cross_host_*` contracts (`portable` and `e2e`) and
+`<platform>_peer_schema2_loopback` (`native` and `network`) included, so `-L`
+selections run them; [`test_test_labels.py`](../../.github/ci/tests/test_test_labels.py) keeps
+a new test from landing without one.
 
 ### Evidence and interpretation
 

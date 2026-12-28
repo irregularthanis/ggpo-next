@@ -6,7 +6,9 @@ expensive jobs otherwise; its aggregate check still reports, so required
 checks never wait. Rules are ordered, most specific first, and the first
 matching rule decides a path. Anything unmatched affects every area, so a new
 directory can never silently skip testing. Pushes to master and manual runs
-bypass this and run everything (see classify-changes.yml).
+bypass this; manual runs run everything, and a master push still skips a
+documentation-only diff or a tree its pull request already tested (see
+classify-changes.yml).
 """
 
 import argparse
@@ -32,6 +34,8 @@ WORKFLOW_AREAS = {
     "deploy-matchmaking.yml": ("infra",),
     "public-multiplatform-game.yml": ("infra",),
     "sanitizer-qualification.yml": ("linux", "windows", "android"),
+    # Removed in audit pass 4 (approval is a ruleset now); kept so a change
+    # to that path still runs no build.
     "owner-approval.yml": (),
     # Runs itself on every pull request; no build depends on it.
     "repository-rules.yml": (),
@@ -72,7 +76,8 @@ RULES = (
     (("src/platform/linux/*",), ("linux", "e2e", "nat")),
     (("src/platform/windows/*",), ("windows", "mingw", "e2e")),
     (("src/platform/android/*",), ("android", "e2e")),
-    (("src/platform/apple/*",), ("macos",)),
+    # The native E2E matrix has macOS peers built from this adapter.
+    (("src/platform/apple/*",), ("macos", "e2e")),
     # Vector War frontends, then its portable core.
     (("src/apps/vectorwar/android/*",), ("android",)),
     (tuple("src/apps/vectorwar/" + p for p in WIN32_FRONTEND), ("windows",)),
@@ -84,9 +89,11 @@ RULES = (
     (("tests/nat/*",), ("nat",)),
     (("tests/e2e/*",), CORE),
     (("tests/*",), CORE),
-    # Lobby/relay server: its own workflow, NAT emulation, and the CTest
-    # registration that runs on Linux.
-    (("services/matchmaking/*",), ("infra", "nat", "linux")),
+    # Lobby/relay server: its own workflow, NAT emulation, and the CTests
+    # that start it (matchmaking_server_contract, the Vector War server start
+    # and loopback, and the protocol vectors), which run on every platform.
+    # Until 1.1.0 only Linux ran them on pull requests.
+    (("services/matchmaking/*",), PLATFORMS + ("nat", "infra")),
     (("infra/*",), ("infra",)),
     (("docker/*", "scripts/linux/*"), ("linux", "nat")),
     (("scripts/ci/*windows*", "scripts/ci/*.ps1", "bin/*.cmd",

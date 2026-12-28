@@ -9,6 +9,13 @@
 # binaries run them under emulation unchanged. The tests are statically
 # linked, so qemu needs no Android sysroot.
 #
+# On some of those machines qemu cannot help either: qemu-arm passes bionic's
+# startup personality(PER_LINUX32) call to the host kernel, which rejects it
+# without AArch32, so every binary aborts ("error setting PER_LINUX32
+# personality"). The probe must therefore not just start under qemu but also
+# not crash; if it crashes, the step fails here with that output, and only a
+# re-run on another machine helps.
+#
 # Usage: arm32_exec.sh <probe-executable>
 # Prints "mode=native" or "mode=qemu" (also to $GITHUB_OUTPUT when set) and
 # fails if the probe still cannot be executed.
@@ -26,6 +33,18 @@ try:
                    stderr=subprocess.DEVNULL, timeout=60)
 except OSError as error:
     sys.exit(0 if error.errno == errno.ENOEXEC else 2)
+sys.exit(1)
+PY
+}
+
+# Exit 0 if the probe started but was killed by a signal (an abort at startup).
+crashed() {
+  python3 - "$1" <<'PY'
+import subprocess, sys
+result = subprocess.run([sys.argv[1]], capture_output=True, text=True, timeout=60)
+if result.returncode < 0:
+    sys.stderr.write(result.stdout + result.stderr)
+    sys.exit(0)
 sys.exit(1)
 PY
 }
@@ -63,6 +82,10 @@ head -n 2 "$binfmt/qemu-arm" || true
 
 if refused "$probe"; then
   echo "::error::32-bit ARM executables still cannot run after registering qemu-arm" >&2
+  exit 1
+fi
+if crashed "$probe"; then
+  echo "::error::32-bit ARM executables start under qemu-arm but crash; this machine has no AArch32 support, so re-run the job to get another machine" >&2
   exit 1
 fi
 report qemu

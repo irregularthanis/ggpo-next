@@ -46,13 +46,22 @@ public:
 
    void SetLastConfirmedFrame(int frame);
    void SetFrameDelay(int queue, int delay);
+   int GetFrameDelay(int queue) const { return _input_queues[queue].GetFrameDelay(); }
    bool AddLocalInput(int queue, GameInput &input);
    void AddRemoteInput(int queue, GameInput &input);
    int GetConfirmedInputs(void *values, int size, int frame);
+   bool GetConfirmedLocalInput(int queue, int frame, GameInput *input);
    int SynchronizeInputs(void *values, int size);
 
    void CheckSimulation(int timeout);
    void AdjustSimulation(int seek_to);
+   // The earliest frame an input queue found mispredicted, or
+   // GameInput::NullFrame (since 1.1.0).
+   int FirstIncorrectFrame()
+   {
+      int frame;
+      return CheckSimulationConsistency(&frame) ? (int)GameInput::NullFrame : frame;
+   }
    void IncrementFrame(void);
 
    int GetFrameCount() { return _framecount; }

@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
 """The end-of-run cleanup removes exactly this run's rendezvous records."""
 
+import os
 import unittest
+from unittest import mock
 
+import rendezvous_cleanup
 from rendezvous_cleanup import cleanup
 
 
 class FakeTransport:
-    def __init__(self, deployments, fail_delete=()):
+    def __init__(self, deployments, fail_delete=(), fail_list=None, fail_status=None):
         self.deployments = deployments
         self.fail_delete = set(fail_delete)
+        self.fail_list = fail_list
+        self.fail_status = fail_status
         self.calls = []
 
     def request(self, method, path, payload=None):
         self.calls.append((method, path))
+        if method == "GET" and self.fail_list:
+            raise self.fail_list
+        if method == "POST" and self.fail_status:
+            raise self.fail_status
         if method == "GET":
             page = int(path.rsplit("page=", 1)[1])
             return self.deployments[(page - 1) * 100:page * 100]
@@ -62,6 +71,36 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(removed, 1)
         self.assertEqual(len(failures), 1)
         self.assertIn("1:", failures[0])
+
+    # Until 1.1.0 these raised, and the cleanup failed the required check.
+    def test_a_failed_listing_is_reported_not_raised(self):
+        transport = FakeTransport([], fail_list=RuntimeError("GitHub API GET failed: 502"))
+        removed, failures = cleanup(transport, "abc", "3", "1")
+        self.assertEqual(removed, 0)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("502", failures[0])
+
+    def test_a_network_error_is_reported_not_raised(self):
+        transport = FakeTransport([deployment(1, "ggpo-e2e-a", 3, 1)],
+                                  fail_status=OSError("connection reset"))
+        removed, failures = cleanup(transport, "abc", "3", "1")
+        self.assertEqual(removed, 0)
+        self.assertIn("connection reset", failures[0])
+
+    def test_main_exits_zero_when_the_api_fails(self):
+        failing = FakeTransport([], fail_list=OSError("unreachable"))
+        environment = {"GITHUB_REPOSITORY": "o/r", "GITHUB_TOKEN": "t"}
+        with mock.patch.dict(os.environ, environment), \
+                mock.patch.object(rendezvous_cleanup, "GitHubTransport", return_value=failing), \
+                mock.patch("sys.argv", ["cleanup", "--run-id", "1", "--attempt", "1",
+                                        "--sha", "abc"]):
+            self.assertEqual(rendezvous_cleanup.main(), 0)
+
+    def test_main_exits_zero_without_a_token(self):
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r"}, clear=True), \
+                mock.patch("sys.argv", ["cleanup", "--run-id", "1", "--attempt", "1",
+                                        "--sha", "abc"]):
+            self.assertEqual(rendezvous_cleanup.main(), 0)
 
 
 if __name__ == "__main__":

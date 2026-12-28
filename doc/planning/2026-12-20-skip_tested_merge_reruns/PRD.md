@@ -1,6 +1,6 @@
 # PRD — Skip master runs that repeat a tested merge
 
-Status: In review
+Status: Merged (#62, 2026-12-20)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

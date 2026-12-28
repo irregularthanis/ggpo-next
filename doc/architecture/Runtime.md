@@ -40,6 +40,7 @@ flowchart TD
     Callbacks["Copy<br/>application<br/>callbacks"]
     Queues["Create Sync<br/>and input<br/>queues"]
     Socket["Bind local<br/>UDP socket"]
+    StateRing["Create Sync<br/>(saved states<br/>only)"]
 
     Start --> P2P --> P2PBackend
     Start --> Spectate --> SpectatorBackend
@@ -48,8 +49,11 @@ flowchart TD
     P2PBackend --> Socket
     SpectatorBackend --> Callbacks
     SpectatorBackend --> Socket
-    SyncTestBackend --> Callbacks --> Queues
+    SyncTestBackend --> Callbacks --> StateRing
 ```
+
+SyncTest creates no input queues: it configures `Sync` with zero players and
+keeps the current frame's input itself.
 
 For peer-to-peer sessions, the constructor initializes [`Sync`](../../src/lib/ggpo/sync.cpp),
 the shared [`Udp`](../../src/lib/ggpo/network/udp.cpp) socket, and an endpoint per
@@ -144,6 +148,9 @@ The implementations are linked from [`src/lib/ggpo/backends`](../../src/lib/ggpo
   `free_buffer`; [`Sync::SaveCurrentFrame`](../../src/lib/ggpo/sync.cpp) manages
   their lifecycle.
 - The backend is allocated by a `ggpo_start_*` function and deleted by
-  [`ggpo_close_session`](../../src/lib/ggpo/main.cpp).
+  [`ggpo_close_session`](../../src/lib/ggpo/main.cpp), which since 1.1.0 first
+  calls the backend's `OnClose()`: a P2P session sends a goodbye to every
+  remote player and spectator, so they see
+  `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` at once.
 - Current network and rollback work executes synchronously on the thread calling
   GGPO. The API does not provide internal locking or document concurrent calls.

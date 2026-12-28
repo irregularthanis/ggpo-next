@@ -43,7 +43,12 @@ def leftovers(transport, sha, run_id, attempt):
 def cleanup(transport, sha, run_id, attempt):
     removed = 0
     failures = []
-    for deployment in leftovers(transport, sha, run_id, attempt):
+    try:
+        found = leftovers(transport, sha, run_id, attempt)
+    except Exception as error:  # noqa: BLE001 - cleanup must never raise
+        # Until 1.1.0 a failed listing raised and failed the required check.
+        return 0, [f"listing deployments: {error}"]
+    for deployment in found:
         identifier = deployment["id"]
         try:
             # Only inactive deployments can be deleted.
@@ -52,7 +57,7 @@ def cleanup(transport, sha, run_id, attempt):
                 "description": "Run finished; rendezvous removed"})
             transport.request("DELETE", f"/deployments/{identifier}")
             removed += 1
-        except RuntimeError as error:
+        except Exception as error:  # noqa: BLE001 - network errors too
             failures.append(f"{identifier}: {error}")
     return removed, failures
 
@@ -63,8 +68,12 @@ def main():
     parser.add_argument("--attempt", default=os.environ.get("GITHUB_RUN_ATTEMPT"))
     parser.add_argument("--sha", default=os.environ.get("GITHUB_SHA"))
     args = parser.parse_args()
-    repository = os.environ["GITHUB_REPOSITORY"]
-    transport = GitHubTransport(repository, os.environ["GITHUB_TOKEN"],
+    missing = [name for name in ("GITHUB_REPOSITORY", "GITHUB_TOKEN")
+               if not os.environ.get(name)]
+    if missing:
+        print(f"could not clean up: missing {', '.join(missing)}", file=sys.stderr)
+        return 0
+    transport = GitHubTransport(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"],
                                 os.environ.get("GITHUB_API_URL", "https://api.github.com"))
     removed, failures = cleanup(transport, args.sha, args.run_id, args.attempt)
     print(f"removed {removed} rendezvous deployment(s) for run {args.run_id} "

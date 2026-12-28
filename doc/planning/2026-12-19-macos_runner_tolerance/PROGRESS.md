@@ -1,6 +1,6 @@
 # PROGRESS — Tolerate missing macOS runners
 
-Status: In review
+Status: Merged (#54, 2026-12-19); every task done
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

@@ -2,6 +2,11 @@
 
 The GGPO Network Library Developer Guide is for developers who are integrating the GGPO Network Library into their applications.
 
+> **Versions:** GGPO NEXT 1.0.0 is the last version that keeps parity with
+> the original GGPO. From 1.1.0 on, behavior and the ABI can change; see
+> [Compatibility with the original GGPO](../README.md#compatibility-with-the-original-ggpo)
+> and each release's notes.
+
 ## Contents
 
 - [Platform overview](#platform-overview)
@@ -44,10 +49,12 @@ The GGPO Network Library Developer Guide is for developers who are integrating t
     - [Static versus dynamic on each platform](#static-versus-dynamic-on-each-platform)
   - [Linking without CMake](#linking-without-cmake)
   - [Build options](#build-options)
+  - [Add GGPO to another CMake project](#add-ggpo-to-another-cmake-project)
   - [Floating-point determinism](#floating-point-determinism)
   - [Deployment and license](#deployment-and-license)
   - [Run the standalone Vector War sample](#run-the-standalone-vector-war-sample)
   - [Play Vector War over the Internet](#play-vector-war-over-the-internet)
+  - [Upgrading from 1.0.0](#upgrading-from-100)
   - [Upgrading from 0.3.0](#upgrading-from-030)
 - [Game State and Inputs](#game-state-and-inputs)
 - [Using State and Inputs for Synchronization](#using-state-and-inputs-for-synchronization)
@@ -56,6 +63,8 @@ The GGPO Network Library Developer Guide is for developers who are integrating t
   - [Register players](#register-players)
   - [Implement state callbacks](#implement-state-callbacks)
   - [Run one frame](#run-one-frame)
+  - [Report diagnostics](#report-diagnostics)
+  - [Send application messages](#send-application-messages)
 - [Tuning Your Application: Frame Delay vs. Speculative Execution](#tuning-your-application-frame-delay-vs-speculative-execution)
 - [Sample Application](#sample-application)
 - [Best Practices and Troubleshooting](#best-practices-and-troubleshooting)
@@ -124,11 +133,11 @@ options, floating point, Vector War) follows in
 
 | Platform | Release download |
 | --- | --- |
-| [Windows with MSVC](#windows-with-msvc) (Visual Studio, clang-cl) | `ggpo-1.0.0-windows-x64.zip`, `ggpo-1.0.0-windows-x86.zip` |
-| [Windows with MinGW-w64](#windows-with-mingw-w64) (MSYS2, cross compilers) | `ggpo-1.0.0-windows-x64-mingw.zip`, `ggpo-1.0.0-windows-x86-mingw.zip` |
-| [Linux](#linux) (x86_64, GCC or Clang) | `ggpo-1.0.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
-| [Android](#android) (arm64-v8a, armeabi-v7a, x86_64; API 21+) | `ggpo-1.0.0-android.tar.gz` |
-| [macOS](#macos) (universal arm64 + x86_64; macOS 11+) | `ggpo-1.0.0-macos-universal.tar.gz` |
+| [Windows with MSVC](#windows-with-msvc) (Visual Studio 2022+; clang-cl with the DLL) | `ggpo-1.1.0-windows-x64.zip`, `ggpo-1.1.0-windows-x86.zip` |
+| [Windows with MinGW-w64](#windows-with-mingw-w64) (MSYS2, cross compilers) | `ggpo-1.1.0-windows-x64-mingw.zip`, `ggpo-1.1.0-windows-x86-mingw.zip` |
+| [Linux](#linux) (x86_64, GCC or Clang) | `ggpo-1.1.0-linux-x86_64.deb` / `.rpm` / `.tar.gz` |
+| [Android](#android) (arm64-v8a, armeabi-v7a, x86_64; API 21+) | `ggpo-1.1.0-android.tar.gz` |
+| [macOS](#macos) (universal arm64 + x86_64; macOS 11+) | `ggpo-1.1.0-macos-universal.tar.gz` |
 
 Downloads are on [GGPO Next Releases](https://github.com/irregularthanis/ggpo-next/releases).
 Windows is supported in both 64-bit (`x64`/x86-64) and 32-bit (`x86`/Win32)
@@ -136,11 +145,15 @@ forms, with separate SDKs for MSVC and MinGW-w64.
 
 ### Windows with MSVC
 
-For Visual Studio and clang-cl applications.
+For Visual Studio applications, and clang-cl applications that link the DLL.
+The static library links with the MSVC linker from Visual Studio 2022
+(toolset v143) or newer. Since 1.1.0 it is compiled without `/GL`
+(link-time code generation), so it no longer needs the exact toolset version
+that built the release.
 
 #### MSVC: release SDK
 
-Download `windows-x64.zip` (64-bit) or `windows-x86.zip` (32-bit), verify it
+Download `ggpo-1.1.0-windows-x64.zip` (64-bit) or `ggpo-1.1.0-windows-x86.zip` (32-bit), verify it
 with `Get-FileHash -Algorithm SHA256` against `SHA256SUMS`, and extract it to
 its own folder such as `C:/ggpo-sdk`:
 
@@ -175,7 +188,12 @@ cmake --install build --config Release --prefix C:/ggpo-sdk
 
 Change `-A x64` to `-A Win32` for a 32-bit SDK. The install contains both
 `GGPO.dll` (with its `GGPO.lib` import library) and `libGGPO.lib`. Use
-`--config Debug` for a Debug SDK. See [build options](#build-options) for
+`--config Debug` for a Debug SDK, installed into its own prefix (such as
+`C:/ggpo-sdk-debug`): Debug and Release files have the same names, so
+installing both into one prefix overwrites the first. Since 1.1.0 the C
+runtime follows `CMAKE_MSVC_RUNTIME_LIBRARY`: add
+`-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` for a `/MT` static library
+(1.0.0 always used `/MD` in Release). See [build options](#build-options) for
 single-flavor and test-free builds.
 
 #### MSVC: dynamic linking
@@ -214,7 +232,8 @@ The release `libGGPO.lib` links only into `/MD` applications (Release,
 RelWithDebInfo). MSVC rejects it in a Debug (`/MDd`) or `/MT` build with a
 runtime-library mismatch (`LNK2038`). For a Debug static build, link the DLL in
 Debug configurations or [build GGPO from source](#msvc-build-from-source) with
-`--config Debug`.
+`--config Debug`; for `/MT`, build it from source with
+`-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` (since 1.1.0).
 
 #### MSVC: deploy
 
@@ -229,7 +248,7 @@ For GCC-based MinGW-w64 applications: MSYS2 shells, standalone toolchains, and
 
 #### MinGW: release SDK
 
-Download `windows-x64-mingw.zip` (64-bit) or `windows-x86-mingw.zip` (32-bit)
+Download `ggpo-1.1.0-windows-x64-mingw.zip` (64-bit) or `ggpo-1.1.0-windows-x86-mingw.zip` (32-bit)
 and extract it to its own folder, such as `C:/ggpo-sdk-mingw`
 (`/c/ggpo-sdk-mingw` in MSYS2). It contains `bin/libGGPO.dll`, the import
 library `lib/libGGPO.dll.a`, the static `lib/libGGPO.a`, and
@@ -387,19 +406,23 @@ build GGPO from source with the same cross compiler.
 ### Linux
 
 For x86_64 applications built with GCC or Clang. `GGPO_SHARED_LIB` is not used.
+The release packages need glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
+Linux Mint 21, SteamOS and newer): they are built on Ubuntu 22.04, and the
+release job fails if the library or a program linked against `libGGPO.a`
+requires a newer `GLIBC_` symbol.
 
 #### Linux: DEB or RPM package
 
 ```bash
 # Debian or Ubuntu
-sudo apt install ./ggpo-1.0.0-linux-x86_64.deb
+sudo apt install ./ggpo-1.1.0-linux-x86_64.deb
 # Fedora or another RPM-family system
-sudo dnf install ./ggpo-1.0.0-linux-x86_64.rpm
+sudo dnf install ./ggpo-1.1.0-linux-x86_64.rpm
 ```
 
 The package is named `ggpo-sdk` and installs under `/usr`: the public header in
-`/usr/include`, `libGGPO.so*`, `libGGPO.a` and the CMake metadata in `/usr/lib`,
-and license/readme files in `/usr/share/GGPO`. Ordinary
+`/usr/include`, `libGGPO.so*`, `libGGPO.a` and the CMake metadata in `/usr/lib`
+(`/usr/lib64` for the RPM), and license/readme files in `/usr/share/GGPO`. Ordinary
 `find_package(GGPO CONFIG REQUIRED)` finds it without an additional prefix.
 Upgrading from 0.3.0 replaces whichever of `ggpo-sdk-shared` or
 `ggpo-sdk-static` is installed.
@@ -410,15 +433,15 @@ Use the raw archive for an unprivileged, application-local, or CI installation:
 
 ```bash
 sha256sum --check SHA256SUMS --ignore-missing
-tar -xzf ggpo-1.0.0-linux-x86_64.tar.gz
+tar -xzf ggpo-1.1.0-linux-x86_64.tar.gz
 ```
 
 ```text
-ggpo-1.0.0-linux-x86_64/
+ggpo-1.1.0-linux-x86_64/
 ├── include/ggponet.h
 ├── lib/libGGPO.so -> libGGPO.so.1
-├── lib/libGGPO.so.1 -> libGGPO.so.1.0.0
-├── lib/libGGPO.so.1.0.0
+├── lib/libGGPO.so.1 -> libGGPO.so.1.1.0
+├── lib/libGGPO.so.1.1.0
 ├── lib/libGGPO.a
 ├── lib/cmake/GGPO/
 └── share/GGPO/
@@ -443,6 +466,20 @@ verified DEB, RPM, and raw artifacts are written to `build/linux-gcc/packages`.
 Select `clang` with `--compiler clang`. `--library shared` or `--library static`
 builds a single flavor instead.
 
+This image is Ubuntu 24.04, so these packages need glibc 2.39. To build
+packages that match the release (glibc 2.35 and newer), use the release image
+and ceiling (GCC only; that image has no Clang):
+
+```bash
+python3 scripts/linux/build_in_container.py \
+  --compiler gcc --packages --out build/linux-release \
+  --dockerfile docker/linux-release/Dockerfile --image ggpo-linux-release:local \
+  --max-glibc 2.35
+```
+
+Give the release image its own `--image` tag, as above; otherwise it replaces
+the default `ggpo-linux-ci:local` image.
+
 Run the extended sanitizer qualification with the same image:
 
 ```bash
@@ -462,12 +499,12 @@ Link `lib/libGGPO.so`. For a DEB/RPM install, omit `CMAKE_PREFIX_PATH` and the
 
 ```bash
 # CMake
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-linux-x86_64
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-linux-x86_64
 cmake --build build --parallel
 
 # Without CMake
-g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp \
-  -L$HOME/ggpo-1.0.0-linux-x86_64/lib -lGGPO -Wl,-rpath,'$ORIGIN'
+g++ -I$HOME/ggpo-1.1.0-linux-x86_64/include main.cpp \
+  -L$HOME/ggpo-1.1.0-linux-x86_64/lib -lGGPO -Wl,-rpath,'$ORIGIN'
 ```
 
 #### Linux: static linking
@@ -476,17 +513,19 @@ Link `lib/libGGPO.a`.
 
 ```bash
 # CMake
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-linux-x86_64 \
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-linux-x86_64 \
   -DGGPO_USE_STATIC=ON
 cmake --build build --parallel
 
 # Without CMake
-g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp $HOME/ggpo-1.0.0-linux-x86_64/lib/libGGPO.a
+g++ -I$HOME/ggpo-1.1.0-linux-x86_64/include main.cpp $HOME/ggpo-1.1.0-linux-x86_64/lib/libGGPO.a
 ```
 
 #### Linux: deploy
 
-- **Dynamic:** DEB and RPM installs need nothing extra. Otherwise ship
+- **Dynamic:** DEB and RPM installs need nothing extra (since 1.1.0 the RPM
+  installs into `/usr/lib64`, which Fedora and other lib64 systems search;
+  the DEB and the tarball use `lib`). Otherwise ship
   `libGGPO.so.1` with the application and set an application-relative RPATH:
 
   ```cmake
@@ -494,7 +533,7 @@ g++ -I$HOME/ggpo-1.0.0-linux-x86_64/include main.cpp $HOME/ggpo-1.0.0-linux-x86_
       INSTALL_RPATH "$ORIGIN/../lib")
   ```
 
-  During development, `LD_LIBRARY_PATH=$HOME/ggpo-1.0.0-linux-x86_64/lib ./application_x`
+  During development, `LD_LIBRARY_PATH=$HOME/ggpo-1.1.0-linux-x86_64/lib ./application_x`
   also works.
 - **Static:** no GGPO file.
 
@@ -508,30 +547,36 @@ For NDK applications on arm64-v8a, armeabi-v7a, and x86_64, API 21 or newer.
 | CPU ABI | `arm64-v8a` (64-bit ARM), `armeabi-v7a` (32-bit ARM), `x86_64` (64-bit x86) | All three build, run the shared test suite, pass SDK audits, and ship in the Android SDK and Vector War APK |
 | Android version | API 21+ (Android 5.0 and newer) | API 21 is the binary/API floor; full emulator and APK smoke tests run on API 21 and API 35 |
 | Build type | Release; Debug qualification on `arm64-v8a` | Release is packaged for all ABIs; CI also exercises one Debug build |
-| NDK | The current NDK exposed by `ANDROID_NDK_LATEST_HOME` | CI records `source.properties`; older NDK revisions are not a compatibility guarantee |
+| NDK | Release SDK: the pinned NDK r27 LTS, recorded in the archive's `TOOLCHAIN.txt`; compatibility CI: the current NDK exposed by `ANDROID_NDK_LATEST_HOME` | The release job builds installed consumers for every ABI with r27; CI records `source.properties`; NDKs older than r27 are not a compatibility guarantee |
 
 API level and NDK revision are different dimensions. API 21 means the produced
 library can target older Android systems; it does **not** mean CI builds with an
-older NDK. The Gradle APK build reads the selected NDK's exact revision from
-[`source.properties`](../src/apps/vectorwar/android/app/build.gradle) and uses
+older NDK. The Gradle APK build ([`build.gradle`](../src/apps/vectorwar/android/app/build.gradle))
+reads the selected NDK's exact revision from its `source.properties` and uses
 that same installation for native compilation. The APK currently compiles and
 targets API 35 while retaining `minSdk 21`.
 
 #### Android: release SDK
 
-`ggpo-1.0.0-android.tar.gz` contains one complete CMake prefix per ABI:
+`ggpo-1.1.0-android.tar.gz` contains one complete CMake prefix per ABI:
 
 ```text
-ggpo-1.0.0-android/
+ggpo-1.1.0-android/
+├── LICENSE
+├── TOOLCHAIN.txt
 ├── arm64-v8a/{include,lib,share}/
 ├── armeabi-v7a/{include,lib,share}/
 └── x86_64/{include,lib,share}/
 ```
 
+`TOOLCHAIN.txt` records the NDK the archive was built with (r27 LTS). Build
+against it with NDK r27 or newer.
+
 Always select the directory matching the application's `ANDROID_ABI`. In a
 Gradle `externalNativeBuild`, pass
-`-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.0.0-android/${ANDROID_ABI}` so each ABI
-finds its own prefix.
+`-DGGPO_DIR=/path/to/ggpo-1.1.0-android/${ANDROID_ABI}/lib/cmake/GGPO` so each
+ABI finds its own prefix. The NDK toolchain re-roots package searches, so
+`CMAKE_PREFIX_PATH` alone does not find the SDK.
 
 #### Android: build from source
 
@@ -542,12 +587,16 @@ Build one ABI at a time; API 21 is the supported floor:
 cmake -S . -B build/android -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
   -DCMAKE_BUILD_TYPE=Release -DGGPO_BUILD_VECTORWAR=OFF \
   -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/android-install"
 cmake --build build/android --parallel
 cmake --install build/android
 ```
 
+`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON` keeps the 16 KB page alignment that
+the release libraries have; NDK r27 links with 4 KB alignment without it, and
+r28 or newer aligns to 16 KB by default.
 Use `armeabi-v7a` or `x86_64` for the other release ABIs. Normal repository CI
 also builds and runs the Android test suite; `BUILD_TESTING=OFF` above is only
 for an application SDK build without a connected device.
@@ -561,11 +610,11 @@ Link `lib/libGGPO.so` from the ABI's prefix.
 cmake -S . -B build -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=21 \
-  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-android/arm64-v8a
+  -DGGPO_DIR=$HOME/ggpo-1.1.0-android/arm64-v8a/lib/cmake/GGPO
 
 # Without CMake ($triple = aarch64-linux-android21, etc.; $abi = arm64-v8a, etc.)
-$triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \
-  -L$HOME/ggpo-1.0.0-android/$abi/lib -lGGPO
+$triple-clang++ -I$HOME/ggpo-1.1.0-android/$abi/include main.cpp \
+  -L$HOME/ggpo-1.1.0-android/$abi/lib -lGGPO
 ```
 
 #### Android: static linking
@@ -577,8 +626,8 @@ Link `lib/libGGPO.a` from the ABI's prefix.
   -DGGPO_USE_STATIC=ON
 
 # Without CMake
-$triple-clang++ -I$HOME/ggpo-1.0.0-android/$abi/include main.cpp \
-  $HOME/ggpo-1.0.0-android/$abi/lib/libGGPO.a
+$triple-clang++ -I$HOME/ggpo-1.1.0-android/$abi/include main.cpp \
+  $HOME/ggpo-1.1.0-android/$abi/lib/libGGPO.a
 ```
 
 #### Android: deploy
@@ -604,17 +653,18 @@ embeds it signs it along with everything else in its bundle.
 
 #### macOS: release SDK
 
-`ggpo-1.0.0-macos-universal.tar.gz` is one CMake prefix:
+`ggpo-1.1.0-macos-universal.tar.gz` is one CMake prefix:
 
 ```text
-ggpo-1.0.0-macos-universal/
+ggpo-1.1.0-macos-universal/
 ├── include/ggponet.h
-├── lib/libGGPO.a, libGGPO.1.0.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
+├── lib/libGGPO.a, libGGPO.1.1.0.dylib (+ libGGPO.1.dylib, libGGPO.dylib links)
 ├── lib/cmake/GGPO/
+├── share/GGPO/  (LICENSE, README.md)
 └── LICENSE
 ```
 
-Pass `-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.0.0-macos-universal` to the
+Pass `-DCMAKE_PREFIX_PATH=/path/to/ggpo-1.1.0-macos-universal` to the
 application's configure. The archive's libraries are universal, so an
 application can build for either architecture or both.
 
@@ -642,7 +692,7 @@ application needs an rpath entry that points at wherever it ships the library.
 # CMake
 cmake -S . -B build -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.0.0-macos-universal
+  -DCMAKE_PREFIX_PATH=$HOME/ggpo-1.1.0-macos-universal
 
 # Without CMake
 clang++ -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
@@ -767,7 +817,8 @@ The platform sections give exact compiler commands. They follow the same rules:
   left to right.
 - GGPO is C++. A C application that links the static library must do its final
   link with the C++ driver (`g++`, `clang++`) or add `-lstdc++`. CMake does
-  this automatically.
+  this automatically when the application's `project()` enables `CXX`
+  (`project(app C CXX)`); a `C`-only project fails to link.
 
 ### Build options
 
@@ -782,6 +833,44 @@ These apply to every source build, whatever the platform:
 | `-DGGPO_BUILD_VECTORWAR_GUI=OFF` | Build only the portable Vector War core and headless fixture, without SDL or Win32 frontends |
 | `-DGGPO_RUN_TESTS_ON_BUILD=OFF` | Build tests but run them explicitly with `ctest` |
 | `-DBUILD_TESTING=OFF` | Consumer or packaging-only build, no tests |
+| `-DGGPO_BUILD_SDK=OFF` | Build Vector War against an installed SDK found through `CMAKE_PREFIX_PATH` or `GGPO_DIR` (since 1.1.0; it failed to configure before) |
+| `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` | MSVC: build with `/MT` instead of `/MD` (since 1.1.0) |
+| `-DGGPO_INSTALL_LIBDIR=lib64` | Library directory under the install prefix (default `lib`; the RPM uses `lib64`) |
+
+Since 1.1.0, changing `BUILD_SHARED_LIBS` in an existing build directory
+(setting, flipping or removing it with `-UBUILD_SHARED_LIBS`) resets both
+flavor options, even one passed in the same configure; set `GGPO_BUILD_SHARED`
+or `GGPO_BUILD_STATIC` in a later configure to change it. Before, the first
+configure's choice stayed. On ELF and
+Mach-O systems the shared library exports only the `ggpo_*` functions, and
+`libGGPO.a` is position-independent, so it also links into a shared library.
+
+### Add GGPO to another CMake project
+
+A project can build GGPO from source as part of its own build:
+
+```cmake
+add_subdirectory(third_party/ggpo-next)
+target_link_libraries(application_x PRIVATE GGPO::GGPO)
+```
+
+Since 1.1.0 an embedded GGPO builds the library alone. It leaves the parent's
+`CMAKE_BUILD_TYPE`, `CMAKE_CONFIGURATION_TYPES`, install prefix, CTest and
+CPack settings as they are, builds neither its tests nor Vector War, adds no
+install rules and does not run its test suite during the parent's build. Pass
+`-DGGPO_BUILD_TESTS=ON` (with `BUILD_TESTING`), `-DGGPO_BUILD_VECTORWAR=ON` or
+`-DGGPO_INSTALL=ON` to opt back in. The targets are `GGPO::GGPO` (shared
+when built, otherwise static), `GGPO::shared` and `GGPO::static`; the original
+GGPO's plain `GGPO` target name is not provided. Set `BUILD_SHARED_LIBS`
+before `add_subdirectory` to build one flavor. GGPO's output directories are
+the parent's too: with `CMAKE_RUNTIME_OUTPUT_DIRECTORY` and the others set, a
+shared GGPO lands next to the parent's programs (since the fifth audit pass;
+before, GGPO's own Debug and Release directories replaced them, and on Windows
+the program did not find `GGPO.dll`). A parent that sets none keeps GGPO's own
+(`bin/<arch>/<Config>` and `lib/<arch>/<Config>` in GGPO's build directory,
+for every configuration),
+so GGPO's tests and Vector War, when turned on, find a shared `GGPO.dll` next
+to them.
 
 ### Floating-point determinism
 
@@ -810,10 +899,13 @@ Release pages also attach Vector War builds, independent of the SDK linkage:
 
 | Platform | Archive | Run |
 | --- | --- | --- |
-| Windows x64 / x86 | `vectorwar-windows-x64.zip`, `vectorwar-windows-x86.zip` (Win32/GDI) | `VectorWar.exe`, same arguments as Linux |
-| Linux x86_64 | `vectorwar-linux-x86_64.tar.gz` (SDL2) | See below |
-| Android, all ABIs | `vectorwar-android.apk` (SDL2) | `adb install ggpo-1.0.0-vectorwar-android.apk` |
-| macOS 11+, Apple Silicon and Intel | `vectorwar-macos.dmg` (SDL2) | See below |
+| Windows x64 / x86 | `ggpo-1.1.0-vectorwar-windows-x64.zip`, `ggpo-1.1.0-vectorwar-windows-x86.zip` (Win32/GDI; needs the Microsoft Visual C++ 2015–2022 Redistributable for the same architecture) | `VectorWar.exe`, same arguments as Linux |
+| Linux x86_64, glibc 2.39+ (Ubuntu 24.04 or newer) | `ggpo-1.1.0-vectorwar-linux-x86_64.tar.gz` (SDL2) | See below |
+| Android, all ABIs | `ggpo-1.1.0-vectorwar-android.apk` (SDL2; a debug-signed, debuggable build) | `adb install ggpo-1.1.0-vectorwar-android.apk` |
+| macOS 11+, Apple Silicon and Intel | `ggpo-1.1.0-vectorwar-macos.dmg` (SDL2) | See below |
+
+The Linux sample is built on Ubuntu 24.04, so unlike the SDK (glibc 2.35) it
+does not run on Ubuntu 22.04, Debian 12 or Linux Mint 21.
 
 On Linux, install the SDL2 runtime, extract the archive, and launch two local
 players in separate terminals:
@@ -838,11 +930,25 @@ line, run the executable inside the bundle:
 "/Applications/Vector War.app/Contents/MacOS/VectorWar" 7000 2 local 127.0.0.1:7001
 ```
 
-Arrow keys steer, `D` fires, `S` bombs, function keys disconnect players, and
-Escape exits. The Android launcher accepts the same local port, player count,
-and peer endpoints; touch controls map to the same steering, fire, and bomb
-inputs. Vector War is not built with MinGW. The sample archives include the
-license and the detailed [Vector War architecture guide](architecture/VectorWar.md).
+Arrow keys steer, `D` fires, function keys disconnect players, and Escape
+exits; `S` (and the touch bomb button) sends a bomb input that the game does
+not use. The Android launcher accepts the same local port, player count, and
+peer endpoints; touch controls map to the same steering and fire inputs.
+Vector War is not built with MinGW. The Windows and Linux archives include the
+license and the detailed [Vector War architecture guide](architecture/VectorWar.md);
+the `.dmg` includes the license only, and the APK neither.
+
+To build the APK from source, install JDK 17, Gradle and the Android SDK with
+an NDK, extract the [SDL2 2.30.9 source](https://github.com/libsdl-org/SDL/releases/tag/release-2.30.9),
+and point the build at it (the release job does the same):
+
+```bash
+gradle -p src/apps/vectorwar/android assembleDebug \
+  -PsdlDir=/path/to/SDL2-2.30.9 [-PmatchmakingHost=HOST[:PORT]]
+```
+
+`SDL2_SOURCE_DIR` in the environment works instead of `-PsdlDir`; the APK is
+written to `src/apps/vectorwar/android/app/build/outputs/apk/debug/`.
 
 ### Play Vector War over the Internet
 
@@ -885,6 +991,54 @@ Applications integrating GGPO do not inherit this service automatically: it is
 Vector War sample infrastructure, implemented outside GGPO's API and protocol.
 See [Matchmaking, relay and hole punching](architecture/Matchmaking.md) for the
 packet flow, compatibility rules, security boundaries, and tests.
+
+### Upgrading from 1.0.0
+
+1.1.0 is the first release that departs from the original GGPO (see
+[Compatibility with the original GGPO](../README.md#compatibility-with-the-original-ggpo)).
+Nothing declared in `ggponet.h` was removed: existing code compiles unchanged, and the Windows
+compatibility gate runs executables built against the original library with
+the new one. The wire format is unchanged apart from one opt-in message type,
+so 1.0.0 and 1.1.0 peers can play together.
+
+| Change | What to do |
+| --- | --- |
+| SyncTest no longer writes `synclogs/` files by default | Call [`ggpo_set_synctest_logging`](architecture/API.md#ggpo_set_synctest_logging) if you diff those logs |
+| SyncTest results are available through the API | Optionally check [`ggpo_get_synctest_result`](architecture/API.md#ggpo_get_synctest_result) in automated runs |
+| Closing a session notifies the other players at once | Nothing; they get `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` within a round trip instead of after the timeout |
+| Raising the frame delay mid-session works | Nothing; 1.0.0 could stop in an assertion or desync |
+| A player disconnected before any of their input arrived no longer stops the others | Nothing; 1.0.0 stopped the remaining players in an assertion in `sync.cpp` when the player left, timed out or was removed with `ggpo_disconnect_player` |
+| A failed UDP receive no longer stops the receive loop; Windows ignores ICMP "port unreachable" | Nothing |
+| A failed assertion exits with status 1 (`EXIT_FAILURE`); 1.0.0 exited with 0 | Treat a non-zero exit as a crash in launchers and scripts; nothing to change in the game |
+| On Linux, macOS and Android, assertions and SyncTest mismatches always write their `stderr` line, even when the [diagnostic handler](#report-diagnostics) returns non-zero; it now skips only the Windows message box | Nothing; filter `GGPO assertion failed:` lines if your logs collect stderr |
+| New: `env ggpo.debugger.wait=1` stops a Linux, macOS or Android process for a debugger after an assertion | Optional, for debugging |
+| New: a [diagnostic handler](#report-diagnostics) | Optional |
+| New: [application messages](#send-application-messages) | Optional; enable them only for players on 1.1.0 or newer |
+| The Linux, macOS and Android shared libraries no longer export the C++-mangled `ggpo_client_chat`, a no-op that `ggponet.h` never declared (Windows never exported it) | Nothing, unless you declared it yourself; drop the call |
+| Inputs that do not fit GGPO's 18-byte input buffer are rejected: `ggpo_start_session` with `input_size` above 18, `ggpo_start_synctest` / `ggpo_start_spectating` with `input_size × num_players` above 18, and a spectator in such a P2P session, return `GGPO_ERRORCODE_INVALID_REQUEST` | Nothing for inputs that fit; 1.0.0 failed an assertion or overran memory instead |
+| More bad arguments are rejected with `GGPO_ERRORCODE_INVALID_REQUEST`: a `num_players` outside 1 to `GGPO_MAX_PLAYERS` in any `ggpo_start_*`, a SyncTest `frames` outside 1 to 9, a null or wrong-size buffer in `ggpo_add_local_input` (P2P) and `ggpo_synchronize_input`, a null buffer in a SyncTest `ggpo_add_local_input`, and a negative `ggpo_set_frame_delay` | Nothing for valid calls; 1.0.0 failed an assertion, read past a buffer or misplaced inputs instead |
+| `ggpo_set_frame_delay` returns `GGPO_ERRORCODE_INVALID_REQUEST` for a delay above the session's maximum, `GGPO_DEFAULT_MAX_FRAME_DELAY` (30) unless [`ggpo_set_max_frame_delay`](architecture/API.md#ggpo_set_max_frame_delay) raises it to at most `GGPO_MAX_FRAME_DELAY` (60), and `GGPO_ERRORCODE_INVALID_PLAYER_HANDLE` for a remote player or a slot not added yet | For a delay above 30, call `ggpo_set_max_frame_delay` first; peers need not agree on it. 1.0.0 accepted any delay and any handle, and a large delay or a remote handle later failed an assertion |
+| Corrupt or crafted `Input` packets are dropped, and a spectator that stops acknowledging is disconnected (see [Networking](architecture/Networking.md#input-delivery-and-acknowledgement)) | Nothing; 1.0.0 failed an assertion or wrote past its input buffer |
+| Input from a peer whose first frame is above `GGPO_MAX_FRAME_DELAY` (60), whose input size differs from the session's, or that arrives before the endpoint synchronized, is dropped; long runs of frames travel over several packets instead of one | Nothing for peers on a delay of 60 or less; 1.0.0 failed an assertion on such input, or once the unacknowledged frames changed more than 4096 bits (three frames in which all 18 input bytes change) |
+| A P2P host takes `GGPO_MAX_SPECTATORS` (32) spectators | Nothing; 1.0.0 failed an assertion at the 14th spectator of a two-player session |
+| Spectators learn that the host left: closing the host session tells them, and a spectator session times out after 5000 ms (notice at 750 ms) | Handle `GGPO_EVENTCODE_DISCONNECTED_FROM_PEER` in spectator sessions; 1.0.0 never sent it there |
+| The disconnect timers survive the 32-bit millisecond clock wrap (49.7 days of uptime on Windows); a notify start at or past the timeout sends no `GGPO_EVENTCODE_CONNECTION_INTERRUPTED` | Nothing |
+| SyncTest counts a frame whose number and checksum both differ once, and saving a frame whose `save_game_state` fails without a buffer no longer crashes it | Nothing; loading such a frame still ends the process, as in 1.0.0, so a SyncTest whose saves fail stops at the first rollback to one |
+| The static library on Windows has no `DllMain`, so it links into a DLL that defines one; `GGPO.dll` keeps it | Nothing |
+| With SyncTest logging on, `ggpo_log` lines go to the frame's `synclogs/` files | Nothing; diff them as the [SyncTest section](#use-the-ggpo-synctest-feature--a-lot) describes |
+| A single-config CMake build (Ninja, Makefiles) without `CMAKE_BUILD_TYPE` is Release; building GGPO from source needs CMake 3.13 (the `cmake --install` commands in this guide need 3.15) | Pass `-DCMAKE_BUILD_TYPE=Debug` for an unoptimized build |
+| MSVC builds take the C runtime from `CMAKE_MSVC_RUNTIME_LIBRARY` (default `/MD`, as before) and drop `/GL` and `/GS-`, so `libGGPO.lib` links with any Visual Studio 2022 or newer toolset and keeps stack cookies | Nothing for `/MD` applications; a `/MT` application can now [build GGPO from source](#msvc-build-from-source) with `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` |
+| On Linux, Android and macOS the shared library exports only the `ggpo_*` functions; 1.0.0 also exported about 290 internal C++ symbols, such as `Log` and `UdpProtocol` methods | Nothing, unless you called GGPO's internal functions through the shared library; they were never part of the API |
+| `libGGPO.a` is position-independent, so it links into a shared library or plugin | Nothing |
+| The RPM installs into `/usr/lib64`, where Fedora and other lib64 systems find it; 1.0.0's `/usr/lib` copy was not found at run time | Drop any `LD_LIBRARY_PATH` or `ld.so.conf` workaround |
+| The MinGW SDK archives are flat, like the MSVC ones: `bin/`, `include/`, `lib/` and `share/` at the top | If you used the folder inside the 1.0.0 archive (such as `C:/ggpo-sdk-mingw/ggpo-1.1.0-windows-x64-mingw`), use the extraction folder itself |
+| A project that adds GGPO with `add_subdirectory` gets the library alone: no change to its build type, configuration types, install prefix, CTest or CPack, no GGPO tests, Vector War or install rules (see [Add GGPO to another CMake project](#add-ggpo-to-another-cmake-project)) | Link `GGPO::GGPO`; opt in with `GGPO_BUILD_TESTS`, `GGPO_BUILD_VECTORWAR` or `GGPO_INSTALL` if you relied on them |
+| `-DGGPO_BUILD_SDK=OFF` builds Vector War against an installed SDK; 1.0.0 failed to configure | Optional |
+| Changing `BUILD_SHARED_LIBS` in an existing build directory resets the flavor options | Nothing; 1.0.0 kept the first configure's flavors |
+| Linux packages are labelled with the build machine's architecture | Nothing for the x86_64 release packages |
+| The installed `share/GGPO/README.md` links to this release's files on GitHub | Nothing |
+| The Linux packages need glibc 2.35 or newer (1.0.0 needed 2.38), and the DEB declares the glibc it needs (`libc6 (>= 2.35)` for the release), so apt refuses an older system instead of installing a library that cannot load | Nothing; more systems are supported |
+| The Android SDK is built with NDK r27 LTS and records it in `TOOLCHAIN.txt` | Build with NDK r27 or newer |
 
 ### Upgrading from 0.3.0
 
@@ -936,6 +1090,9 @@ simulation through its last confirmed input, then start replay at the next frame
 Use a portable state format and version each stream. If a reader falls behind the
 bounded history, give it a fresh snapshot. Keep network I/O and compression off the
 polling path. See the [callback contract](architecture/API.md#ggpo_set_confirmed_input_callback).
+This unreleased extension on the 1.1.0 base accepts 1–18 bytes per player, up to
+72 composite bytes for four players. The first draft limited a player to 9 bytes.
+The callback remains setup-only and introduces no additional GGPO messages.
 
 Each player in a GGPO networked game has a complete copy of your game running.  GGPO needs to keep both copies of the game state in sync to ensure that both players are experiencing the same game.  It would be much too expensive to send an entire copy of the game state between players every frame.  Instead GGPO sends the players' inputs to each other and has each player step the game forward.  In order for this to work, your game engine must meet three criteria:
 
@@ -1040,6 +1197,10 @@ void GGPO_CALL game_free(void *buffer)
 }
 ```
 
+GGPO does not act on what `game_save` and `game_load` return (as in 1.0.0),
+so a game whose load can fail should stop the session itself; see the
+[API reference](architecture/API.md#load_game_state).
+
 Also implement `log_game_state` for SyncTest diagnostics, `on_event` for
 connection state, and the deprecated `begin_game` callback as a successful
 no-op. The [API reference](architecture/API.md#required-callbacks) describes all
@@ -1075,9 +1236,68 @@ sample devices, render, or emit presentation effects for replayed frames. The
 [Vector War callbacks](../src/apps/vectorwar/vectorwar.cpp) provide the tested
 reference flow.
 
+### Report diagnostics
+
+Since 1.1.0 a game can receive what GGPO would otherwise only log or show in
+its own dialog: failed assertions, failed UDP sends and receives, and SyncTest
+mismatches. Install one handler for the process, before starting sessions:
+
+```cpp
+static int GGPO_CALL on_ggpo_diagnostic(const GGPODiagnostic *d, void *user)
+{
+    game_log("ggpo: %s", d->message);   // message is valid only during the call
+    return d->kind == GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH;  // non-zero: no dialog
+}
+
+ggpo_set_diagnostic_handler(on_ggpo_diagnostic, NULL);
+```
+
+Returning non-zero skips the Windows message box for assertions and SyncTest
+mismatches. On Linux, macOS and Android the default is a line on stderr,
+which is written whatever the handler returns. A failed assertion still ends
+the process afterwards, with exit status `EXIT_FAILURE` since 1.1.0 (it was
+0). To debug an assertion on those platforms, run the game with
+`env ggpo.debugger.wait=1`: the process stops after the stderr line, which
+names the pid to attach `gdb -p` or `lldb -p` to (`SIGCONT` resumes it).
+Network failures are rate-limited. The handler must not call back into a
+session. See
+[`ggpo_set_diagnostic_handler`](architecture/API.md#ggpo_set_diagnostic_handler).
+
+### Send application messages
+
+Since 1.1.0 a P2P session can carry small game-defined messages (chat, rematch
+requests) alongside the inputs. They never enter the inputs or the saved
+state, so they cannot cause a rollback or a desync, but delivery is not
+guaranteed: resend what matters. Messages are off for each player until the
+game enables them, and should be enabled only for players known to run 1.1.0
+or newer, for example as agreed in your lobby. Older GGPO builds drop the
+message, and some end the process on it.
+
+```cpp
+// After ggpo_add_player, for each remote player that supports messages:
+ggpo_enable_app_messages(ggpo, remote_handle, 1);
+
+// Send to one player, or GGPO_INVALID_HANDLE for every enabled player:
+ggpo_send_app_message(ggpo, GGPO_INVALID_HANDLE,
+                      CHAT_CHANNEL, 0, text, (int)strlen(text));
+
+// After ggpo_idle, drain what arrived:
+GGPOPlayerHandle from;
+int channel, tag, len;
+unsigned char data[GGPO_MAX_APP_MESSAGE_BYTES];
+while (ggpo_poll_app_message(ggpo, &from, &channel, &tag, data, &len)) {
+    handle_message(from, channel, tag, data, len);
+}
+```
+
+A message carries at most `GGPO_MAX_APP_MESSAGE_BYTES` (640) bytes; `channel`
+and `tag` are yours to define. Each player keeps the newest 16 waiting
+messages. See [Application messages](architecture/API.md#application-messages)
+for every return code.
+
 ## Tuning Your Application: Frame Delay vs. Speculative Execution
 
-GGPO uses both frame delay and speculative execution to hide latency.  It does so by allowing the application developer the choice of how many frames that they'd like to delay input by.  If it takes more time to transmit a packet than the number of frames specified by the game, GGPO will use speculative execution to hide the remaining latency.  This number can be tuned by the application mid-game if you so desire.  Choosing a proper value for the frame delay depends very much on your game.  Here are some helpful hints.
+GGPO uses both frame delay and speculative execution to hide latency.  It does so by allowing the application developer the choice of how many frames that they'd like to delay input by.  If it takes more time to transmit a packet than the number of frames specified by the game, GGPO will use speculative execution to hide the remaining latency.  This number can be tuned by the application mid-game if you so desire (raising it mid-game needs GGPO NEXT 1.1.0 or newer; earlier versions, like the original GGPO, could stop in an assertion or desync).  Since 1.1.0 the delay is at most `GGPO_DEFAULT_MAX_FRAME_DELAY` (30) frames, unless `ggpo_set_max_frame_delay` raises that limit to as much as `GGPO_MAX_FRAME_DELAY` (60).  Choosing a proper value for the frame delay depends very much on your game.  Here are some helpful hints.
 
 In general you should try to make your frame delay as high as possible without affecting the qualitative experience of the game.  For example, a fighting game requires pixel perfect accuracy, excellent timing, and extremely tightly controlled joystick motions.  For this type of game, any frame delay larger than 1 can be noticed by most intermediate players, and expert players may even notice a single frame of delay.  On the other hand, board games or puzzle games which do not have very strict timing requirements may get away with setting the frame latency as high as 4 or 5 before users begin to notice.
 
@@ -1183,7 +1403,9 @@ To:
 
 Once you've ported your application to GGPO, you can use the `ggpo_start_synctest` function to help track down synchronization issues which may be the result of leaky game state.  
 
-The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors.  
+The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors (since 1.1.0; in 1.0.0 those lines never reached the files).
+
+Since 1.1.0 those per-frame logs under `synclogs/` are off by default: call `ggpo_set_synctest_logging(session, 1)` after `ggpo_start_synctest` to write them. As in 1.0.0, a mismatch does not stop the session; since 1.1.0 it is also counted: `ggpo_get_synctest_result` returns how many frames differed and the first one, so an automated run can check it at the end, and a [diagnostic handler](#report-diagnostics) can replace the dialog for unattended runs.
 
 By running synctest on developer systems continuously when writing game code, you can identify desync causing bugs immediately after they're introduced.
 

@@ -7,7 +7,9 @@ on:
   workflow_dispatch:
 
 # A newer push to the same pull request supersedes this run, so cancel it and
-# free the runners. Runs on master pushes and manual dispatches always finish.
+# free the runners. Runs on master pushes and manual dispatches are not
+# cancelled once started; GitHub still replaces one waiting to start when a
+# newer run joins the group, since a group holds one pending run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -51,6 +53,28 @@ jobs:
             -Generator "Visual Studio 17 2022" `
             -BuildDirectory "build/windows-compatibility" `
             -EvidenceDirectory "build/windows-compatibility-evidence"
+
+      # Since 1.1.0 GGPO takes its MSVC runtime from CMAKE_MSVC_RUNTIME_LIBRARY;
+      # 1.0.0 forced /MD in Release, so a /MT consumer failed with LNK2038.
+      - name: Link a /MT consumer against a /MT static SDK
+        if: matrix.architecture == 'x64' && matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          $prefix = "$PWD/build/mt-install"
+          cmake -S . -B build/mt -G "Visual Studio 17 2022" -A x64 `
+            -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DGGPO_BUILD_VECTORWAR=OFF `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DCMAKE_INSTALL_PREFIX=$prefix"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/mt --config Release --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --install build/mt --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/consumer/verify_consumers.py --prefix $prefix `
+            --work build/mt-consumer --generator "Visual Studio 17 2022" `
+            --architecture x64 --config Release `
+            --cmake-arg=-DCMAKE_POLICY_DEFAULT_CMP0091=NEW `
+            --cmake-arg=-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload Windows compatibility evidence
         if: always()
@@ -129,12 +153,17 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          STACKED: ${{ needs.changes.outputs.stacked }}
           BASELINE: ${{ needs.baseline.result }}
           FINAL_COMPATIBILITY: ${{ needs.final-compatibility.result }}
           PORTABLE_HEADER: ${{ needs.portable-header.result }}
         run: |
           # A failed classifier must not look like a documentation-only change.
           test "$CHANGES" = success
+          if test "$STACKED" = true; then
+            echo "::error::Stacked pull request: nothing was tested. Close and reopen it (or push) once it is based on master."
+            exit 1
+          fi
           if test "$CODE_CHANGED" != true; then
             echo "Documentation-only change: Windows qualification is not required."
             exit 0

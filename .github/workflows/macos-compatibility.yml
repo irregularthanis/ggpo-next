@@ -7,7 +7,9 @@ on:
   workflow_dispatch:
 
 # A newer push to the same pull request supersedes this run, so cancel it and
-# free the runners. Runs on master pushes and manual dispatches always finish.
+# free the runners. Runs on master pushes and manual dispatches are not
+# cancelled once started; GitHub still replaces one waiting to start when a
+# newer run joins the group, since a group holds one pending run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -36,6 +38,7 @@ jobs:
     # exact binaries.
     name: macOS universal build
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -62,7 +65,9 @@ jobs:
       - name: Configure
         # A STRING (not FILEPATH) Python stays the bare name python3, found on
         # PATH at build and test time, so the tree runs unchanged on runners
-        # whose Python lives elsewhere.
+        # whose Python lives elsewhere. The CMake and compilers the build
+        # contracts drive stay bare names for the same reason: the Intel test
+        # runners have no /opt/homebrew/bin/cmake (run 51887047738).
         run: |
           cmake -S . -B "$BUILD_DIR" \
             -DCMAKE_BUILD_TYPE=Release \
@@ -71,7 +76,10 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$PWD/$BUILD_DIR/install" \
             -DCMAKE_PREFIX_PATH="$PWD/build/sdl2" \
             -DGGPO_RUN_TESTS_ON_BUILD=OFF \
-            -DPYTHON_EXECUTABLE:STRING=python3
+            -DPYTHON_EXECUTABLE:STRING=python3 \
+            -DGGPO_TEST_CMAKE:STRING=cmake \
+            -DGGPO_TEST_C_COMPILER:STRING=cc \
+            -DGGPO_TEST_CXX_COMPILER:STRING=c++
 
       - name: Build and install
         run: |
@@ -110,6 +118,7 @@ jobs:
     needs: build
     name: macOS tests (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       # The four test runners start together once the build is done (the
@@ -136,7 +145,8 @@ jobs:
           sysctl -n machdep.cpu.brand_string
 
       - name: Run every test
-        # Network tests bind ephemeral ports, so they run side by side.
+        # Network tests bind ephemeral ports or ports derived from their
+        # process id (the spectator smoke cases), so they run side by side.
         run: ctest --test-dir "$BUILD_DIR" --output-on-failure --timeout 300 --parallel 3
 
       - name: Upload test evidence
@@ -161,20 +171,37 @@ jobs:
       checks: read
     steps:
       - uses: actions/checkout@v4
+        if: always()
         with:
           # runner_availability.py uses the E2E transport (tests/e2e/rendezvous.py).
           sparse-checkout: |
             .github/ci
             tests/e2e
       - name: Require the build and every test runner
+        # Also on a cancelled run: when the owner cancelled it by hand, the
+        # script excuses its cancelled macOS jobs (GitHub annotates them "The
+        # run was canceled by @<login>"); every other job must still pass.
+        if: always()
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          STACKED: ${{ needs.changes.outputs.stacked }}
           BUILD: ${{ needs.build.result }}
           TEST: ${{ needs.test.result }}
           GITHUB_TOKEN: ${{ github.token }}
+          # "false" unless the run was cancelled (status functions such as
+          # cancelled() are allowed only in `if:`); while false, a macOS job
+          # GitHub cancelled without a runner counts as missing even without
+          # its "not acquired" annotation. A run cancelled by hand reads
+          # "false" here too (this job starts after the cancel); the script
+          # finds that cancel in the jobs' annotations instead.
+          RUN_CANCELLED: ${{ job.status == 'cancelled' }}
         run: |
           test "$CHANGES" = success
+          if test "$STACKED" = true; then
+            echo "::error::Stacked pull request: nothing was tested. Close and reopen it (or push) once it is based on master."
+            exit 1
+          fi
           if test "$CODE_CHANGED" != true; then
             echo "Documentation-only change: macOS qualification is not required."
             exit 0

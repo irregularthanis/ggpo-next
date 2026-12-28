@@ -1,6 +1,6 @@
 # PRD — macOS support
 
-Status: Draft
+Status: Merged (#36, 2026-11-18)
 
 Source: `ee465d1` (`master`)
 

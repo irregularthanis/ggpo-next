@@ -1,6 +1,6 @@
 # PROGRESS — E2E rendezvous within the API rate limit
 
-Status: In review
+Status: Merged (#56, 2026-12-19); open: M0-T05
 
 [Product brief](PRD.md) · [Technical plan](TECH_PLAN.md)
 

@@ -1,6 +1,6 @@
 # PRD — Tolerate missing macOS runners
 
-Status: In review
+Status: Merged (#54, 2026-12-19)
 
 [Technical plan](TECH_PLAN.md) · [Progress](PROGRESS.md)
 

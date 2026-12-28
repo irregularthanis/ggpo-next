@@ -90,9 +90,39 @@ static void TestDelayAndWrap()
          "wrapped queue retains the correct value");
 }
 
+// Raising the delay mid-stream repeats the last input for the skipped frames,
+// so the sender can read every frame back in order (embedder plan W1).
+static void TestDelayIncreasePadding()
+{
+   InputQueue queue(1);
+   GameInput input;
+   GameInput output;
+   int frame;
+
+   for (frame = 0; frame < 5; ++frame) {
+      input = MakeInput(frame, (unsigned char)(10 + frame));
+      queue.AddInput(input);
+   }
+   queue.SetFrameDelay(3);
+   input = MakeInput(5, 99);
+   queue.AddInput(input);
+   Check(input.frame == 8, "the new input lands after the added delay");
+   for (frame = 5; frame < 8; ++frame) {
+      Check(queue.GetConfirmedInput(frame, &output),
+            "every skipped frame is in the queue");
+      Check(output.frame == frame, "padding frames are numbered in order");
+      Check((unsigned char)output.bits[0] == 14,
+            "padding repeats the last input before the change");
+   }
+   Check(queue.GetConfirmedInput(8, &output) &&
+            (unsigned char)output.bits[0] == 99,
+         "the new input follows the padding");
+}
+
 int main()
 {
    TestPredictionLifecycle();
    TestDelayAndWrap();
+   TestDelayIncreasePadding();
    return failures == 0 ? 0 : 1;
 }

@@ -5,6 +5,18 @@ write_files:
     permissions: "0600"
     content: |
       DUCKDNS_URL='${update_url}'
+  # DuckDNS answers a refused token or domain with HTTP 200 and "KO", so the
+  # body must be "OK"; until 1.1.0 the unit discarded it and always passed.
+  - path: /usr/local/sbin/duckdns-update
+    permissions: "0700"
+    content: |
+      #!/bin/sh
+      answer=$(curl -fsS --max-time 20 "$DUCKDNS_URL") || exit 1
+      if [ "$answer" = OK ]; then
+        exit 0
+      fi
+      echo "DuckDNS refused the update (answer: $answer)" >&2
+      exit 1
   - path: /etc/systemd/system/duckdns.service
     content: |
       [Unit]
@@ -14,7 +26,7 @@ write_files:
       [Service]
       Type=oneshot
       EnvironmentFile=/etc/ggpo-matchmaking/duckdns.env
-      ExecStart=/usr/bin/curl -fsS --max-time 20 -o /dev/null $${DUCKDNS_URL}
+      ExecStart=/usr/local/sbin/duckdns-update
   - path: /etc/systemd/system/duckdns.timer
     content: |
       [Unit]

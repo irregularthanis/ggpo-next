@@ -87,5 +87,19 @@ main(void)
           GGPO_ERRORCODE_INVALID_REQUEST,
           11);
 
+   // Added in 1.1.0 (embedder plan W3, W4); frozen from their first release.
+   Record("sizeof.GGPODiagnosticKind", sizeof(GGPODiagnosticKind), 4);
+   Record("sizeof.GGPODiagnostic", sizeof(GGPODiagnostic), pointer_size * 2);
+   Record("offsetof.GGPODiagnostic.message",
+          offsetof(GGPODiagnostic, message), pointer_size);
+   Record("sizeof.GGPOSyncTestResult", sizeof(GGPOSyncTestResult), 8);
+   Record("offsetof.GGPOSyncTestResult.first_mismatch_frame",
+          offsetof(GGPOSyncTestResult, first_mismatch_frame), 4);
+   Record("enum.GGPO_DIAGNOSTIC_ASSERTION", GGPO_DIAGNOSTIC_ASSERTION, 0);
+   Record("enum.GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH",
+          GGPO_DIAGNOSTIC_SYNCTEST_MISMATCH, 3);
+   // Added in 1.1.0 (embedder plan W6): the wire limit of message type 8.
+   Record("define.GGPO_MAX_APP_MESSAGE_BYTES", GGPO_MAX_APP_MESSAGE_BYTES, 640);
+
    return failures == 0 ? 0 : 1;
 }

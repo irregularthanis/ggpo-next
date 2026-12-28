@@ -17,13 +17,14 @@ Every change has a planning trio, or extends the trio it belongs to:
 
 - A new piece of work gets `doc/planning/YYYY-MM-DD-topic/` with `PRD.md`
   (why and what), `TECH_PLAN.md` (how, tests, decisions, risks) and
-  `PROGRESS.md` (milestones, tasks, evidence). Follow the newest trio as the
-  model, for example
+  `PROGRESS.md` (milestones, tasks, evidence). Follow a recent full trio as
+  the model, for example
   [`2026-12-14-embedder_support`](doc/planning/2026-12-14-embedder_support/PRD.md).
 - A change that belongs to existing work adds its tasks to that trio's
   `PROGRESS.md` and updates `TECH_PLAN.md` where the design moved.
 - Each file starts with its title, status and links to the other two, then
   `## Contents` with links to every section, before any other section.
+  Trios dated before 2026-12-19 predate this rule and are not checked for it.
 - `PROGRESS.md` ticks each task as it lands and adds an evidence row: what was
   run, on which platforms, the result, and CI run links.
 - Decisions that change scope, compatibility or coverage are the owner's.
@@ -83,13 +84,19 @@ Every change has tests that prove it:
   tests, two-process behavior in the smoke and embedder contracts
   ([`tests/smoke`](tests/smoke)), packaging in the release checks.
 - Register every test in [`tests/CMakeLists.txt`](tests/CMakeLists.txt).
-  `ASSERT` exits with status 0, so contracts also require an explicit pass
-  line (`PASS_REGULAR_EXPRESSION`). Add new test executables to
-  `GGPO_PORTABLE_TEST_TARGETS`.
+  Contracts also require an explicit pass line (`PASS_REGULAR_EXPRESSION`),
+  so a pass is never inferred from an exit status alone (before 1.1.0 a
+  failed `ASSERT` exited with status 0; it now exits with `EXIT_FAILURE`).
+  With a pass line set, CTest ignores the exit status, so a test that must
+  also check it runs through
+  [`assertion_process.py`](tests/contract/assertion_process.py). Add new test
+  executables to `GGPO_PORTABLE_TEST_TARGETS`.
 - New paths must be covered by the CI area rules in
   [`affected_areas.py`](.github/ci/affected_areas.py), so the right workflows
   run. Checks that need no build go in [`.github/ci/tests`](.github/ci/tests),
-  which the `Repository rules` workflow runs on every pull request.
+  which the `Repository rules` workflow runs on every pull request. It is not
+  a required check, so don't merge while it is red: every later code pull
+  request would fail `ci_area_rules_contract`, which runs the same tests.
 - Documentation-only changes need no test beyond what can be checked
   mechanically (links, anchors, the trio structure).
 
@@ -123,6 +130,10 @@ none:
 
 - Open pull requests as drafts. Split large work into a stack of pull
   requests (`gh stack`), one milestone each, starting with the planning trio.
+- A stacked pull request's required checks fail on purpose (nothing is
+  tested). Once the one below merges, retarget it to `master` at once, then
+  close and reopen it (or push) so full CI runs: a retarget alone starts no
+  workflow.
 - The description covers what changed, the tests and their results, the
   documents updated, and the ABI and API section.
 - Never merge without the owner's explicit instruction for that pull request.

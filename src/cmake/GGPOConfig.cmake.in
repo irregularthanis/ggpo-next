@@ -10,7 +10,7 @@
 # find_package(GGPO COMPONENTS shared static) fails if a requested flavor is
 # not installed.
 
-# Toolchain that built this SDK: msvc, mingw, android, or gnu (Linux).
+# Toolchain that built this SDK: msvc, mingw, android, or gnu (Linux, macOS).
 # Libraries from different toolchains cannot be mixed, so the consuming
 # project must match.
 set(GGPO_TOOLCHAIN "@GGPO_TOOLCHAIN@")

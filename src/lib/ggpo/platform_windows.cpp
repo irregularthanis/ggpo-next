@@ -13,18 +13,29 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Some MinGW headers lack it; the value is fixed by the Winsock ABI.
+#ifndef SIO_UDP_CONNRESET
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+#endif
+
 struct ggpo_platform::UdpSocket::Impl {
    SOCKET socket;
    int last_error;
    Impl() : socket(INVALID_SOCKET), last_error(0) { }
 };
 
+#ifdef GGPO_SDK_EXPORT
+// Only GGPO.dll has an entry point, as in 1.0.0: it seeds the C library's
+// rand() of the loading thread, which a game may rely on. The static library
+// has none since 1.1.0, so it links into a consumer DLL that defines its own
+// DllMain. GGPO's protocol no longer uses rand() (udp_proto.cpp).
 BOOL WINAPI
 DllMain(HINSTANCE, DWORD, LPVOID)
 {
    srand(ggpo_platform::MonotonicTimeMs() + ggpo_platform::ProcessId());
    return TRUE;
 }
+#endif
 
 uint32
 ggpo_platform::MonotonicTimeMs()
@@ -46,10 +57,15 @@ ggpo_platform::ProcessId()
    return (uint32)GetCurrentProcessId();
 }
 
+// The message box blocks until dismissed, which leaves time to attach a
+// debugger (the message carries the pid). The embedder's diagnostic handler
+// may suppress it (show_ui false).
 void
-ggpo_platform::AssertFailed(const char *message)
+ggpo_platform::AssertFailed(const char *message, bool show_ui)
 {
-   MessageBoxA(NULL, message, "GGPO Assertion Failed", MB_OK | MB_ICONEXCLAMATION);
+   if (show_ui) {
+      MessageBoxA(NULL, message, "GGPO Assertion Failed", MB_OK | MB_ICONEXCLAMATION);
+   }
 }
 
 bool
@@ -157,6 +173,13 @@ ggpo_platform::UdpSocket::OpenAndBind(uint16 requested_port, int retries,
       Close();
       return false;
    }
+   // Without this, an ICMP "port unreachable" for an earlier send (a peer
+   // that closed its socket) fails the next recvfrom with WSAECONNRESET.
+   // Best effort: if it is refused, the receive loop skips those errors.
+   BOOL report_connreset = FALSE;
+   DWORD returned = 0;
+   WSAIoctl(_impl->socket, SIO_UDP_CONNRESET, &report_connreset,
+            sizeof(report_connreset), NULL, 0, &returned, NULL, NULL);
 
    sockaddr_in native_address;
    memset(&native_address, 0, sizeof(native_address));

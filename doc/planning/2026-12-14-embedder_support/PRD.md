@@ -1,6 +1,6 @@
 # PRD — Embedder support
 
-Status: Draft
+Status: Approved 2026-12-14 (D1 revised 2026-12-20)
 
 Source: `e5a8b79` (`master`), release `v1.0.0`
 
@@ -50,6 +50,18 @@ ggpo-next `v1.0.0` shows:
 Closing these gaps lets Frame Perfect, and any similar game, take the released
 package for each platform and delete its patched copy.
 
+```mermaid
+flowchart LR
+    subgraph today["Today"]
+        G1["Game"] --> V["Vendored GGPO<br/>+ 9 local patches"]
+    end
+    subgraph after["After v1.1.0"]
+        G2["Game"] --> R["Released ggpo-next package<br/>(Linux, Windows, Android)"]
+        G2 -. "diagnostic handler,<br/>SyncTest result,<br/>app messages" .-> R
+    end
+    today ==>|"W1–W8"| after
+```
+
 ## Outcomes
 
 - Every Frame Perfect platform links the released ggpo-next package of a
@@ -85,7 +97,7 @@ package for each platform and delete its patched copy.
 | Contract | Baseline (`v1.0.0`) | Target | Validation |
 | --- | --- | --- | --- |
 | Delay increase mid-match | `ASSERT` in `udp_proto.cpp` on the sender, or the peers desynchronize | Session continues, same checksums | Two-peer contract raising the delay at a fixed frame |
-| Assertion reporting | `MessageBoxA` (Windows) or `stderr`, then `exit(0)` | The handler gets the text first and may skip the default UI | Negative contract with an installed handler |
+| Assertion reporting | `MessageBoxA` (Windows) or `stderr`, then `exit(0)` | The handler gets the text first and may skip the Windows message box; the POSIX `stderr` line is always written; the process exits with `EXIT_FAILURE`; `ggpo.debugger.wait` stops a POSIX process for a debugger | Negative contract with an installed handler; native contracts checking exit status, `stderr` and the stop |
 | Non-fatal diagnostics | `Log` only | Dropped sends reach the handler, rate-limited | Contract with a failing socket |
 | SyncTest mismatch | Reported through `AssertFailed` (a blocking `MessageBoxA` on Windows, `stderr` elsewhere); the session continues | Reported through the diagnostic handler, counted and queryable; the session continues | SyncTest contract with a forced mismatch |
 | SyncTest logs | Two files per frame, always | Off unless enabled | File-count check |
@@ -115,13 +127,26 @@ Frame Perfect clients in players' hands run the vendored GGPO with patches 5,
   type 8 to a peer unless the game enabled it for that player; Frame Perfect
   enables it when its lobby says both sides support chat, as it does today.
 
+```mermaid
+flowchart LR
+    New["v1.1.0 client"] <-->|"types 0–7: identical bytes"| Old["Frame Perfect client<br/>(vendored, patches 5, 7, 9)"]
+    New -->|"W1 padded inputs = patch 9"| Old
+    New -->|"W5 disconnect_requested = patch 5"| Old
+    New -->|"W6 type 8 = patch 7,<br/>only once enabled for that player"| Old
+```
+
 ## Decisions
 
 Decided on 2026-12-14, each as recommended in the
 [technical plan](TECH_PLAN.md#decisions).
 
+The questions are listed here; each recommendation and the owner's decision
+are in the [technical plan](TECH_PLAN.md#decisions).
+
 - D1: may the diagnostic handler suppress the default assertion UI, and does
-  the process still exit after an assertion?
+  the process still exit after an assertion? Revised on 2026-12-20: the
+  handler suppresses only blocking UI, the exit status becomes
+  `EXIT_FAILURE`, and POSIX gets an opt-in debugger stop.
 - D2: SyncTest default on mismatch. Revised on 2026-12-14: `master` does not
   end the process (M0-T03), so the default stays "report and continue" and no
   option is added.
