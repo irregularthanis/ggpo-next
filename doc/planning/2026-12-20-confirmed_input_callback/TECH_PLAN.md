@@ -46,7 +46,7 @@ draft used `GAMEINPUT_MAX_BYTES` (9), rejecting valid 10–18 byte inputs. The
 [boundary contract](../../../tests/unit/confirmed_input_limits_test.cpp) checks
 1, 9, 10 and 18 bytes with 1, 2 and 4 players, delays 0 and 3, exact bytes,
 future confirmed frames, order and no duplicate delivery. Existing loopback
-assertions remain unchanged. This adds no wire message or public layout change.
+assertions remain unchanged. The boundary target explicitly requests C++11, including Android toolchains whose default is C++98. This adds no wire message or public layout change.
 
 ## Recovery
 

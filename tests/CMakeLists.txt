@@ -506,6 +506,7 @@ ggpo_add_portable_contract(ggpo_input_queue_contract
     unit/input_queue_test.cpp input_queue_contract)
 ggpo_add_portable_contract(ggpo_confirmed_input_limits
     unit/confirmed_input_limits_test.cpp confirmed_input_limits)
+target_compile_features(ggpo_confirmed_input_limits PRIVATE cxx_std_11)
 target_include_directories(ggpo_confirmed_input_limits PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
 set_tests_properties(confirmed_input_limits PROPERTIES
