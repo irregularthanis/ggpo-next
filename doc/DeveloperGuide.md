@@ -1070,6 +1070,30 @@ There are many other things in your game engine that are neither game state nor 
 
 ## Using State and Inputs for Synchronization
 
+**Upgrade from 1.0.0 (unreleased change).** Older releases exposed the native spectator
+path during setup. Applications can now listen to confirmed frames on one peer and let
+viewers join an application-owned stream later. Existing clients need no changes.
+Compile against a matching header and library when opting in.
+
+```cpp
+// Immediately after ggpo_start_session, before adding players.
+#ifdef GGPO_HAS_CONFIRMED_INPUT_CALLBACK
+if (ggpo_set_confirmed_input_callback(session, on_confirmed, &history) != GGPO_OK)
+    return false;
+#endif
+```
+
+The [two-peer example](../tests/smoke/confirmed_input.cpp) copies a fixed-size input
+record in the callback and advances viewers after polling. A confirmed input may
+precede its simulated frame when delay is enabled. Publish a snapshot only after
+simulation through its last confirmed input, then start replay at the next frame.
+Use a portable state format and version each stream. If a reader falls behind the
+bounded history, give it a fresh snapshot. Keep network I/O and compression off the
+polling path. See the [callback contract](architecture/API.md#ggpo_set_confirmed_input_callback).
+This unreleased extension on the 1.1.0 base accepts 1–18 bytes per player, up to
+72 composite bytes for four players. The first draft limited a player to 9 bytes.
+The callback remains setup-only and introduces no additional GGPO messages.
+
 Each player in a GGPO networked game has a complete copy of your game running.  GGPO needs to keep both copies of the game state in sync to ensure that both players are experiencing the same game.  It would be much too expensive to send an entire copy of the game state between players every frame.  Instead GGPO sends the players' inputs to each other and has each player step the game forward.  In order for this to work, your game engine must meet three criteria:
 
 - The game simulation must be fully deterministic.  That is, for any given game state and inputs, advancing the game state by exactly 1 frame must result in identical game states for all players.
@@ -1379,7 +1403,7 @@ To:
 
 Once you've ported your application to GGPO, you can use the `ggpo_start_synctest` function to help track down synchronization issues which may be the result of leaky game state.  
 
-The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors (since 1.1.0; in 1.0.0 those lines never reached the files).  
+The sync test session is a special, single player session which is designed to find errors in your simulation's determinism.  When running in a synctest session, GGPO will execute a 1 frame rollback for every frame of your game.  It compares the state of the frame when it was executed the first time to the state executed during the rollback, and raises an error if they differ.  If you used the `ggpo_log` function during your game's execution, you can diff the log of the initial frame vs the log of the rollback frame to track down errors (since 1.1.0; in 1.0.0 those lines never reached the files).
 
 Since 1.1.0 those per-frame logs under `synclogs/` are off by default: call `ggpo_set_synctest_logging(session, 1)` after `ggpo_start_synctest` to write them. As in 1.0.0, a mismatch does not stop the session; since 1.1.0 it is also counted: `ggpo_get_synctest_result` returns how many frames differed and the first one, so an automated run can check it at the end, and a [diagnostic handler](#report-diagnostics) can replace the dialog for unattended runs.
 

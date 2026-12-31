@@ -504,6 +504,14 @@ endfunction()
 
 ggpo_add_portable_contract(ggpo_input_queue_contract
     unit/input_queue_test.cpp input_queue_contract)
+ggpo_add_portable_contract(ggpo_confirmed_input_limits
+    unit/confirmed_input_limits_test.cpp confirmed_input_limits)
+target_compile_features(ggpo_confirmed_input_limits PRIVATE cxx_std_11)
+target_include_directories(ggpo_confirmed_input_limits PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/fake)
+set_tests_properties(confirmed_input_limits PROPERTIES
+    PASS_REGULAR_EXPRESSION "confirmed input limits: pass"
+    FAIL_REGULAR_EXPRESSION "${GGPO_SANITIZER_FAIL_REGEX}")
 ggpo_add_portable_contract(ggpo_sync_contract
     unit/sync_contract_test.cpp sync_contract)
 ggpo_add_portable_contract(ggpo_timesync_contract
@@ -1059,9 +1067,19 @@ if(TARGET VectorWarHeadless)
     )
 endif()
 
+add_executable(ggpo_confirmed_input smoke/confirmed_input.cpp)
+target_compile_features(ggpo_confirmed_input PRIVATE cxx_std_17)
+target_link_libraries(ggpo_confirmed_input PRIVATE GGPO::GGPO)
+add_test(NAME confirmed_input_contract COMMAND ggpo_confirmed_input 54826 tap)
+set_tests_properties(confirmed_input_contract PROPERTIES
+    RUN_SERIAL TRUE TIMEOUT 25 LABELS "portable;peer"
+    PASS_REGULAR_EXPRESSION "confirmed pairs=3000 frames=3000")
+
 # Export every portable contract target so the root test-on-build target builds
 # the executables before invoking CTest on multi-config generators such as MSVC.
 set(GGPO_PORTABLE_TEST_TARGETS
+    ggpo_confirmed_input_limits
+    ggpo_confirmed_input
     ggpo_vectorwar_net_contract
     ggpo_vectorwar_legend_contract
     ggpo_vectorwar_start_form_contract

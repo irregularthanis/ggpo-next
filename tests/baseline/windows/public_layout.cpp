@@ -32,6 +32,7 @@ main(void)
       (const char *)&player.u.remote.port - (const char *)&player;
 
    Record("pointer_size", pointer_size, pointer_size);
+   Record("sizeof.GGPOConfirmedInputCallback", sizeof(GGPOConfirmedInputCallback), pointer_size);
    Record("sizeof.GGPOPlayerHandle", sizeof(GGPOPlayerHandle), 4);
    Record("sizeof.GGPOPlayerType", sizeof(GGPOPlayerType), 4);
    Record("sizeof.GGPOErrorCode", sizeof(GGPOErrorCode), 4);

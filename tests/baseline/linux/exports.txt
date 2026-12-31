@@ -11,6 +11,7 @@ ggpo_log
 ggpo_logv
 ggpo_poll_app_message
 ggpo_send_app_message
+ggpo_set_confirmed_input_callback
 ggpo_set_diagnostic_handler
 ggpo_set_disconnect_notify_start
 ggpo_set_disconnect_timeout

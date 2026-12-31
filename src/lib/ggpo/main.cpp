@@ -101,6 +101,15 @@ ggpo_set_frame_delay(GGPOSession *ggpo,
 }
 
 GGPOErrorCode
+ggpo_set_confirmed_input_callback(GGPOSession *ggpo, GGPOConfirmedInputCallback callback, void *context)
+{
+   if (!ggpo) {
+      return GGPO_ERRORCODE_INVALID_SESSION;
+   }
+   return ggpo->SetConfirmedInputCallback(callback, context);
+}
+
+GGPOErrorCode
 ggpo_set_max_frame_delay(GGPOSession *ggpo, int max_frame_delay)
 {
    if (!ggpo) {

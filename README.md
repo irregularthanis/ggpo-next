@@ -24,6 +24,10 @@
 
 ## What's GGPO NEXT?
 
+**Unreleased.** Peer sessions can now [copy confirmed inputs](doc/DeveloperGuide.md#using-state-and-inputs-for-synchronization)
+for application-managed replays and late viewers. Built-in spectators still join during setup.
+The draft is integrated on 1.1.0 and accepts its full 1–18 byte per-player input range.
+
 This repository is a (maybe temporary?) fork of the [original GGPO](https://github.com/pond3r/ggpo) SDK lib. Everything here stands on the shoulders of those giants, so any recognition, donations etc, belongs there, not here.
 
 ### Why make this?
