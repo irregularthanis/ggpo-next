@@ -60,3 +60,43 @@ Viewer stalls and drops are simulated. No live spectator socket is added.
 | --- | --- | --- |
 | Test coverage | Keep the standalone contract and existing native spectator restrictions. | Maintainer review |
 | 1.1.0 integration | Preserve the four original commits and update this Draft PR, without changing admission or wire messages. | Enhanced owner requested 2026-12-28; upstream review pending |
+
+## Published downstream integration and upstream update, 2026-12-31
+
+The 1.1.0 merge and full-width callback contract are ready for the existing
+PR #67. Commits `19a8404`, `c4778fc`, `e13f456` and `38c4f94` remain ancestors;
+the merge is `77c082a` and the explicit C++11 boundary-target requirement is
+`64c9147`. The contribution changes only the callback, exports, tests and
+documentation relative to upstream 1.1.0. Enhanced-specific rollback-window,
+EOS, build-system and portable snapshot adaptations are not part of this PR.
+
+The already recorded native feature checks are reused rather than rerun for
+this documentation/publishing step. The original timing table above measures
+the pre-1.1.0 baseline and must not be presented as a fresh 1.1.0 benchmark.
+In the downstream integration, the three Windows CMake failures described
+above were subsequently corrected and all ten affected build/CI contracts
+passed; those separate build-system changes are excluded from this branch.
+Clean upstream CI on the new PR head remains independently reportable.
+
+[HD Remix Enhanced 0.70.0](https://github.com/BTr-RJ/HDRemixEnhanced/releases/tag/v0.70.0)
+is now published. Its retained integration evidence includes Android/Linux
+Relay (6,538 frames, 215 checksums, no divergence) and three-platform
+host/viewer rotation (10,771 combatant frames, 356 checksums, no divergence).
+These are downstream application results, not a benchmark of this isolated
+callback patch or proof that native spectator admission now supports late
+registration. The application still owns admission, state, catch-up and transport.
+
+Windows/Linux comparisons cover Balanced direct and impaired High Latency
+Relay, with whole-process CPU/RSS, pacing, restore/replay counts and available
+traffic counters. Poll timing includes network and rollback work; pure rollback
+CPU and complete bidirectional baseline traffic were not isolated. Android's
+final offline matched-scene observation is likewise not a statistical gain claim.
+The bounded records are linked in the downstream
+[release documentation](https://github.com/BTr-RJ/HDRemixEnhanced/blob/v0.70.0/docs/RELEASE-NOTES-v0.70.0.md).
+
+A historical downstream spectator mismatch at frame 1020 did not reproduce
+under the recorded sequence. No causal fix is claimed for it. Keep it separate
+from the subsequent full-state reconstruction and successful rotation evidence.
+The downstream POCO F6-specific exit report and new physical-gamepad hiding
+coverage also remain unconfirmed; neither is evidence about this callback API.
+This PR remains Draft for maintainer review and does not close issue #60.
