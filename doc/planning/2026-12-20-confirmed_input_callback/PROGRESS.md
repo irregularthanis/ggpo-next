@@ -8,6 +8,7 @@ Status: Draft · [PRD](PRD.md) · [TECH_PLAN](TECH_PLAN.md)
 - [Evidence](#evidence)
 - [Timing](#timing)
 - [Decisions](#decisions)
+- [Published downstream integration and upstream update, 2026-12-31](#published-downstream-integration-and-upstream-update-2026-12-31)
 
 ## Tasks
 
