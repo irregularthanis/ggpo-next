@@ -35,8 +35,15 @@ jobs:
         include:
           # Both use MSVCRT (MSYS2 MINGW64 / MINGW32), matching FBNeo and other
           # existing MinGW projects; UCRT64 users use the DLL or build from source.
-          - {label: x64, msystem: MINGW64, env: x86_64, manifest: exports-x64.txt}
-          - {label: x86, msystem: MINGW32, env: i686, manifest: exports-x86.txt}
+          # tools: CMake, Ninja and Python. MSYS2 is phasing out its 32-bit
+          # packages (https://www.msys2.org/news/#2023-12-13-starting-to-drop-some-32-bit-packages)
+          # and dropped mingw-w64-i686-cmake and -python on 2026-12-29, so x86 runs the
+          # UCRT64 ones, appended to PATH. They only run on the build machine: the
+          # compiler, binutils and the MSVCRT C runtime of the SDK stay MINGW32's.
+          - {label: x64, msystem: MINGW64, env: x86_64, manifest: exports-x64.txt,
+             tools: "mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-python"}
+          - {label: x86, msystem: MINGW32, env: i686, manifest: exports-x86.txt,
+             tools: "mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python"}
     defaults:
       run:
         shell: msys2 {0}
@@ -50,20 +57,20 @@ jobs:
           update: false
           install: >-
             mingw-w64-${{ matrix.env }}-gcc
-            mingw-w64-${{ matrix.env }}-cmake
-            mingw-w64-${{ matrix.env }}-ninja
-            mingw-w64-${{ matrix.env }}-python
             mingw-w64-${{ matrix.env }}-binutils
+            ${{ matrix.tools }}
             diffutils
 
       - name: Record the toolchain
         run: |
+          export PATH="$PATH:/ucrt64/bin"
           gcc --version | head -n 1
           cmake --version | head -n 1
           python --version
 
       - name: Configure, build and test both libraries
         run: |
+          export PATH="$PATH:/ucrt64/bin"
           cmake -S . -B build/mingw -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=ON \
@@ -102,6 +109,7 @@ jobs:
 
       - name: Build and run installed consumers for every linkage
         run: |
+          export PATH="$PATH:/ucrt64/bin"
           python tests/consumer/verify_consumers.py \
             --prefix build/install \
             --work build/consumers \
