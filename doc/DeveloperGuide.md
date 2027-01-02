@@ -277,8 +277,11 @@ MSYS2 is phasing out both environments these SDKs are built in:
 [32-bit packages are being dropped](https://www.msys2.org/news/#2023-12-13-starting-to-drop-some-32-bit-packages)
 since 2023-12-13, [MINGW64 is deprecated](https://www.msys2.org/news/#2026-03-15-deprecating-the-mingw64-environment)
 since 2026-03-15, and [its leaf packages are being removed](https://www.msys2.org/news/#2026-10-24-mingw64-deprecation-update)
-in regular updates since 2026-10-24. `MINGW32` no longer has CMake or Python
-(2026-12-29). The SDKs stay MSVCRT: `msvcrt.dll` ships with Windows 7, while the
+in regular updates since 2026-10-24. What goes are the packages of these two
+environments (`mingw-w64-x86_64-*` and `mingw-w64-i686-*`), one at a time, with
+no date announced for the environments or their compiler; MSYS2 itself, its
+MSYS tools (bash, make, git) and the `UCRT64` and `CLANG64` environments stay.
+`MINGW32` no longer has CMake or Python (2026-12-29). The SDKs stay MSVCRT: `msvcrt.dll` ships with Windows 7, while the
 UCRT only ships from Windows 10 on, and embedders such as Frame Perfect must
 still run on Windows 7, including 32-bit. Windows 7 itself is not tested in CI.
 
