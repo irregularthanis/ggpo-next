@@ -237,13 +237,19 @@ GCCベースのMinGW-w64アプリケーション向けです。MSYS2のシェル
 
 理由は[静的リンク](#mingw-static-linking)で説明します。お使いのツールチェーンで静的ライブラリを使えない場合は、DLLをリンクするか[ソースからビルド](#mingw-build-from-source)してください。
 
+MSYS2は、これらのSDKをビルドしている2つの環境をどちらも段階的に廃止しています。2023-12-13から[32ビットのパッケージが削除され](https://www.msys2.org/news/#2023-12-13-starting-to-drop-some-32-bit-packages)、2026-03-15に[`MINGW64`が非推奨になり](https://www.msys2.org/news/#2026-03-15-deprecating-the-mingw64-environment)、2026-10-24からは[末端のパッケージが通常の更新で削除されています](https://www.msys2.org/news/#2026-10-24-mingw64-deprecation-update)。削除されるのはこの2つの環境のパッケージ（`mingw-w64-x86_64-*`と`mingw-w64-i686-*`）で、1つずつ削除されており、環境そのものやコンパイラーの削除時期は発表されていません。MSYS2自体、MSYSのツール（bash、make、git）、`UCRT64`と`CLANG64`の環境は残ります。`MINGW32`にはCMakeとPythonがもうありません（2026-12-29）。SDKはMSVCRTのままです。`msvcrt.dll`はWindows 7に含まれていますが、UCRTが標準で含まれるのはWindows 10以降で、Frame PerfectなどのアプリケーションはWindows 7（32ビットを含む）でも動く必要があるためです。Windows 7そのものはCIでテストしていません。
+
 <a id="mingw-build-from-source"></a>
 #### MinGW: ソースからのビルド
 
 リリースSDKに合わせて、MSYS2の`MINGW64`シェル（x64）または`MINGW32`シェル（x86）から実行します。自分のプロジェクトでリンクするためのビルドであれば、`UCRT64`を含むどのMSYS2環境でも構いません。その場合、静的ライブラリは構造上ツールチェーンと一致します。
 
 ```bash
-pacman -S --needed mingw-w64-x86_64-{gcc,cmake,ninja,python}   # MINGW32: mingw-w64-i686-*, UCRT64: mingw-w64-ucrt-x86_64-*
+pacman -S --needed mingw-w64-x86_64-{gcc,cmake,ninja,python}   # UCRT64: mingw-w64-ucrt-x86_64-*
+# MINGW32にはCMakeとPythonがもうありません。コンパイラーはMINGW32のもの、ビルド
+# ツールはUCRT64のものをPATHの後ろに追加して使います（ビルドするマシンでだけ動きます）。
+#   pacman -S --needed mingw-w64-i686-{gcc,ninja} mingw-w64-ucrt-x86_64-{cmake,python}
+#   export PATH="$PATH:/ucrt64/bin"
 cmake -S . -B build/mingw -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$PWD/build/ggpo-sdk-mingw"
 cmake --build build/mingw --parallel
