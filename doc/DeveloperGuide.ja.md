@@ -237,7 +237,7 @@ GCCベースのMinGW-w64アプリケーション向けです。MSYS2のシェル
 
 理由は[静的リンク](#mingw-static-linking)で説明します。お使いのツールチェーンで静的ライブラリを使えない場合は、DLLをリンクするか[ソースからビルド](#mingw-build-from-source)してください。
 
-MSYS2は、これらのSDKをビルドしている2つの環境をどちらも段階的に廃止しています。2023-12-13から[32ビットのパッケージが削除され](https://www.msys2.org/news/#2023-12-13-starting-to-drop-some-32-bit-packages)、2026-03-15に[`MINGW64`が非推奨になり](https://www.msys2.org/news/#2026-03-15-deprecating-the-mingw64-environment)、2026-10-24からは[末端のパッケージが通常の更新で削除されています](https://www.msys2.org/news/#2026-10-24-mingw64-deprecation-update)。`MINGW32`にはCMakeとPythonがもうありません（2026-12-29）。SDKは当面MSVCRTのままですが、今後のリリースでUCRTの環境に移る可能性があり、その場合は静的ライブラリをリンクできるツールチェーンが変わります。
+MSYS2は、これらのSDKをビルドしている2つの環境をどちらも段階的に廃止しています。2023-12-13から[32ビットのパッケージが削除され](https://www.msys2.org/news/#2023-12-13-starting-to-drop-some-32-bit-packages)、2026-03-15に[`MINGW64`が非推奨になり](https://www.msys2.org/news/#2026-03-15-deprecating-the-mingw64-environment)、2026-10-24からは[末端のパッケージが通常の更新で削除されています](https://www.msys2.org/news/#2026-10-24-mingw64-deprecation-update)。`MINGW32`にはCMakeとPythonがもうありません（2026-12-29）。SDKはMSVCRTのままです。`msvcrt.dll`はWindows 7に含まれていますが、UCRTが標準で含まれるのはWindows 10以降で、Frame PerfectなどのアプリケーションはWindows 7（32ビットを含む）でも動く必要があるためです。Windows 7そのものはCIでテストしていません。
 
 <a id="mingw-build-from-source"></a>
 #### MinGW: ソースからのビルド
